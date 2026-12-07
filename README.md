@@ -25,7 +25,7 @@ LiveCockpit wird wie bei IterioDev über eine **persönliche Katalog-Adresse** p
 Ohne diese Adresse findet der MGU Store nichts: Die Pakete liegen nicht in öffentlichen Releases.
 
 1. Der Betreiber gibt das Fahrzeug frei (siehe unten) und schickt die persönliche Adresse:
-   `https://skillzeez.github.io/livecockpit/c/<…>/catalog.json`
+   `https://skillzeez.github.io/livecockpit/c/<…>.json`
 2. iDrive mit WLAN oder Handy-Hotspot verbinden, **MGU Store → Sources → Quelle hinzufügen → HTTPS** und
    die Adresse eintragen. **Die Adresse nicht weitergeben**, sie gilt nur für dieses Auto.
 3. **LiveCockpit** installieren. `cluster-render`, `waze-on-cluster` und `LiveCockpit FullView`
@@ -56,7 +56,7 @@ und LiveCockpit schaltet sich ab, sobald das Auto die Liste das nächste Mal abr
   und weder gespeichert noch gesendet.
 - Die Freigabeliste (`allowlist/vehicles.json`) ist mit ECDSA P-256 signiert. Die App nimmt nur Listen an,
   die zum öffentlichen Schlüssel in `apps/livecockpit/gate_key.js` passen, und nie eine ältere (`seq`).
-- Katalog-Adresse = HMAC-SHA256(`CATALOG_PEPPER`, Freigabecode), gekürzt auf 16 Zeichen (80 Bit). Der Freigabecode ist öffentlich,
+- Katalog-Adresse = HMAC-SHA256(`CATALOG_PEPPER`, Freigabecode), gekürzt auf 12 Zeichen (60 Bit). Der Freigabecode ist öffentlich,
   das Geheimnis nicht. Daher kann niemand aus der öffentlichen Liste eine Adresse ableiten.
 - Geheimnisse liegen **nur** als Repository-Secrets `GATE_PRIVATE_KEY` und `CATALOG_PEPPER` vor, das Pepper
   zusätzlich lokal in `~/livecockpit-private/` (für `catalog-url`). Nie ins Repository.

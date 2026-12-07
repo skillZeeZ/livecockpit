@@ -161,7 +161,9 @@ function catalogUrlFor(arg) {
     if (!code) die('neither an approval code nor a VIN: ' + arg);
     const approved = readList().vehicles.some((v) => v.code === code);
     process.stdout.write(gate.formatCode(code) + (approved ? '' : '  (NOT approved yet: run "Fahrzeug freigeben" first)') + '\n');
-    process.stdout.write(keys.catalogUrl(REPO, keys.catalogKey(readPepper(), code)) + '\n');
+    const key = keys.catalogKey(readPepper(), code);
+    process.stdout.write(keys.catalogUrl(REPO, key) + '\n');
+    process.stdout.write('alternativ: ' + keys.catalogUrlLong(REPO, key) + '\n');
 }
 
 function main() {

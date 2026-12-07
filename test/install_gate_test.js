@@ -15,7 +15,7 @@ const PEPPER = 'ab'.repeat(32);
 const tests = [];
 const test = (name, fn) => tests.push([name, fn]);
 
-test('keys: 16 easy-to-type characters, depend on pepper and code, not derivable from the code alone', () => {
+test('keys: 12 easy-to-type characters, depend on pepper and code, not derivable from the code alone', () => {
     const k1 = keys.catalogKey(PEPPER, 'AB0F-BC68-E2D8');
     assert.ok(keys.KEY_RE.test(k1));
     assert.strictEqual(k1, keys.catalogKey(PEPPER, 'ab0fbc68e2d8'), 'code format does not matter');
@@ -24,7 +24,8 @@ test('keys: 16 easy-to-type characters, depend on pepper and code, not derivable
     assert.ok(!/[01lo]/.test(k1), 'no ambiguous characters');
     assert.throws(() => keys.catalogKey('short', 'AB0F-BC68-E2D8'));
     assert.throws(() => keys.catalogKey(PEPPER, 'WMW00TEST0XYZ0001'));
-    assert.strictEqual(keys.catalogUrl('skillZeeZ/livecockpit', k1), 'https://skillzeez.github.io/livecockpit/c/' + k1 + '/catalog.json');
+    assert.strictEqual(keys.catalogUrl('skillZeeZ/livecockpit', k1), 'https://skillzeez.github.io/livecockpit/c/' + k1 + '.json');
+    assert.strictEqual(keys.catalogUrlLong('skillZeeZ/livecockpit', k1), 'https://skillzeez.github.io/livecockpit/c/' + k1 + '/catalog.json');
 });
 
 test('site: one catalog per approved car, packages under the unlisted folder, absolute URLs, no key in public files', () => {
@@ -43,7 +44,8 @@ test('site: one catalog per approved car, packages under the unlisted folder, ab
     const r = build({ pepper: PEPPER, packages: pkg, out, repo: 'skillZeeZ/livecockpit', list });
     assert.deepStrictEqual(r, { cars: 2, components: 1 });
 
-    const dirs = fs.readdirSync(path.join(out, 'c')).sort();
+    const dirs = fs.readdirSync(path.join(out, 'c')).filter((f) => !/\.json$/.test(f)).sort();
+    dirs.forEach((k) => assert.deepStrictEqual(fs.readFileSync(path.join(out, 'c', k + '.json')), fs.readFileSync(path.join(out, 'c', k, 'catalog.json')), 'short and long form are the same catalog'));
     assert.deepStrictEqual(dirs, list.vehicles.map((v) => keys.catalogKey(PEPPER, v.code)).sort());
     const cat = JSON.parse(fs.readFileSync(path.join(out, 'c', dirs[0], 'catalog.json'), 'utf8'));
     const art = keys.pagesBase('skillZeeZ/livecockpit') + '/v1/p/' + keys.artifactDir(PEPPER) + '/';
@@ -58,7 +60,8 @@ test('site: one catalog per approved car, packages under the unlisted folder, ab
 
     // revoking a car removes its catalog on the next build
     build({ pepper: PEPPER, packages: pkg, out, repo: 'skillZeeZ/livecockpit', list: { seq: 4, vehicles: [list.vehicles[1]] } });
-    assert.deepStrictEqual(fs.readdirSync(path.join(out, 'c')), [keys.catalogKey(PEPPER, '111122223333')]);
+    const k2 = keys.catalogKey(PEPPER, '111122223333');
+    assert.deepStrictEqual(fs.readdirSync(path.join(out, 'c')).sort(), [k2, k2 + '.json'].sort());
 
     // a tampered package is refused
     fs.writeFileSync(path.join(pkg, 'livecockpit@9.9.9.tgz'), Buffer.from('other bytes!'));

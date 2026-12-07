@@ -9,13 +9,13 @@
  * Output:
  *   index.html                                   neutral landing page, lists nothing
  *   v1/p/<artifact dir>/<packages + icons>       unlisted (no directory listing on Pages)
- *   c/<key>/catalog.json                         one per approved car in allowlist/vehicles.json
+ *   c/<key>.json and c/<key>/catalog.json        one per approved car (short and long form) in allowlist/vehicles.json
  * Nothing that reveals a key is printed: the Actions log of a public repository is public.
  */
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-const { catalogKey, catalogPath, artifactDir, pagesBase } = require('./catalog_keys');
+const { catalogKey, catalogPath, catalogPathLong, artifactDir, pagesBase } = require('./catalog_keys');
 
 const ROOT = path.resolve(__dirname, '..', '..');
 
@@ -70,9 +70,12 @@ function build(opts) {
 
     let cars = 0;
     for (const v of list.vehicles || []) {
-        const file = path.join(out, ...catalogPath(catalogKey(pepper, v.code)).split('/'));
-        fs.mkdirSync(path.dirname(file), { recursive: true });
-        fs.writeFileSync(file, body);
+        const key = catalogKey(pepper, v.code);
+        for (const rel of [catalogPath(key), catalogPathLong(key)]) {
+            const file = path.join(out, ...rel.split('/'));
+            fs.mkdirSync(path.dirname(file), { recursive: true });
+            fs.writeFileSync(file, body);
+        }
         cars++;
     }
 
