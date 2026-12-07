@@ -2,7 +2,7 @@
   "id": "livecockpit",
   "title": "LiveCockpit",
   "description": "LiveCockpit für BMW iDrive 7 (KOMBI4): große CarPlay-Karte im Kombiinstrument mit Aussparung um die Rundinstrumente, digitale Geschwindigkeit und Trip-Karte. Basiert auf Cockpit+ von Hyperionism (GPL-3.0).",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "autostart": true,
   "internet": true,
   "license": "GPL-3.0-only",
@@ -378,26 +378,84 @@
       "title": "Cluster",
       "repoLink": false,
       "settings": [
+        "clusterStyle",
         [
           "button",
           "BTN_COCKPIT_NAV",
-          "FullView map, nav cards & speed..."
+          "Map & navigation..."
         ],
         [
           "button",
-          "BTN_LAYOUT_POS",
-          "Adjust widget positions (free X/Y)..."
+          "BTN_SPEED_MENU",
+          "Speed display..."
         ],
+        "widgetTrip",
+        "widgetEfficiency",
         "widgetMedia",
         "mediaBackdrop",
-        "widgetTrip",
-        "clusterStyle",
         "widgetTpms",
         [
           "checkbox",
           "WIDGET_CHARGING",
           "Right widget: Charging finish time (auto)"
         ],
+        [
+          "button",
+          "BTN_EXTRAS_MENU",
+          "Additional displays..."
+        ],
+        [
+          "button",
+          "BTN_LAYOUT_POS",
+          "Adjust widget positions (free X/Y)..."
+        ]
+      ]
+    },
+    {
+      "name": "COCKPIT_NAV",
+      "kind": "menu",
+      "title": "Map & navigation",
+      "repoLink": false,
+      "settings": [
+        "mapHostMode",
+        "nativeMapZoom",
+        "mapBezelFeather",
+        "mapBezelFeatherCustomPx",
+        "clusterEtaPill",
+        "etaPillScale",
+        "etaPillPlate",
+        "clusterTurnCard",
+        "turnCardTriggerM",
+        "turnCardAlign",
+        "turnCardScale",
+        "turnCardTextOffsetX",
+        "turnCardPlate",
+        [
+          "button",
+          "BTN_NAV_TO_POS",
+          "Adjust widget positions (free X/Y)..."
+        ]
+      ]
+    },
+    {
+      "name": "SPEED",
+      "kind": "menu",
+      "title": "Speed display",
+      "repoLink": false,
+      "settings": [
+        "clusterSpeedOverlay",
+        "speedDisplayOffset",
+        "speedFontStyle",
+        "speedScale",
+        "speedPlate"
+      ]
+    },
+    {
+      "name": "EXTRAS",
+      "kind": "menu",
+      "title": "Additional displays",
+      "repoLink": false,
+      "settings": [
         "belowSpeedLine1",
         "belowSpeedLine2",
         "belowSpeedPlate",
@@ -408,37 +466,6 @@
         "cornerRightDisplay",
         "hvSocGauge",
         "iceChargeBar"
-      ]
-    },
-    {
-      "name": "COCKPIT_NAV",
-      "kind": "menu",
-      "title": "Cluster Nav & Speed Layout",
-      "repoLink": false,
-      "settings": [
-        "mapHostMode",
-        "nativeMapZoom",
-        "mapBezelFeather",
-        "mapBezelFeatherCustomPx",
-        "clusterTurnCard",
-        "turnCardTriggerM",
-        "turnCardAlign",
-        "turnCardScale",
-        "turnCardTextOffsetX",
-        "turnCardPlate",
-        "clusterEtaPill",
-        "etaPillScale",
-        "etaPillPlate",
-        "clusterSpeedOverlay",
-        "speedDisplayOffset",
-        "speedFontStyle",
-        "speedScale",
-        "speedPlate",
-        [
-          "button",
-          "BTN_NAV_TO_POS",
-          "Adjust widget positions (free X/Y)..."
-        ]
       ]
     },
     {
@@ -652,13 +679,25 @@
       "default": true
     },
     {
+      "key": "widgetEfficiency",
+      "label": "Right widget: Efficiency (BC button)",
+      "type": "bool",
+      "default": true
+    },
+    {
       "key": "clusterStyle",
       "label": "Cluster style",
       "type": "choice",
       "default": "bmw",
       "options": [
-        ["bmw", "BMW original"],
-        ["cockpit", "Cockpit+ (colored)"]
+        [
+          "bmw",
+          "BMW original"
+        ],
+        [
+          "cockpit",
+          "Cockpit+ (colored)"
+        ]
       ]
     },
     {

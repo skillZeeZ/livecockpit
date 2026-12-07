@@ -1,5 +1,17 @@
 # Changelog
 
+## LiveCockpit 0.1.2
+
+- **Geschwindigkeit im BMW-Stil:** kräftigere Ziffern, dünne Linie darüber, „km/h“ in normaler
+  Schrift oben rechts an der Zahl.
+- **Trip-Karte:** größere Schrift wie die BMW-Karte, Einheiten nicht mehr verkleinert, größere Symbole.
+- **Ankunftszeit** steht im BMW-Stil oben in der Trip-Karte (Zielflagge). Unten in der Mitte zeigt BMW
+  Check-Control-Meldungen wie „Tür offen“, dort hat sich die Ankunftszeile überlagert.
+- **Neue Effizienz-Seite** (BC-Taste, nach der Trip-Karte): aktueller Verbrauch in Blau mit Balken
+  (l/h im Stand, „Schubbetrieb“ bei Schubabschaltung), darunter Ø ab Start und Ø ab Tanken.
+- **Menü übersichtlicher:** Kombi → Kombi-Stil, Karte & Navigation, Geschwindigkeitsanzeige,
+  Widgets rechts, Zusatzanzeigen, Positionen.
+
 ## LiveCockpit 0.1.1 (erster Test im Auto)
 
 - **Kombi-Stil „BMW-Original“** (neu, Standard): Trip-Karte wie die BMW-Bordcomputer-Karte

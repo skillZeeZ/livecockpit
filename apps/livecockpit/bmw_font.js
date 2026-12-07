@@ -666,8 +666,9 @@ function getDynamicHandle(familyName, pxSize) {
     if (!ttf) return null;
 
     const emb = isSport ? 0
-        : (canonFam === 'bold' ? 0.011
-            : (canonFam === 'num' ? 0.008 : 0));
+        : (canonFam === 'heavy' ? 0.022
+            : (canonFam === 'bold' ? 0.011
+                : (canonFam === 'num' ? 0.008 : 0)));
     const skewRatio = 0;
     const xStretch = 1;
     const scale = sz / ttf.unitsPerEm;
@@ -713,8 +714,9 @@ function ensureFontsHooked(fontsMod, log) {
             const ch = getDynamicHandle('cjk', size);
             return ch || origGetFn.call(fontsMod, 'cjk', size, text);
         }
+        if (name === 'heavy' && !bmwTtfRg) return origGetFn.call(fontsMod, 'bold', size, text);
         if (bmwTtfRg) {
-            const fam = (name === 'bold' || name === 'num' || name === 'light') ? name : 'label';
+            const fam = (name === 'bold' || name === 'num' || name === 'light' || name === 'heavy') ? name : 'label';
             const h = getDynamicHandle(fam, size);
             if (h) return h;
         }

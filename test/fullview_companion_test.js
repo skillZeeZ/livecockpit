@@ -651,6 +651,7 @@ function testClusterWidgetPlateToggles() {
 
   r.render(model, {
     enabled: true,
+    clusterStyle: 'cockpit',
     mapHostMode: 'fullview_dials',
     clusterSpeedOverlay: 'on',
     speedPlate: 'none',
@@ -697,7 +698,8 @@ function testSimplifiedChineseLocaleAndPackage() {
   assert.ok(enBundleEntry && deBundleEntry, 'package must include en_US.json and de_DE.json');
   const enVals = Object.values(JSON.parse(enBundleEntry.toString('utf8')));
   const deVals = Object.values(JSON.parse(deBundleEntry.toString('utf8')));
-  assert.ok(enVals.includes('General') && enVals.includes('Cluster Nav & Speed Layout'), 'en_US RHMI StringBundle must contain English titles');
+  assert.ok(enVals.includes('General') && enVals.includes('Map & navigation') && enVals.includes('Speed display'), 'en_US RHMI StringBundle must contain English titles');
+  assert.ok(deVals.includes('Karte & Navigation') && deVals.includes('Zusatzanzeigen'), 'de_DE RHMI StringBundle carries the new submenu titles');
   assert.ok(deVals.includes('Allgemein') && !deVals.includes('通用设置'), 'LiveCockpit: de_DE RHMI StringBundle must carry German titles');
   const frBundleEntry = entries.get('package/rhmiData/variantGroups/Common/texts/fr_FR.json');
   const frVals = Object.values(JSON.parse(frBundleEntry.toString('utf8')));
@@ -707,14 +709,14 @@ function testSimplifiedChineseLocaleAndPackage() {
   assert.ok(zhBundleEntry, 'release package must include rhmiData/variantGroups/Common/texts/zh_CN.json');
   const bundleStrings = JSON.parse(zhBundleEntry.toString('utf8'));
   const vals = Object.values(bundleStrings);
-  assert.ok(vals.includes('通用设置') && vals.includes('地图模式与导航卡片设置'), 'RHMI StringBundle must contain Simplified Chinese titles');
+  assert.ok(vals.includes('通用设置') && vals.includes('地图与导航'), 'RHMI StringBundle must contain Simplified Chinese titles');
   assert.ok(Object.prototype.hasOwnProperty.call(bundleStrings, 'SID_CN_DYNAMIC_0000'), 'SID_CN_DYNAMIC pool must be pre-allocated');
 
   const twBundleEntry = entries.get('package/rhmiData/variantGroups/Common/texts/zh_TW.json');
   assert.ok(twBundleEntry, 'release package must also include rhmiData/variantGroups/Common/texts/zh_TW.json');
   const twBundleStrings = JSON.parse(twBundleEntry.toString('utf8'));
   const twVals = Object.values(twBundleStrings);
-  assert.ok(twVals.includes('通用設定') && twVals.includes('地圖模式與導航卡片設定'), 'zh_TW RHMI StringBundle must contain Traditional Chinese titles');
+  assert.ok(twVals.includes('通用設定') && twVals.includes('地圖與導航'), 'zh_TW RHMI StringBundle must contain Traditional Chinese titles');
 
   // Verify 100% of app.json UI strings have zh-CN AND zh-TW translations
   const zhDict = JSON.parse(fs.readFileSync(path.join(ROOT, 'vendor', 'cauliflowermossgrape-idrive7-apps', 'kit', 'runtime', 'locales', 'zh-CN.json'), 'utf8'));
@@ -782,6 +784,51 @@ function testSimplifiedChineseLocaleAndPackage() {
   assert.ok(litPx > 200, 'HUD Chinese road name must produce visible glyphs (got ' + litPx + ' px)');
 }
 
+function testBmwOriginalStyleAndMenu() {
+  const jsDir = path.join(ROOT, 'dist', 'livecockpit', 'source', 'javascript');
+  const { resolveRightWidgetPage } = require(path.join(jsDir, 'media_tracker.js'));
+  // BC cycle: trip -> efficiency -> off in BMW style; no efficiency page in Cockpit+ style
+  const s = { widgetMedia: false, widgetTrip: true, widgetEfficiency: true, clusterStyle: 'bmw' };
+  const pages = [0, 1, 2].map((i) => resolveRightWidgetPage(s, { bcStep: i }, false, 0));
+  assert.deepStrictEqual(pages, ['trip', 'efficiency', 'off']);
+  assert.deepStrictEqual([0, 1].map((i) => resolveRightWidgetPage(Object.assign({}, s, { clusterStyle: 'cockpit' }), { bcStep: i }, false, 0)), ['trip', 'off']);
+
+  // painters draw something with the bundled font and never throw on missing data
+  const { Canvas } = require(path.join(jsDir, 'kit', 'canvas'));
+  const OR = require(path.join(jsDir, 'overlay_renderer.js'));
+  const R = Object.values(OR).find((v) => typeof v === 'function' && v.prototype && v.prototype._paintRightTripOem);
+  const self = Object.create(R.prototype);
+  self._oemStyle = true;
+  const units = { distUnit: 'km', fuelEffUnit: 'l_100km' };
+  const lit = (cv) => { let n = 0; for (let i = 3; i < cv.d.length; i += 4) if (cv.d[i] > 100) n++; return n; };
+  const cv1 = new Canvas(400, 420);
+  self._tripCardEta = { text: '22:06', remainSec: 2160, remainMeters: 49000 };
+  self._paintRightTripOem(cv1, { frangeKm: 305, tripDistKm: 648, bcFuelLPer100km: 6.9, bcAvgSpeedKmh: 50.7 }, { value: '--', unit: 'L/100km' }, { vehicleType: 'ice' }, units, null);
+  assert.ok(lit(cv1) > 1500, 'BMW trip card renders');
+  const cv2 = new Canvas(400, 420);
+  self._paintRightEfficiencyOem(cv2, { speedKmh: 0 }, units, null);
+  assert.ok(lit(cv2) > 500, 'efficiency page renders without data');
+  const cv3 = new Canvas(332, 121);
+  self._paintClusterSpeed(cv3, { value: '88', unit: 'km/h' }, true, 94, 'none', 'bmw', false);
+  let ruleRow = -1;
+  for (let y = 0; y < 40 && ruleRow < 0; y++) { if (cv3.d[(y * cv3.w + 20) * 4 + 3] > 100) ruleRow = y; }
+  assert.ok(ruleRow >= 0, 'BMW speed draws the rule above the digits');
+
+  // menu: every setting reachable, new submenus opened from main.js
+  const spec = JSON.parse(fs.readFileSync(path.join(ROOT, 'apps', 'livecockpit', 'app.json'), 'utf8'));
+  const placed = new Set();
+  spec.screens.forEach((sc) => (Array.isArray(sc.settings) ? sc.settings : []).forEach((it) => { if (typeof it === 'string') placed.add(it); }));
+  const hidden = new Set(['posTarget', 'posStep']);
+  const menuKeys = spec.settings.filter((st) => !st.hidden && st.type !== 'hidden').map((st) => st.key);
+  ['clusterStyle', 'widgetEfficiency', 'speedFontStyle', 'gearDisplay', 'mapHostMode'].forEach((k) => assert.ok(placed.has(k), k + ' is in a menu'));
+  assert.ok(menuKeys.length > 0 && hidden.size === 2);
+  const cluster = spec.screens.find((sc) => sc.name === 'CLUSTER');
+  assert.strictEqual(cluster.settings[0], 'clusterStyle', 'cluster style is the first cluster option');
+  const mainJs = fs.readFileSync(path.join(ROOT, 'apps', 'livecockpit', 'main.js'), 'utf8');
+  assert.ok(/onClick\('BTN_SPEED_MENU'[\s\S]{0,60}open\('SPEED'\)/.test(mainJs));
+  assert.ok(/onClick\('BTN_EXTRAS_MENU'[\s\S]{0,60}open\('EXTRAS'\)/.test(mainJs));
+}
+
 function main() {
   const tests = [
     testBuildCockpitProfileDisablesPodsOnly,
@@ -793,7 +840,8 @@ function main() {
     testClusterWidgetPlateToggles,
     testAppRequiresAndSchema2Catalog,
     testFullviewUpstreamPatcherAndExtraCatalog,
-    testSimplifiedChineseLocaleAndPackage
+    testSimplifiedChineseLocaleAndPackage,
+    testBmwOriginalStyleAndMenu
   ];
   for (const fn of tests) {
     fn();

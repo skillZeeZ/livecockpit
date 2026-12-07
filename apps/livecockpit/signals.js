@@ -2026,6 +2026,11 @@ class SignalHub {
                     const l100 = bcToL100(rawAvg * 0.1, v.statusUnitOfMeasurementConsumptionBC);
                     if (l100 !== null) this.live.bcFuelLPer100km = l100;
                 }
+                // LiveCockpit: second BC memory (stock "Werte ab Start") for the efficiency page
+                if (typeof v.consumptionAverage2BC2 === 'number' && v.consumptionAverage2BC2 > 0 && v.consumptionAverage2BC2 < 4095) {
+                    const l100b = bcToL100(v.consumptionAverage2BC2 * 0.1, v.statusUnitOfMeasurementConsumptionBC);
+                    if (l100b !== null) this.live.bcFuel2LPer100km = l100b;
+                }
                 if (typeof v.speedAverage1BC1 === 'number' && v.speedAverage1BC1 < 4095) {
                     const isMph = /MPH/i.test(String(v.statusUnitOfMeasurementSpeedBC || ''));
                     this.live.bcAvgSpeedKmh = (v.speedAverage1BC1 * 0.1) * (isMph ? 1.609344 : 1);
@@ -3258,6 +3263,7 @@ class SignalHub {
             odoKm: l.odoKm !== undefined ? l.odoKm : null,
             tripMinutes: l.tripMinutes !== undefined ? l.tripMinutes : null,
             bcAvgSpeedKmh: l.bcAvgSpeedKmh !== undefined ? l.bcAvgSpeedKmh : null,
+            bcFuel2LPer100km: l.bcFuel2LPer100km !== undefined ? l.bcFuel2LPer100km : null,
             probeRemainingSec,
             probeSavedPath: this.probe.savedPath,
             driveMode: l.driveMode || 'comfort',

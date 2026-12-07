@@ -3163,7 +3163,7 @@ function inBox(x, y, box) {
                 hudNav: hn,
             },
         };
-        const settings = { enabled: true, hudNavMode: 'own_nav_minimap', turnCardTriggerM: '350', clusterSpeedOverlay: 'on' };
+        const settings = { enabled: true, clusterStyle: 'cockpit', hudNavMode: 'own_nav_minimap', turnCardTriggerM: '350', clusterSpeedOverlay: 'on' };
         r.render(model, settings, 1200);
 
         // Verify cluster lane_guidance is removed (stock OEM cluster lanes used) while ETA pill & speed work cleanly
@@ -3622,7 +3622,7 @@ function inBox(x, y, box) {
             telemetry: Object.assign({}, phevUsModel.telemetry, { mdriveActive: true }),
         });
         r.render(mClusterModel, {
-            enabled: true, gearDisplay: 'next_to_d',
+            enabled: true, clusterStyle: 'cockpit', gearDisplay: 'next_to_d',
             belowSpeedLine1: 'efficiency', belowSpeedLine2: 'power',
             etaPillNudgeX: 520, etaPillNudgeY: 40,
         }, 1200);
@@ -3885,7 +3885,7 @@ function inBox(x, y, box) {
         const rGpu = new OverlayRenderer({ ClusterRender: GpuTextCR, allowPanel: true });
         rGpu.connect();
         rGpu.cr.emit('hosting', 'map', { state: 'live' });
-        const cfgGpu = { enabled: true, mapHostMode: 'fullview_dials', speedDisplayOffset: 'oem', speedFontStyle: 'sport' };
+        const cfgGpu = { clusterStyle: 'cockpit', enabled: true, mapHostMode: 'fullview_dials', speedDisplayOffset: 'oem', speedFontStyle: 'sport' };
         rGpu.render(model, cfgGpu, 2000);
         assert.strictEqual(rGpu.lastSummary.speedGpuText, true, 'Must use GPU text layer when cluster-render announces texts:1');
         assert.strictEqual(gpuOps.fonts.length, 2, 'Must upload 2 R8 digit glyph atlases (main + dilated bold shadow)');

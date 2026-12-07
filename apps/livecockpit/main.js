@@ -894,6 +894,14 @@ mgu.run({
             ui.open('COCKPIT_NAV');
         });
 
+        ui.onClick('BTN_SPEED_MENU', () => {
+            ui.open('SPEED');
+        });
+
+        ui.onClick('BTN_EXTRAS_MENU', () => {
+            ui.open('EXTRAS');
+        });
+
         function openLayoutPos(targetKey) {
             if (targetKey && POS_TARGETS[targetKey] && settings.get('posTarget') !== targetKey) {
                 settings.set('posTarget', targetKey);

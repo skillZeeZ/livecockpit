@@ -423,5 +423,15 @@
   "BMW original": "BMW 原厂",
   "Cockpit+ (colored)": "Cockpit+（彩色）",
   "Range": "续航",
-  "Arrival": "到达"
+  "Arrival": "到达",
+  "Right widget: Efficiency (BC button)": "右侧：能效（BC 键）",
+  "Coasting": "滑行断油",
+  "Avg. since start": "自启动平均",
+  "Avg. since refuel": "自加油平均",
+  "Map & navigation...": "地图与导航...",
+  "Map & navigation": "地图与导航",
+  "Speed display...": "车速显示...",
+  "Speed display": "车速显示",
+  "Additional displays...": "附加显示...",
+  "Additional displays": "附加显示"
 }
