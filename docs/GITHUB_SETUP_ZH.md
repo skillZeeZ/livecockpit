@@ -14,7 +14,7 @@
 3. **`robertn_waze_cluster` (`0.6.16`)**：车机上的《Maps on cluster》控制面板，用来一键激活/查看 CarPlay/Android Auto 内存补丁、开关 HUD 地图与查看日志。
 4. **`mgu-render` (`0.6.26`，可选组件)**：源自 `robertnisipeanu/mgu-store`（`idrive7-renderd` / `mgu-renderd` 最新开源上游），供其它 60fps OpenGL ES 2 仪表应用共用。
 5. **`cockpit-fullview` (`1.0.0`)**：兼容保留了旧付费版 `waze-on-cluster 2.x` 的车辆（自动切换无 C++ 小窗的 `ID7-cockpit` 配置）；装了上面开源 `0.14.16` 的车辆会自动静默跳过。
-6. **`id7_cockpit_plus` (`0.9.4`，Cockpit+ 本体 — 原生简体中文)**：通过 `cluster-render` 的原生 **`host` 协议** 直接把全屏 CarPlay 地图托管渲染在 `panel` (`0x203`, `144,0`, `1632x720`) 底层，配合 **GLSL 弧线淡出遮罩**，在地图之上无遮挡渲染 5AU 车道条、350m 居中 iOS 转向卡、ETA 胶囊、数字车速、左右侧中文车况卡片及 HUD；iDrive 全部菜单、设置项与诊断页已通过 BMW `StringBundle` 完整中文化。
+6. **`livecockpit` (`0.9.4`，Cockpit+ 本体 — 原生简体中文)**：通过 `cluster-render` 的原生 **`host` 协议** 直接把全屏 CarPlay 地图托管渲染在 `panel` (`0x203`, `144,0`, `1632x720`) 底层，配合 **GLSL 弧线淡出遮罩**，在地图之上无遮挡渲染 5AU 车道条、350m 居中 iOS 转向卡、ETA 胶囊、数字车速、左右侧中文车况卡片及 HUD；iDrive 全部菜单、设置项与诊断页已通过 BMW `StringBundle` 完整中文化。
 
 ---
 
@@ -53,7 +53,7 @@
 ## 五、在车机 MGU Store 一键安装全套组件
 
 1. 车机连上热点 -> 打开 **MGU Store -> Sources -> 添加 Releases 源**：`Hyperionism/idrive7-cockpit-plus`。
-2. 直接安装 **`Cockpit+` (`id7_cockpit_plus`)**：MGU Store 会自动按顺序拉取安装 `cluster-render`、`waze-on-cluster`、`cockpit-fullview` 和 `Cockpit+`。
+2. 直接安装 **`Cockpit+` (`livecockpit`)**：MGU Store 会自动按顺序拉取安装 `cluster-render`、`waze-on-cluster`、`cockpit-fullview` 和 `Cockpit+`。
 3. 建议顺便安装同目录里的 **`Maps on cluster` (`robertn_waze_cluster`)**（用于确认/激活 CarPlay & Android Auto 内存补丁与切换 HUD 地图）；如有需要其它 60fps 仪表也可再装 **`mgu-render`**。
 4. 安装完毕后长按音量旋钮 ~30 秒重启一次主机。
 5. 车机开启后如想切换地图模式（`1632x720 全屏` / `1088x480 居中` / `关闭`）或仪表表圈角淡出遮罩，直接在 iDrive 进入 **`Cockpit+ -> Cluster -> Nav & Speed Positions / Trigger...`** 即可实时调整。

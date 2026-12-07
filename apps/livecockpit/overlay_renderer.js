@@ -1058,7 +1058,7 @@ class OverlayRenderer {
 
     connect() {
         if (this.cr) return;
-        const cr = new this.ClusterRenderCtor('id7_cockpit_plus', this.socketPath);
+        const cr = new this.ClusterRenderCtor('livecockpit', this.socketPath);
         this.cr = cr;
         cr.on('ready', () => {
             this.ready = true;

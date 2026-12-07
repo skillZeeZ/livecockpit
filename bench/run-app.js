@@ -1,6 +1,6 @@
 'use strict';
 /**
- * bench/run-app.js - Child worker launching the staged dist/id7_cockpit_plus bundle
+ * bench/run-app.js - Child worker launching the staged dist/livecockpit bundle
  * inside MGU App Kit's hu-stub runtime and streaming telemetry to bench/server.js.
  */
 
@@ -10,7 +10,7 @@ const path = require('path');
 const stageDir = process.argv[2];
 const dataRoot = process.argv[3];
 if (!stageDir || !dataRoot) {
-    console.error('usage: node bench/run-app.js <dist/id7_cockpit_plus> <dataDir>');
+    console.error('usage: node bench/run-app.js <dist/livecockpit> <dataDir>');
     process.exit(2);
 }
 
@@ -34,17 +34,17 @@ function formatArgs(args) {
 const benchLogger = {
     info() {
         const s = formatArgs(arguments);
-        console.log('[id7_cockpit_plus] ' + s);
+        console.log('[livecockpit] ' + s);
         postToParent({ t: 'log', level: 'info', s });
     },
     warn() {
         const s = formatArgs(arguments);
-        console.warn('[id7_cockpit_plus] WARN ' + s);
+        console.warn('[livecockpit] WARN ' + s);
         postToParent({ t: 'log', level: 'warn', s });
     },
     error() {
         const s = formatArgs(arguments);
-        console.warn('[id7_cockpit_plus] ERROR ' + s);
+        console.warn('[livecockpit] ERROR ' + s);
         postToParent({ t: 'log', level: 'error', s });
     },
     debug() {},

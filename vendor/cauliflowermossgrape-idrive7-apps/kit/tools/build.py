@@ -567,6 +567,17 @@ def build(app_id, language='en', omit_sdk=False):
         raw_strings_tw['SID_APP_LANG_DETECT'] = 'zh-TW'
         strings_tw = raw_strings_tw
 
+    strings_de = None
+    if 'de' in languages():
+        spec_de = localize_spec(copy.deepcopy(raw_spec), 'de')
+        spec_de.setdefault('id', app_id)
+        _xml_de, uidesc_de, raw_strings_de, _ = build_ui(spec_de, 'de')
+        unicode_resources(uidesc_de, raw_strings_de, 'de')
+        for _lang, tbl in spec_de.get('strings', {}).items():
+            raw_strings_de.update(tbl)
+        raw_strings_de['SID_APP_LANG_DETECT'] = 'de'
+        strings_de = raw_strings_de
+
     # --- source/ (the npm package) ---
     pkg = {
         'name': app_id, 'version': ver, 'description': spec.get('description', spec['title']),
@@ -712,6 +723,8 @@ def build(app_id, language='en', omit_sdk=False):
             tbl_out = strings_cn
         elif lang == 'zh_TW' and strings_tw is not None:
             tbl_out = strings_tw
+        elif lang == 'de_DE' and strings_de is not None:
+            tbl_out = strings_de
         else:
             tbl_out = strings_en
         json.dump(tbl_out, open(os.path.join(pr, 'variantGroups', 'Common', 'texts', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
@@ -735,6 +748,8 @@ def build(app_id, language='en', omit_sdk=False):
             tbl_out = strings_cn
         elif lang == 'zh_TW' and strings_tw is not None:
             tbl_out = strings_tw
+        elif lang == 'de_DE' and strings_de is not None:
+            tbl_out = strings_de
         else:
             tbl_out = strings_en
         json.dump(tbl_out, open(os.path.join(ir, 'strings', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)

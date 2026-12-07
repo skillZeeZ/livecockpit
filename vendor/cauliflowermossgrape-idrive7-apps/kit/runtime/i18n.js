@@ -27,7 +27,11 @@ function normalizeLanguage(raw) {
     if (/^zh[-_]?cn\b|^zh[-_]?sg\b|^zh[-_]?hans\b|^zh$|chinese[_ -]?simplified|simplified[_ -]?chinese/.test(low)) {
         return 'zh-CN';
     }
-    if (/^[a-z]{2}(?:[-_][a-z]{2})?$/.test(low) || /english|german|deutsch|french|francais|spanish|espanol|italian|italiano|japanese|korean|russian|dutch|polish|portuguese|swedish|turkish|arabic/.test(low)) {
+    // LiveCockpit: German has its own catalog (locales/de.json)
+    if (/^de(?:[-_][a-z]{2})?$/.test(low) || /german|deutsch/.test(low)) {
+        return 'de';
+    }
+    if (/^[a-z]{2}(?:[-_][a-z]{2})?$/.test(low) || /english|french|francais|spanish|espanol|italian|italiano|japanese|korean|russian|dutch|polish|portuguese|swedish|turkish|arabic/.test(low)) {
         return 'en';
     }
     return null;
@@ -45,6 +49,7 @@ function setSystemLanguage(raw) {
 // The rule picks the form index; Node 8 on the car has no Intl.PluralRules.
 const PLURAL_RULES = {
     en: (n) => (n === 1 ? 0 : 1),
+    de: (n) => (n === 1 ? 0 : 1),
     ru: (n) => { // one | few | many
         const mod100 = Math.abs(n) % 100, mod10 = mod100 % 10;
         if (mod100 >= 11 && mod100 <= 14) return 2;

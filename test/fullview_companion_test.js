@@ -159,14 +159,14 @@ function testActivateNoOpWhenWazeAbsent() {
 }
 
 function testAppRequiresAndSchema2Catalog() {
-  const appJson = JSON.parse(fs.readFileSync(path.join(ROOT, 'apps', 'id7_cockpit_plus', 'app.json'), 'utf8'));
+  const appJson = JSON.parse(fs.readFileSync(path.join(ROOT, 'apps', 'livecockpit', 'app.json'), 'utf8'));
   assert.strictEqual(appJson.requires['cluster-render'], '2.9.9');
   assert.strictEqual(appJson.requires['waze-on-cluster'], '2.9.6');
   assert.strictEqual(appJson.requires['cockpit-fullview'], '1.1.0');
 
   const dryRes = childProcess.execFileSync(
     process.execPath,
-    [path.join(ROOT, 'release', 'build_catalog.js'), '--repo', 'Hyperionism/idrive7-cockpit-plus', '--dry-run'],
+    [path.join(ROOT, 'release', 'build_catalog.js'), '--repo', 'skillZeeZ/livecockpit', '--dry-run'],
     { cwd: ROOT, encoding: 'utf8' }
   );
   assert.ok(dryRes.includes('Schema 2 catalog.json'));
@@ -177,7 +177,7 @@ function testAppRequiresAndSchema2Catalog() {
   assert.strictEqual(catalog.components.length, 2);
 
   const toolEntry = catalog.components.find((c) => c.id === 'cockpit-fullview');
-  const appEntry = catalog.components.find((c) => c.id === 'id7_cockpit_plus');
+  const appEntry = catalog.components.find((c) => c.id === 'livecockpit');
   assert.ok(toolEntry && toolEntry.kind === 'tool' && toolEntry.artifact && toolEntry.artifact.sha256);
   assert.ok(appEntry && appEntry.kind === 'app' && appEntry.artifact && appEntry.artifact.sha256);
   assert.ok(toolEntry.texts && toolEntry.texts['zh-CN'] && toolEntry.texts['zh-CN'].title, 'tool catalog entry must include zh-CN texts');
@@ -194,7 +194,7 @@ function testAppRequiresAndSchema2Catalog() {
   assert.ok(entries.has('files/cockpit_fullview.js'));
 
   const mguStoreMeta = JSON.parse(fs.readFileSync(path.join(ROOT, 'dist', 'mgu-store.json'), 'utf8'));
-  assert.ok(mguStoreMeta.apps && mguStoreMeta.apps.id7_cockpit_plus);
+  assert.ok(mguStoreMeta.apps && mguStoreMeta.apps.livecockpit);
 }
 
 function testFullviewUpstreamPatcherAndExtraCatalog() {
@@ -432,16 +432,16 @@ function testFullviewUpstreamPatcherAndExtraCatalog() {
       mguHmi: ['ID7']
     }]
   }));
-  const merged = loadExtraCatalogEntries([path.join(upDir, 'extra.json')], 'https://github.com/Hyperionism/idrive7-cockpit-plus/releases/download/v0.9.6', distTmp);
+  const merged = loadExtraCatalogEntries([path.join(upDir, 'extra.json')], 'https://github.com/skillZeeZ/livecockpit/releases/download/v0.9.6', distTmp);
   assert.strictEqual(merged.entries.length, 1);
-  assert.strictEqual(merged.entries[0].artifact.url, 'https://github.com/Hyperionism/idrive7-cockpit-plus/releases/download/v0.9.6/cluster-render@2.9.0.tgz');
+  assert.strictEqual(merged.entries[0].artifact.url, 'https://github.com/skillZeeZ/livecockpit/releases/download/v0.9.6/cluster-render@2.9.0.tgz');
   assert.strictEqual(fs.existsSync(path.join(distTmp, 'cluster-render@2.9.0.tgz')), true);
 
   fs.rmSync(tmp, { recursive: true, force: true });
 }
 
 function testOverlayRendererFullviewMapHost() {
-  const builtJsDir = path.join(ROOT, 'dist', 'id7_cockpit_plus', 'source', 'javascript');
+  const builtJsDir = path.join(ROOT, 'dist', 'livecockpit', 'source', 'javascript');
   assert.ok(fs.existsSync(path.join(builtJsDir, 'overlay_renderer.js')), 'run build.py --stub-sdk before fullview_companion_test.js');
   const { OverlayRenderer } = require(path.join(builtJsDir, 'overlay_renderer.js'));
   const { resolveUnits, decodeCarUnits } = require(path.join(builtJsDir, 'units.js'));
@@ -555,7 +555,7 @@ function testOverlayRendererFullviewMapHost() {
 }
 
 function testClusterWidgetPlateToggles() {
-  const builtJsDir = path.join(ROOT, 'dist', 'id7_cockpit_plus', 'source', 'javascript');
+  const builtJsDir = path.join(ROOT, 'dist', 'livecockpit', 'source', 'javascript');
   const { OverlayRenderer } = require(path.join(builtJsDir, 'overlay_renderer.js'));
   const { resolveUnits } = require(path.join(builtJsDir, 'units.js'));
 
@@ -647,13 +647,13 @@ function testClusterWidgetPlateToggles() {
 function testSimplifiedChineseLocaleAndPackage() {
   // After testAppRequiresAndSchema2Catalog ran build_catalog.js (default --language en with full multi-lang RHMI),
   // inspect the built package tarball & staged files for genuine en / zh-CN / zh-TW multi-language support.
-  const appSpec = JSON.parse(fs.readFileSync(path.join(ROOT, 'apps', 'id7_cockpit_plus', 'app.json'), 'utf8'));
-  const builtLocalePath = path.join(ROOT, 'dist', 'id7_cockpit_plus', 'source', 'javascript', 'kit', 'locale.json');
+  const appSpec = JSON.parse(fs.readFileSync(path.join(ROOT, 'apps', 'livecockpit', 'app.json'), 'utf8'));
+  const builtLocalePath = path.join(ROOT, 'dist', 'livecockpit', 'source', 'javascript', 'kit', 'locale.json');
   assert.ok(fs.existsSync(builtLocalePath), 'release build must emit kit/locale.json');
   const builtLocale = JSON.parse(fs.readFileSync(builtLocalePath, 'utf8'));
   assert.strictEqual(builtLocale.language, 'en');
 
-  const appTgz = path.join(ROOT, 'dist', `id7_cockpit_plus@${appSpec.version}.tgz`);
+  const appTgz = path.join(ROOT, 'dist', `livecockpit@${appSpec.version}.tgz`);
   const entries = readTarEntries(appTgz);
   const pkgJson = JSON.parse(entries.get('package/package.json').toString('utf8'));
   assert.strictEqual(pkgJson.version, appSpec.version, 'release package must preserve clean SemVer');
@@ -667,7 +667,10 @@ function testSimplifiedChineseLocaleAndPackage() {
   const enVals = Object.values(JSON.parse(enBundleEntry.toString('utf8')));
   const deVals = Object.values(JSON.parse(deBundleEntry.toString('utf8')));
   assert.ok(enVals.includes('General') && enVals.includes('Cluster Nav & Speed Layout'), 'en_US RHMI StringBundle must contain English titles');
-  assert.ok(deVals.includes('General') && !deVals.includes('通用设置'), 'non-Chinese RHMI StringBundles must default to English, not Chinese');
+  assert.ok(deVals.includes('Allgemein') && !deVals.includes('通用设置'), 'LiveCockpit: de_DE RHMI StringBundle must carry German titles');
+  const frBundleEntry = entries.get('package/rhmiData/variantGroups/Common/texts/fr_FR.json');
+  const frVals = Object.values(JSON.parse(frBundleEntry.toString('utf8')));
+  assert.ok(frVals.includes('General') && !frVals.includes('通用设置'), 'other RHMI StringBundles must default to English, not Chinese');
 
   const zhBundleEntry = entries.get('package/rhmiData/variantGroups/Common/texts/zh_CN.json');
   assert.ok(zhBundleEntry, 'release package must include rhmiData/variantGroups/Common/texts/zh_CN.json');
@@ -702,8 +705,8 @@ function testSimplifiedChineseLocaleAndPackage() {
   // Verify every Chinese translation character in zh-CN.json and zh-TW.json is covered by baked cjk_gothic.pack
   const { Canvas } = require(path.join(ROOT, 'vendor', 'cauliflowermossgrape-idrive7-apps', 'kit', 'runtime', 'canvas'));
   const fontsMod = require(path.join(ROOT, 'vendor', 'cauliflowermossgrape-idrive7-apps', 'kit', 'runtime', 'fonts'));
-  const { installStockBmwFonts } = require(path.join(ROOT, 'apps', 'id7_cockpit_plus', 'bmw_font'));
-  installStockBmwFonts(fontsMod, { cacheDir: os.tmpdir(), fontDir: path.join(ROOT, 'apps', 'id7_cockpit_plus') });
+  const { installStockBmwFonts } = require(path.join(ROOT, 'apps', 'livecockpit', 'bmw_font'));
+  installStockBmwFonts(fontsMod, { cacheDir: os.tmpdir(), fontDir: path.join(ROOT, 'apps', 'livecockpit') });
   const cv = new Canvas(400, 100);
   const missing = [];
   for (const dictObj of [zhDict, twDict]) {
@@ -718,7 +721,7 @@ function testSimplifiedChineseLocaleAndPackage() {
   assert.strictEqual(missing.length, 0, 'Missing CJK glyphs in cjk_gothic.pack: ' + missing.join(','));
 
   // Verify runtime setLanguage('zh-TW') switches translated terms dynamically
-  const builtI18nPath = path.join(ROOT, 'dist', 'id7_cockpit_plus', 'source', 'javascript', 'kit', 'i18n.js');
+  const builtI18nPath = path.join(ROOT, 'dist', 'livecockpit', 'source', 'javascript', 'kit', 'i18n.js');
   delete require.cache[require.resolve(builtLocalePath)];
   delete require.cache[require.resolve(builtI18nPath)];
   const builtI18n = require(builtI18nPath);
@@ -737,7 +740,7 @@ function testSimplifiedChineseLocaleAndPackage() {
   assert.strictEqual(builtI18n.getLanguage(), 'en');
 
   // Verify HUD road banner preserves Chinese road names instead of stripping via foldAscii
-  const builtJsDir = path.join(ROOT, 'dist', 'id7_cockpit_plus', 'source', 'javascript');
+  const builtJsDir = path.join(ROOT, 'dist', 'livecockpit', 'source', 'javascript');
   const { drawHudRoadBanner, cleanDisplayText, ROAD_W, ROAD_H } = require(path.join(builtJsDir, 'hud_nav_renderer.js'));
   assert.strictEqual(cleanDisplayText('进入 非机动车道'), '进入 非机动车道');
   const roadCv = new Canvas(ROAD_W, ROAD_H);

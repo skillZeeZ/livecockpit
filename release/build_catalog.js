@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Build Cockpit+ release packages (`cockpit-fullview` + `id7_cockpit_plus`),
+ * Build LiveCockpit release packages (`cockpit-fullview` + `livecockpit`),
  * optionally merge upstream-built native MGU components (`cluster-render`,
  * `waze-on-cluster`, `robertn_waze_cluster`, `mgu-render`) from an upstream
  * catalog JSON (`--extra-catalog <path>`), and emit unified MGU Store Schema 2
@@ -18,7 +18,7 @@ const zlib = require('zlib');
 const childProcess = require('child_process');
 
 const ROOT = path.resolve(__dirname, '..');
-const APP_DIR = path.join(ROOT, 'apps', 'id7_cockpit_plus');
+const APP_DIR = path.join(ROOT, 'apps', 'livecockpit');
 const TOOL_DIR = path.join(ROOT, 'tools', 'cockpit-fullview');
 const BUILD_PY = path.join(ROOT, 'vendor', 'cauliflowermossgrape-idrive7-apps', 'kit', 'tools', 'build.py');
 const DIST_DIR = path.join(ROOT, 'dist');
@@ -258,7 +258,7 @@ function main() {
 
   fs.mkdirSync(DIST_DIR, { recursive: true });
 
-  // 1. Build Cockpit+ OAP app tarball (--omit-sdk) with Simplified Chinese UI by default
+  // 1. Build LiveCockpit OAP app tarball (--omit-sdk), German UI by default
   const buildArgs = [...py.args, BUILD_PY, '--app-root', ROOT, '--language', opts.language, '--omit-sdk', appManifest.id];
   const buildRes = childProcess.spawnSync(py.cmd, buildArgs, { cwd: ROOT, encoding: 'utf8' });
   if (buildRes.status !== 0) {
@@ -305,12 +305,12 @@ function main() {
       description: toolManifest.description,
       texts: {
         'zh-CN': {
-          title: 'Cockpit+ 全屏地图伴侣工具',
-          description: '为 Cockpit+ 自动配置全屏 1632x720 仪表地图托管环境，自动修复旧版 cluster-render.local.conf 冲突并可逆关闭重叠的 C++ 浮窗'
+          title: 'LiveCockpit 全屏地图伴侣工具',
+          description: '为 LiveCockpit 自动配置全屏 1632x720 仪表地图托管环境，自动修复旧版 cluster-render.local.conf 冲突并可逆关闭重叠的 C++ 浮窗'
         },
         'zh-TW': {
-          title: 'Cockpit+ 全螢幕地圖伴侶工具',
-          description: '為 Cockpit+ 自動設定全螢幕 1632x720 儀錶地圖託管環境，自動修復舊版 cluster-render.local.conf 衝突並可逆關閉重疊的 C++ 浮窗'
+          title: 'LiveCockpit 全螢幕地圖伴侶工具',
+          description: '為 LiveCockpit 自動設定全螢幕 1632x720 儀錶地圖託管環境，自動修復舊版 cluster-render.local.conf 衝突並可逆關閉重疊的 C++ 浮窗'
         }
       },
       author: toolManifest.author,
@@ -331,11 +331,11 @@ function main() {
       description: appManifest.description,
       texts: {
         'zh-CN': {
-          title: 'Cockpit+ 驾驶舱增强',
+          title: 'LiveCockpit 驾驶舱增强',
           description: 'BMW iDrive 7 全开源仪表全屏导航与驾驶舱套件：原生托管 1632x720 CarPlay/高德/百度全屏地图，内置 5AU 顶部车道引导、居中转向卡、底部 ETA 胶囊、运动数字车速、右侧媒体/行程/胎压卡片与 HUD 导航（简/繁体中文与英文界面）'
         },
         'zh-TW': {
-          title: 'Cockpit+ 駕駛艙增強',
+          title: 'LiveCockpit 駕駛艙增強',
           description: 'BMW iDrive 7 全開源儀錶全螢幕導航與駕駛艙套件：原生託管 1632x720 CarPlay/高德/百度全螢幕地圖，內建 5AU 頂部車道引導、居中轉向卡、底部 ETA 膠囊、運動數字車速、右側媒體/行程/胎壓卡片與 HUD 導航（簡/繁體中文與英文介面）'
         }
       },

@@ -414,5 +414,9 @@
   "No Alert Preview Active": "目前無預警預覽",
   "Tap any alert below to auto-switch Right Widget & HUD for 30s": "點擊下方任意預警，自動在右側卡片與 HUD 預覽 30 秒",
   "Dismissed via BC: ": "已透過 BC 關閉：",
-  "Showing: ": "正在預覽："
+  "Showing: ": "正在預覽：",
+  "LiveCockpit": "LiveCockpit",
+  "LiveCockpit Status": "LiveCockpit 狀態",
+  "Enable LiveCockpit": "啟用 LiveCockpit",
+  "German": "德語"
 }

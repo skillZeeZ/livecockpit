@@ -39,7 +39,7 @@ if [ -f "$SRC_PROFILE" ]; then
 fi
 
 cat > "$LOCAL_CONF" <<'EOF'
-# Managed by id7_cockpit_plus: pure FullView map with C++ pods disabled
+# Managed by livecockpit: pure FullView map with C++ pods disabled
 fullview_profile = ID7-cockpit
 speed_pod = 0
 guidance_pod = 0

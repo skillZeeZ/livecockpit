@@ -18,7 +18,7 @@ const ROOT_DIR = path.resolve(__dirname, '..');
 const BUILD_SCRIPT = path.join(ROOT_DIR, 'vendor', 'cauliflowermossgrape-idrive7-apps', 'kit', 'tools', 'build.py');
 const visible = require(path.join(ROOT_DIR, 'shared', 'visible'));
 
-const APP_ID = 'id7_cockpit_plus';
+const APP_ID = 'livecockpit';
 const HTTP_PORT = Number(process.env.PORT || 8078);
 const IPC_SOCK = process.env.BENCH_SOCK || (
     process.platform === 'win32'

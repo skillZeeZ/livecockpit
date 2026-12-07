@@ -13,7 +13,7 @@ const path = require('path');
 const vm = require('vm');
 
 const ROOT = path.resolve(__dirname, '..');
-const APP_DIR = path.join(ROOT, 'apps', 'id7_cockpit_plus');
+const APP_DIR = path.join(ROOT, 'apps', 'livecockpit');
 const VENDOR = path.join(ROOT, 'vendor', 'cauliflowermossgrape-idrive7-apps');
 const KIT_RT = path.join(VENDOR, 'kit', 'runtime');
 const VENDOR_FILES = {
@@ -811,12 +811,12 @@ function inBox(x, y, box) {
 
     /* 11. End-to-End Built App Runtime in hu-stub.js (3-Tab Native Settings + Widget Checkboxes + DIAG) */
     await test('End-to-end built app runtime in hu-stub.js (3-tab General/Cluster/HUD + DIAG screen)', async () => {
-        const stageDir = path.join(ROOT, 'dist', 'id7_cockpit_plus');
+        const stageDir = path.join(ROOT, 'dist', 'livecockpit');
         if (!fs.existsSync(path.join(stageDir, 'source', 'package.json'))) {
             if (process.env.CI || process.env.REQUIRE_DIST === '1') {
-                throw new Error('Missing built bundle dist/id7_cockpit_plus (run build.py --stub-sdk id7_cockpit_plus first)');
+                throw new Error('Missing built bundle dist/livecockpit (run build.py --stub-sdk livecockpit first)');
             }
-            console.log('  SKIP built RHMI/hu-stub runtime verification (dist/id7_cockpit_plus not built locally without Python 3)');
+            console.log('  SKIP built RHMI/hu-stub runtime verification (dist/livecockpit not built locally without Python 3)');
             return;
         }
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cockpit-plus-hu-'));
@@ -881,7 +881,7 @@ function inBox(x, y, box) {
 
             hu.ui.comp('TAB_GENERAL').emit('action', {});
             await wait(15);
-            hu.ui.comp('SET_UILANGUAGE').emit('action', { row: 2 }); // 'zh-TW'
+            hu.ui.comp('SET_UILANGUAGE').emit('action', { row: 3 }); // 'zh-TW' (row 1 = 'de' in LiveCockpit)
             await wait(15);
             assert.strictEqual(hu.settings.get('uiLanguage'), 'zh-TW');
             hu.ui.comp('SET_UILANGUAGE').emit('action', { row: 0 }); // 'auto'
@@ -906,10 +906,10 @@ function inBox(x, y, box) {
             assert.strictEqual(hu.settings.get('widgetTrip'), true);
             hu.ui.comp('SET_WIDGETMEDIA').emit('action', {});
             await wait(15);
-            assert.strictEqual(hu.settings.get('widgetMedia'), false);
+            assert.strictEqual(hu.settings.get('widgetMedia'), true);
             hu.ui.comp('SET_WIDGETMEDIA').emit('action', {});
             await wait(15);
-            assert.strictEqual(hu.settings.get('widgetMedia'), true);
+            assert.strictEqual(hu.settings.get('widgetMedia'), false);
 
             // Interactive free-positioning studio (LAYOUT_POS) & zero duplicated setting keys across menus
             const seenMenuKeys = new Set();
@@ -1076,7 +1076,7 @@ function inBox(x, y, box) {
             });
 
             // Also audit the built source/manifest.json (with ${userId} -> 12252) exactly as MainApp's generateSomeipInterfaces does
-            const builtManPath = path.join(ROOT, 'dist', 'id7_cockpit_plus', 'source', 'manifest.json');
+            const builtManPath = path.join(ROOT, 'dist', 'livecockpit', 'source', 'manifest.json');
             if (fs.existsSync(builtManPath)) {
                 const rawMan = fs.readFileSync(builtManPath, 'utf8').split('${userId}').join('12252');
                 const builtMan = JSON.parse(rawMan);
@@ -1988,12 +1988,12 @@ function inBox(x, y, box) {
 
     /* 18. BMW MainApp & MGU Store OAP Package Manifest + JS Entry Validation */
     await test('OAP package manifest, RHMI XML/JSON parity, and JS entry validation (MainApp installer rules)', () => {
-        const srcDir = path.join(ROOT, 'dist', 'id7_cockpit_plus', 'source');
+        const srcDir = path.join(ROOT, 'dist', 'livecockpit', 'source');
         if (!fs.existsSync(srcDir)) {
             if (process.env.CI || process.env.REQUIRE_DIST === '1') {
-                throw new Error('dist/id7_cockpit_plus/source must exist (run build.py --stub-sdk id7_cockpit_plus first)');
+                throw new Error('dist/livecockpit/source must exist (run build.py --stub-sdk livecockpit first)');
             }
-            console.log('  SKIP built OAP package manifest validation (dist/id7_cockpit_plus not built locally without Python 3)');
+            console.log('  SKIP built OAP package manifest validation (dist/livecockpit not built locally without Python 3)');
             return;
         }
 
@@ -2001,7 +2001,7 @@ function inBox(x, y, box) {
         const pkg = JSON.parse(fs.readFileSync(path.join(srcDir, 'package.json'), 'utf8'));
 
         // MainApp package.json manifest schema & JS entry point requirements
-        assert.strictEqual(pkg.name, 'id7_cockpit_plus');
+        assert.strictEqual(pkg.name, 'livecockpit');
         assert.strictEqual(pkg.version, appSpec.version);
         assert(/^\d+\.\d+\.\d+$/.test(pkg.version), 'package.json version must be strict x.y.z semver');
         assert.strictEqual(pkg.main, 'javascript/app.js', 'package.json MUST declare main: "javascript/app.js" for MainApp');
@@ -2010,7 +2010,7 @@ function inBox(x, y, box) {
         assert(typeof pkg.author === 'string' && pkg.author.length > 0, 'package.json must carry string author');
         assert(typeof pkg.license === 'string' && pkg.license.length > 0, 'package.json must carry string license');
         assert(pkg.engines && typeof pkg.engines.node === 'string', 'package.json must carry engines.node');
-        assert.strictEqual(pkg.mguAppStartType, 'autostart', 'id7_cockpit_plus must declare mguAppStartType: "autostart"');
+        assert.strictEqual(pkg.mguAppStartType, 'autostart', 'livecockpit must declare mguAppStartType: "autostart"');
         assert.deepStrictEqual(pkg.mguHmi, ['ID7']);
 
         const oap = pkg.oapAppSettings;
@@ -3288,9 +3288,9 @@ function inBox(x, y, box) {
     /* 29. Cockpit+ Manifest, Genuine WOC Icon, and MGU Store Repo Integrity */
     await test('Cockpit+ app.json, mgu-repo.json, package.json, icon.png & build_catalog.js offline validation', () => {
         const appSpec = JSON.parse(fs.readFileSync(path.join(APP_DIR, 'app.json'), 'utf8'));
-        assert.strictEqual(appSpec.id, 'id7_cockpit_plus');
-        assert.strictEqual(appSpec.title, 'Cockpit+');
-        assert.strictEqual(appSpec.loggingId, 'OA7C');
+        assert.strictEqual(appSpec.id, 'livecockpit');
+        assert.strictEqual(appSpec.title, 'LiveCockpit');
+        assert.strictEqual(appSpec.loggingId, 'LVCK');
         assert.strictEqual(appSpec.requires && appSpec.requires['cluster-render'], '2.9.9');
         assert.strictEqual(appSpec.requires && appSpec.requires['waze-on-cluster'], '2.9.6');
         assert.strictEqual(appSpec.requires && appSpec.requires['cockpit-fullview'], '1.1.0');
@@ -3304,14 +3304,14 @@ function inBox(x, y, box) {
         assert.strictEqual(mguRepo.schema, 1);
         assert(Array.isArray(mguRepo.components) && mguRepo.components.length === 2);
         const repoTool = mguRepo.components.find((c) => c.id === 'cockpit-fullview');
-        const repoApp = mguRepo.components.find((c) => c.id === 'id7_cockpit_plus');
+        const repoApp = mguRepo.components.find((c) => c.id === 'livecockpit');
         assert(repoTool && repoTool.kind === 'tool' && fs.existsSync(path.join(ROOT, repoTool.path, 'component.json')));
         assert(repoApp && repoApp.version === appSpec.version);
         assert(fs.existsSync(path.join(ROOT, repoApp.icon)));
         assert(fs.existsSync(path.join(ROOT, repoApp.build.python)));
 
         const pkgJson = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
-        assert.strictEqual(pkgJson.name, 'idrive7-cockpit-plus');
+        assert.strictEqual(pkgJson.name, 'livecockpit');
         assert.strictEqual(pkgJson.version, appSpec.version);
 
         // Verify DestinationInfo decoder handles BMW minute/hour & meter formatting safely
@@ -3971,7 +3971,7 @@ function inBox(x, y, box) {
         assert.strictEqual(settingDefault('hudLine1'), 'off');
         assert.strictEqual(settingDefault('hudLine2'), 'off');
         assert.strictEqual(settingDefault('hudLine3'), 'off');
-        assert.strictEqual(settingDefault('gearDisplay'), 'below_speed');
+        assert.strictEqual(settingDefault('gearDisplay'), 'off'); // LiveCockpit: gear hidden by default
 
         const createdLayers = [];
         class ContendCheckCR extends EventEmitter {
@@ -4182,7 +4182,7 @@ function inBox(x, y, box) {
         // 3. Multi-language RHMI bundle & runtime i18n auto-follow (Item 4)
         const i18nMod = require(path.join(ROOT, 'vendor', 'cauliflowermossgrape-idrive7-apps', 'kit', 'runtime', 'i18n'));
         assert.strictEqual(i18nMod.normalizeLanguage('en_US.UTF-8'), 'en');
-        assert.strictEqual(i18nMod.normalizeLanguage('de_DE'), 'en');
+        assert.strictEqual(i18nMod.normalizeLanguage('de_DE'), 'de');
         assert.strictEqual(i18nMod.normalizeLanguage('zh_CN'), 'zh-CN');
         assert.strictEqual(i18nMod.normalizeLanguage('zh_TW'), 'zh-TW');
         i18nMod.setSystemLanguage('zh_CN');
@@ -4192,19 +4192,19 @@ function inBox(x, y, box) {
         i18nMod.setSystemLanguage(null);
         i18nMod.setLanguage('en');
 
-        const distAppDir = path.join(ROOT, 'dist', 'id7_cockpit_plus');
+        const distAppDir = path.join(ROOT, 'dist', 'livecockpit');
         if (fs.existsSync(path.join(distAppDir, 'rhmiData', 'strings', 'en_US.json'))) {
             const enStr = JSON.parse(fs.readFileSync(path.join(distAppDir, 'rhmiData', 'strings', 'en_US.json'), 'utf8'));
             const deStr = JSON.parse(fs.readFileSync(path.join(distAppDir, 'rhmiData', 'strings', 'de_DE.json'), 'utf8'));
             const cnStr = JSON.parse(fs.readFileSync(path.join(distAppDir, 'rhmiData', 'strings', 'zh_CN.json'), 'utf8'));
             const twStr = JSON.parse(fs.readFileSync(path.join(distAppDir, 'rhmiData', 'strings', 'zh_TW.json'), 'utf8'));
             assert.strictEqual(enStr.SID_APP_LANG_DETECT, 'en');
-            assert.strictEqual(deStr.SID_APP_LANG_DETECT, 'en');
+            assert.strictEqual(deStr.SID_APP_LANG_DETECT, 'de');
             assert.strictEqual(cnStr.SID_APP_LANG_DETECT, 'zh-CN');
             assert.strictEqual(twStr.SID_APP_LANG_DETECT, 'zh-TW');
-            assert.strictEqual(enStr.SID_ID7_COCKPIT_PLUS_CLUSTER_TITLE, 'Cluster', 'en_US.json must have English submenu titles');
-            assert.strictEqual(deStr.SID_ID7_COCKPIT_PLUS_CLUSTER_TITLE, 'Cluster', 'de_DE.json must fall back to English, not Chinese');
-            assert.notStrictEqual(cnStr.SID_ID7_COCKPIT_PLUS_CLUSTER_TITLE, 'Cluster', 'zh_CN.json must have Chinese submenu titles');
+            assert.strictEqual(enStr.SID_LIVECOCKPIT_CLUSTER_TITLE, 'Cluster', 'en_US.json must have English submenu titles');
+            assert.strictEqual(deStr.SID_LIVECOCKPIT_CLUSTER_TITLE, 'Kombiinstrument', 'de_DE.json must carry the German submenu titles');
+            assert.notStrictEqual(cnStr.SID_LIVECOCKPIT_CLUSTER_TITLE, 'Cluster', 'zh_CN.json must have Chinese submenu titles');
             assert(fs.existsSync(path.join(distAppDir, 'source', 'javascript', 'kit', 'rhmi-strings.json')), 'rhmi-strings.json must be emitted for runtime submenu switching');
             const rtSpec = JSON.parse(fs.readFileSync(path.join(distAppDir, 'source', 'javascript', 'kit', 'app-spec.json'), 'utf8'));
             const wmSetting = rtSpec.settings.find((x) => x.key === 'widgetMedia');

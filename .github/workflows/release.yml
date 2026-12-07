@@ -10,7 +10,7 @@ on:
   push:
     tags:
       - "v*"
-      - "id7_cockpit_plus@*"
+      - "livecockpit@*"
 
 permissions:
   contents: write
@@ -35,7 +35,7 @@ jobs:
       - name: Determine release version, tag & pinned upstream SHAs
         id: meta
         run: |
-          VER=$(node -e "console.log(require('./apps/id7_cockpit_plus/app.json').version)")
+          VER=$(node -e "console.log(require('./apps/livecockpit/app.json').version)")
           IDRIVE_SHA=$(node -e "console.log(require('./native/fullview-patch.js').UPSTREAM_PINS.idriveAppsCommit)")
           MGU_STORE_SHA=$(node -e "console.log(require('./native/fullview-patch.js').UPSTREAM_PINS.mguStoreCommit)")
           INPUT_TAG="${{ github.event.inputs.tag }}"
@@ -56,12 +56,12 @@ jobs:
         run: |
           node -e "
             const fs = require('fs');
-            const p = 'apps/id7_cockpit_plus/app.json';
+            const p = 'apps/livecockpit/app.json';
             const j = JSON.parse(fs.readFileSync(p, 'utf8'));
             j.repoLink = 'github.com/${{ github.repository }}';
             fs.writeFileSync(p, JSON.stringify(j, null, 2) + '\n');
           "
-          python3 vendor/cauliflowermossgrape-idrive7-apps/kit/tools/build.py --app-root . --stub-sdk id7_cockpit_plus
+          python3 vendor/cauliflowermossgrape-idrive7-apps/kit/tools/build.py --app-root . --stub-sdk livecockpit
 
       - name: Run full local verification suite
         env:
@@ -82,7 +82,7 @@ jobs:
 
           node native/fullview-patch.js --idrive-apps /tmp/up/idrive-apps --mgu-store /tmp/up/mgu-store
 
-          git -C /tmp/up/idrive-apps -c user.name="ci" -c user.email="ci@local" commit -q -am "Apply Cockpit+ FullView 1632x720 patch"
+          git -C /tmp/up/idrive-apps -c user.name="ci" -c user.email="ci@local" commit -q -am "Apply LiveCockpit FullView 1632x720 patch (from Cockpit+)"
           git -C /tmp/up/mgu-store -c user.name="ci" -c user.email="ci@local" commit -q --allow-empty -am "Prepare mgu-render release"
 
           # Verify C++ & patch unit tests after applying FullView patches
@@ -109,7 +109,7 @@ jobs:
             sleep 5
           done
           if [ "$MGU_RENDER_OK" -eq 0 ]; then
-            echo "::warning::Skipping optional mgu-render after 3 failed attempts; core Cockpit+ FullView suite is unaffected."
+            echo "::warning::Skipping optional mgu-render after 3 failed attempts; core LiveCockpit FullView suite is unaffected."
           fi
           ls -lh /tmp/up/idrive-apps/release/out
           [ -d /tmp/up/mgu-store/release/out ] && ls -lh /tmp/up/mgu-store/release/out || true
@@ -137,11 +137,11 @@ jobs:
           ASSETS=(dist/*.tgz dist/*.png dist/mgu-store.json dist/catalog.json)
           CR_VER=$(node -e "console.log(require('./native/fullview-patch.js').UPSTREAM_PINS.clusterRenderVersion)")
           WOC_VER=$(node -e "console.log(require('./native/fullview-patch.js').UPSTREAM_PINS.wazeOnClusterVersion)")
-          NOTES="Cockpit+ v${VER} full open-source FullView 1632x720 suite for BMW iDrive 7 (cluster-render ${CR_VER} + waze-on-cluster ${WOC_VER} + robertn_waze_cluster 0.6.17 + mgu-render 0.6.26 + cockpit-fullview 1.0.0 + id7_cockpit_plus ${VER}). Zero paid components required."
+          NOTES="LiveCockpit v${VER} (based on Cockpit+ by Hyperionism) full open-source FullView 1632x720 suite for BMW iDrive 7 (cluster-render ${CR_VER} + waze-on-cluster ${WOC_VER} + robertn_waze_cluster 0.6.17 + mgu-render 0.6.26 + cockpit-fullview 1.0.0 + livecockpit ${VER}). Zero paid components required."
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "${ASSETS[@]}" --clobber
           else
-            gh release create "$TAG" "${ASSETS[@]}" --title "Cockpit+ v${VER} (FullView Stack)" --notes "$NOTES"
+            gh release create "$TAG" "${ASSETS[@]}" --title "LiveCockpit v${VER}" --notes "$NOTES"
           fi
 
       - name: Create or update floating catalog release for MGU Store
@@ -153,5 +153,5 @@ jobs:
           if gh release view catalog >/dev/null 2>&1; then
             gh release upload catalog dist/catalog.json "${ICONS[@]}" --clobber
           else
-            gh release create catalog dist/catalog.json "${ICONS[@]}" --title "Cockpit+ MGU Store Catalog" --notes "Unified Schema 2 catalog for MGU Store (Releases feed)."
+            gh release create catalog dist/catalog.json "${ICONS[@]}" --title "LiveCockpit MGU Store Catalog" --notes "Unified Schema 2 catalog for MGU Store (Releases feed)."
           fi
