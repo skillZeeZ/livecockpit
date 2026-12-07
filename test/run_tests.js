@@ -1,4 +1,6 @@
 'use strict';
+// LiveCockpit: the vehicle gate needs a car (VIN over UDS); these suites test everything else. See test/vehicle_gate_test.js.
+process.env.LIVECOCKPIT_GATE = 'off';
 /**
  * test/run_tests.js - Automated verification suite for idrive7-cluster-plus (Cluster+).
  */

@@ -1,0 +1,88 @@
+name: Fahrzeug freigeben / sperren
+
+# Approve or revoke a car for LiveCockpit. Run it from the GitHub web UI (Actions tab, also on a phone):
+#   Aktion = freigeben | sperren, Freigabecode = the code LiveCockpit shows in the car (XXXX-XXXX-XXXX).
+# The car picks up the new list the next time it is online (at start and every 6 hours).
+# Needs the repository secret GATE_PRIVATE_KEY (ECDSA P-256 private key, PEM). Never commit that key.
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "Aktion"
+        type: choice
+        options: [freigeben, sperren]
+        default: freigeben
+      code:
+        description: "Freigabecode aus dem Auto (XXXX-XXXX-XXXX)"
+        required: true
+      label:
+        description: "Bezeichnung (öffentlich sichtbar, z. B. 'Testauto 2' - keine Namen, keine VIN)"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+concurrency:
+  group: vehicle-gate
+  cancel-in-progress: false
+
+jobs:
+  gate:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Update allowlist
+        env:
+          ACTION: ${{ inputs.action }}
+          CODE: ${{ inputs.code }}
+          LABEL: ${{ inputs.label }}
+        run: |
+          if [ "$ACTION" = "freigeben" ]; then
+            node tools/gate/gate.js add "$CODE" "$LABEL"
+          else
+            node tools/gate/gate.js remove "$CODE"
+          fi
+
+      - name: Sign allowlist
+        env:
+          GATE_PRIVATE_KEY: ${{ secrets.GATE_PRIVATE_KEY }}
+        run: |
+          if [ -z "$GATE_PRIVATE_KEY" ]; then echo "::error::Repository secret GATE_PRIVATE_KEY is missing"; exit 1; fi
+          node tools/gate/gate.js sign -
+          node tools/gate/gate.js verify
+          node test/vehicle_gate_test.js
+
+      - name: Commit allowlist
+        env:
+          ACTION: ${{ inputs.action }}
+          CODE: ${{ inputs.code }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add allowlist/vehicles.json allowlist/allowlist.signed.json apps/livecockpit/gate_allowlist.js
+          if git diff --cached --quiet; then echo "No change."; exit 0; fi
+          git commit -m "Fahrzeug ${ACTION}: ${CODE}"
+          git push
+
+      - name: Publish signed list (release 'allowlist')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! gh release view allowlist >/dev/null 2>&1; then
+            gh release create allowlist allowlist/allowlist.signed.json \
+              --title "LiveCockpit Freigabeliste" \
+              --notes "Signierte Fahrzeug-Freigabeliste. Wird von LiveCockpit automatisch abgerufen. Nicht löschen." \
+              --latest=false
+          else
+            gh release upload allowlist allowlist/allowlist.signed.json --clobber
+          fi
+
+      - name: Summary
+        run: node tools/gate/gate.js list >> "$GITHUB_STEP_SUMMARY"

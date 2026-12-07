@@ -18,6 +18,10 @@ const { EfficiencyTracker } = require('./efficiency');
 const { VehicleProfile } = require('./vehicle_profile');
 const { OverlayRenderer } = require('./overlay_renderer');
 const { formatTemp, formatSpeed } = require('./units');
+const { VehicleGate } = require('./vehicle_gate');
+const gateKey = require('./gate_key');
+let gateBundled = null;
+try { gateBundled = require('./gate_allowlist'); } catch (e) { gateBundled = null; }
 
 function asciiOnly(str) {
     const out = tr(String(str == null ? '' : str));
@@ -171,6 +175,18 @@ function createBackgroundRuntime(bg) {
     const effTracker = new EfficiencyTracker();
     const profileEval = new VehicleProfile();
     const renderer = new OverlayRenderer({ log, dataDir });
+    // LiveCockpit vehicle approval: nothing is drawn on a car whose approval code is not on the signed allowlist.
+    // LIVECOCKPIT_GATE=off only for the desktop bench and the unit tests (no car, no UDS).
+    const gate = new VehicleGate({
+        log, dataDir,
+        publicKeyPem: gateKey.PUBLIC_KEY_PEM,
+        urls: gateKey.URLS,
+        bundled: gateBundled,
+        linkOf: () => hub.diag,
+        bypass: process.env.LIVECOCKPIT_GATE === 'off',
+    });
+    const gatedValues = () => (gate.isApproved() ? settings.values : Object.assign({}, settings.values, { enabled: false }));
+    const gatedEnabled = () => gate.isApproved() && settings.get('enabled') !== false;
     let prevEnabled = settings.get('enabled') !== false;
 
     const state = {
@@ -178,6 +194,7 @@ function createBackgroundRuntime(bg) {
         effTracker,
         profileEval,
         renderer,
+        gate,
         diagVisible: false,
         alertPreviewKey: null,
         alertPreviewSeq: 0,
@@ -223,7 +240,7 @@ function createBackgroundRuntime(bg) {
         tick(nowMs, forceUi) {
             const now = typeof nowMs === 'number' ? nowMs : Date.now();
             const model = state.computeModel(now);
-            renderer.render(model, settings.values, now);
+            renderer.render(model, gatedValues(), now);
             const animating = Boolean(model.telemetry && model.telemetry.hudNav && model.telemetry.hudNav.laneAnimating);
             syncLaneAnimTimer(animating);
             syncMediaMarqueeTimer(Boolean(renderer.mediaMarqueeActive));
@@ -244,6 +261,7 @@ function createBackgroundRuntime(bg) {
             }
             syncLaneAnimTimer(false);
             syncMediaMarqueeTimer(false);
+            gate.stop();
             hub.stop();
             renderer.close();
         },
@@ -285,8 +303,8 @@ function createBackgroundRuntime(bg) {
         pendingSpeedKmh = null;
         lastSpeedFastAt = Date.now();
         try {
-            if (settings.get('enabled') !== false && typeof renderer.renderSpeedFast === 'function') {
-                renderer.renderSpeedFast(spd, hub.resolvedUnits(), settings.values, lastSpeedFastAt);
+            if (gatedEnabled() && typeof renderer.renderSpeedFast === 'function') {
+                renderer.renderSpeedFast(spd, hub.resolvedUnits(), gatedValues(), lastSpeedFastAt);
             }
         } catch (e) { log.warn('speed fast: ' + (e.message || e)); }
     };
@@ -307,10 +325,10 @@ function createBackgroundRuntime(bg) {
         mediaFastTimer = null;
         const now = Date.now();
         try {
-            if (settings.get('enabled') === false) return;
+            if (!gatedEnabled()) return;
             if (hub.mediaTracker && typeof renderer.renderMediaFast === 'function') {
                 const snap = hub.mediaTracker.snapshot(now, Boolean(settings.get('demoMode')));
-                const handled = renderer.renderMediaFast(snap, settings.values, now);
+                const handled = renderer.renderMediaFast(snap, gatedValues(), now);
                 if (!handled && renderer._lastMediaCtx && renderer._lastMediaCtx.panelAllowed &&
                     renderer._lastMediaCtx.page === 'media') {
                     return;
@@ -359,6 +377,11 @@ function createBackgroundRuntime(bg) {
     }, 250);
     state.tick(Date.now(), false);
 
+    gate.onChange = () => {
+        try { state.tick(Date.now(), true); } catch (e) { log.warn('gate tick: ' + (e.message || e)); }
+    };
+    gate.start();
+
     return state;
 }
 
@@ -369,7 +392,7 @@ mgu.run({
     async start(ctx) {
         const { ui, settings, log } = ctx;
         const runtime = ctx.background || createBackgroundRuntime(ctx);
-        const { hub, renderer, computeModel, tick } = runtime;
+        const { hub, renderer, computeModel, tick, gate } = runtime;
 
         let mainVisible = true;
         let clusterVisible = false;
@@ -505,6 +528,15 @@ mgu.run({
             const sum = renderer.lastSummary || {};
             const hero = sum.hero || { value: '--', unit: '' };
             const enabled = settings.get('enabled') !== false;
+
+            if (gate && !gate.isApproved()) {
+                const gs = gate.status();
+                const head = gs.state === 'blocked' ? tr('Vehicle not approved') : tr('Checking vehicle approval...');
+                const codeLine = gs.code ? (tr('Approval code') + ': ' + gs.code) : tr('Reading vehicle identification...');
+                const netNote = gs.lastFetchOk === false ? ('  |  ' + tr('Approval list offline')) : '';
+                setTwoRow('STATUS_SUMMARY', head, codeLine + netNote);
+                return;
+            }
 
             if (renderer.slotStatus && (renderer.slotStatus.conflictSlot || renderer.slotStatus.conflictScene)) {
                 const isScene = Boolean(renderer.slotStatus.conflictScene && !renderer.slotStatus.conflictSlot);

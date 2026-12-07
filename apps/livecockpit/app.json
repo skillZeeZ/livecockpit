@@ -4,6 +4,7 @@
   "description": "LiveCockpit für BMW iDrive 7 (KOMBI4): große CarPlay-Karte im Kombiinstrument mit Aussparung um die Rundinstrumente, digitale Geschwindigkeit und Trip-Karte. Basiert auf Cockpit+ von Hyperionism (GPL-3.0).",
   "version": "0.9.24",
   "autostart": true,
+  "internet": true,
   "license": "GPL-3.0-only",
   "vendor": "livecockpit",
   "vendorFiles": {

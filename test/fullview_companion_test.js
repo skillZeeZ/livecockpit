@@ -4,6 +4,8 @@
  * Schema 2 catalog.json output, and dual-package MGU Store tarballs.
  */
 'use strict';
+// LiveCockpit: the vehicle gate needs a car (VIN over UDS); these suites test everything else. See test/vehicle_gate_test.js.
+process.env.LIVECOCKPIT_GATE = 'off';
 
 const assert = require('assert');
 const fs = require('fs');

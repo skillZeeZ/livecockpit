@@ -28,6 +28,36 @@ von Hyperionism (Stand v0.9.24) und steht wie dieses unter der **GPL-3.0**.
    werden automatisch als Abhängigkeiten mitinstalliert.
 4. iDrive einmal neu starten (Lautstärkeknopf ca. 30 Sekunden gedrückt halten).
 
+## Fahrzeugfreigabe (kontrolliertes Ausrollen)
+
+LiveCockpit zeichnet nur auf freigegebenen Fahrzeugen. Auf allen anderen bleibt die App inaktiv,
+und das Kombiinstrument zeigt die Original-Anzeigen.
+
+**Neues Auto freigeben**
+1. LiveCockpit auf dem Auto installieren. Im LiveCockpit-Menü steht dann
+   „Fahrzeug nicht freigegeben – Freigabecode: XXXX-XXXX-XXXX“.
+2. Auf GitHub **Actions → „Fahrzeug freigeben / sperren“ → Run workflow** öffnen und Aktion
+   `freigeben`, den Freigabecode und optional eine Bezeichnung eintragen.
+   **Die Bezeichnung ist öffentlich**, also keine Namen und keine VIN eintragen.
+3. Sobald das Auto das nächste Mal online ist, holt es die neue Liste und schaltet sich frei.
+   Die Liste wird beim Start und danach alle 6 Stunden abgerufen.
+
+**Sperren:** genauso, mit Aktion `sperren`. Das wirkt, sobald das Auto die Liste das nächste Mal abruft.
+
+**Wie es funktioniert**
+- Der Freigabecode ist ein gekürzter SHA-256-Hash der VIN. Die VIN wird nur lesend per UDS
+  (`22 F1 90`) abgefragt und weder gespeichert noch gesendet.
+- Die Liste (`allowlist/vehicles.json`) wird mit ECDSA P-256 signiert. Die App nimmt nur Listen an,
+  die zum öffentlichen Schlüssel in `apps/livecockpit/gate_key.js` passen. Eine ältere Liste
+  (kleinere `seq`) wird nie angenommen, damit eine Sperre nicht rückgängig gemacht werden kann.
+- Die zuletzt gültige Liste wird im Auto gespeichert. Freigegebene Autos laufen also auch offline weiter.
+  Ein neues Auto braucht einmal Internet.
+- Der private Schlüssel liegt **nur** als Repository-Secret `GATE_PRIVATE_KEY` vor und nie im Repository.
+
+**Lokal:** `node tools/gate/gate.js code|add|remove|list|sign|verify` (siehe Kopf der Datei).
+
+Die Freigabe ist eine Kontrolle für das Ausrollen, kein Kopierschutz: Der Quellcode ist GPL-3.0 und öffentlich.
+
 ## Lokal bauen und testen
 
 ```
@@ -35,6 +65,7 @@ python3 tools/i18n/make_de.py --check          # deutschen Katalog erzeugen und 
 python3 vendor/cauliflowermossgrape-idrive7-apps/kit/tools/build.py --app-root . --language de --stub-sdk livecockpit
 REQUIRE_DIST=1 node test/run_tests.js
 node test/fullview_companion_test.js
+node test/vehicle_gate_test.js
 npm run bench                                  # Desktop-Vorschau
 ```
 

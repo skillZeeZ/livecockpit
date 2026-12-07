@@ -421,4 +421,10 @@ DE = {
     '1.5x (Closest, 1:1 crop)': '1,5x (am nächsten, 1:1)',
     'Dismissed via BC: ': 'Per BC ausgeblendet: ',
     'Showing: ': 'Angezeigt: ',
+    # LiveCockpit vehicle approval
+    'Vehicle not approved': 'Fahrzeug nicht freigegeben',
+    'Checking vehicle approval...': 'Fahrzeugfreigabe wird geprüft...',
+    'Approval code': 'Freigabecode',
+    'Reading vehicle identification...': 'Fahrzeug wird erkannt...',
+    'Approval list offline': 'Freigabeliste offline',
 }

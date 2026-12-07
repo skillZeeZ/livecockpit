@@ -280,7 +280,7 @@ function findPython() {
 
 function launchWorker() {
     const pyBin = findPython();
-    const benchLang = process.env.BENCH_LANG || 'zh-CN';
+    const benchLang = process.env.BENCH_LANG || 'de';
     const buildOut = execFileSync(pyBin, [BUILD_SCRIPT, '--app-root', ROOT_DIR, '--language', benchLang, '--stub-sdk', APP_ID], {
         cwd: ROOT_DIR,
         env: Object.assign({}, process.env, { OAP_STUB_SDK: '1' }),
@@ -295,6 +295,7 @@ function launchWorker() {
             HUD_CLUSTER_SOCKET: IPC_SOCK,
             COCKPIT_PLUS_BENCH: '1',
             CLUSTER_METRICS_BENCH: '1',
+            LIVECOCKPIT_GATE: process.env.LIVECOCKPIT_GATE || 'off', // desktop bench: no car, no VIN
         }),
     });
     workerProc.on('message', (msg) => {
