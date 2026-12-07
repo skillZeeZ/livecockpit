@@ -77,7 +77,13 @@ function httpsGetJson(url, opts) {
     return new Promise((resolve, reject) => {
         let hops = 0;
         const go = (u) => {
-            const req = https.get(u, { headers: { 'User-Agent': 'livecockpit', Accept: 'application/json, application/octet-stream' }, rejectUnauthorized: !insecure }, (res) => {
+            // Node 8 (the car) has only https.get(options, cb); https.get(url, options, cb) came with Node 10.9.
+            const reqOpts = Object.assign({}, require('url').parse(u), {
+                headers: { 'User-Agent': 'livecockpit', Accept: 'application/json, application/octet-stream' },
+                rejectUnauthorized: !insecure,
+            });
+            if (opts && typeof opts.lookup === 'function') reqOpts.lookup = opts.lookup;
+            const req = https.get(reqOpts, (res) => {
                 if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location && hops < 5) {
                     hops++;
                     res.resume();
@@ -103,6 +109,31 @@ function httpsGetJson(url, opts) {
     });
 }
 
+/**
+ * mgu-uplink (robertnisipeanu/mgu-store) routes only allowed app uids to the internet and leaves the unit's
+ * resolver alone: an app resolves names through the lease's DNS servers, written to <dataDir>/uplink.json
+ * ({interface, ip, prefix, router, dns[], ...}, present only while online). Returns a net `lookup` function
+ * for those servers, or null when there is no lease (offline, or mgu-uplink not installed).
+ */
+function uplinkLookup(dataDir) {
+    if (!dataDir) return null;
+    let lease = null;
+    try { lease = JSON.parse(fs.readFileSync(path.join(dataDir, 'uplink.json'), 'utf8')); } catch (e) { return null; }
+    const servers = (lease && Array.isArray(lease.dns) ? lease.dns : []).filter((s) => /^[0-9a-fA-F:.]+$/.test(String(s)));
+    if (!servers.length) return null;
+    const dns = require('dns');
+    const resolver = new dns.Resolver();
+    resolver.setServers(servers);
+    return (hostname, options, cb) => {
+        if (typeof options === 'function') { cb = options; options = {}; }
+        resolver.resolve4(hostname, (err, addrs) => {
+            if (err || !addrs || !addrs.length) { cb(err || new Error('no address for ' + hostname)); return; }
+            if (options && options.all) { cb(null, addrs.map((a) => ({ address: a, family: 4 }))); return; }
+            cb(null, addrs[0], 4);
+        });
+    };
+}
+
 class VehicleGate {
     /**
      * opts: { log, dataDir, publicKeyPem, urls: [..], bundled: signedList|null, linkOf: () => diagLink,
@@ -111,7 +142,9 @@ class VehicleGate {
     constructor(opts) {
         const o = opts || {};
         this.log = o.log || { info() {}, warn() {} };
+        this.dataDir = o.dataDir || null;
         this.file = o.dataDir ? path.join(o.dataDir, STATE_FILE) : null;
+        this.lookupOf = typeof o.lookupOf === 'function' ? o.lookupOf : uplinkLookup;
         this.publicKeyPem = o.publicKeyPem || '';
         this.urls = Array.isArray(o.urls) ? o.urls.slice() : [];
         this.linkOf = typeof o.linkOf === 'function' ? o.linkOf : () => null;
@@ -265,10 +298,12 @@ class VehicleGate {
         let taken = false;
         let gotAny = false;
         let err = '';
-        for (let i = 0; i < this.urls.length && !gotAny; i++) {
+        const lookup = this.lookupOf(this.dataDir);
+        if (!lookup && this.dataDir) err = 'no uplink (offline)';
+        for (let i = 0; i < this.urls.length && !gotAny && (lookup || !this.dataDir); i++) {
             for (const insecure of [false, true]) {
                 try {
-                    const signed = await this.fetchJson(this.urls[i], { insecure });
+                    const signed = await this.fetchJson(this.urls[i], { insecure, lookup: lookup || undefined });
                     gotAny = true;
                     const before = this.state;
                     taken = this._adopt(signed, 'online');
@@ -289,4 +324,4 @@ class VehicleGate {
     }
 }
 
-module.exports = { VehicleGate, codeFromVin, normalizeCode, formatCode, verifySignedList, httpsGetJson, VIN_ECUS, STATE_FILE };
+module.exports = { VehicleGate, uplinkLookup, codeFromVin, normalizeCode, formatCode, verifySignedList, httpsGetJson, VIN_ECUS, STATE_FILE };

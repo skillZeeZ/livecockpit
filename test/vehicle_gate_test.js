@@ -41,6 +41,7 @@ function fakeLink(vin, ecu) {
 }
 const manualTimers = () => { const q = []; return { q, setTimeout: (fn, ms) => { const t = { fn, ms }; q.push(t); return t; }, clearTimeout: (t) => { const i = q.indexOf(t); if (i >= 0) q.splice(i, 1); } }; };
 const tick = () => new Promise((r) => setImmediate(r));
+const fakeUplink = () => function fakeLookup() {};
 const tmpDir = () => fs.mkdtempSync(path.join(os.tmpdir(), 'lc-gate-'));
 
 const tests = [];
@@ -111,7 +112,7 @@ test('online approval, revocation, anti-rollback and offline cache', async () =>
     let fail = false;
     const fetchJson = () => (fail ? Promise.reject(new Error('offline')) : Promise.resolve(served));
     const mk = () => new G.VehicleGate({ dataDir: dir, publicKeyPem: k.publicKey, urls: ['https://example.invalid/a'],
-        bundled: signList(k.privateKey, 1, [VIN_A]), linkOf: () => fakeLink(VIN_B, 0x40), fetchJson,
+        bundled: signList(k.privateKey, 1, [VIN_A]), linkOf: () => fakeLink(VIN_B, 0x40), fetchJson, lookupOf: fakeUplink,
         setTimeout: tm.setTimeout, clearTimeout: tm.clearTimeout });
     const g = mk();
     g.start();
@@ -145,7 +146,7 @@ test('online approval, revocation, anti-rollback and offline cache', async () =>
 test('approved car keeps working offline from its cache (no bundled list)', async () => {
     const k = keyPair(), dir = tmpDir(), tm = manualTimers();
     const opts = (fetchJson) => ({ dataDir: dir, publicKeyPem: k.publicKey, urls: ['https://example.invalid/a'], bundled: null,
-        linkOf: () => fakeLink(VIN_A, 0x10), fetchJson, setTimeout: tm.setTimeout, clearTimeout: tm.clearTimeout });
+        linkOf: () => fakeLink(VIN_A, 0x10), fetchJson, lookupOf: fakeUplink, setTimeout: tm.setTimeout, clearTimeout: tm.clearTimeout });
     const g = new G.VehicleGate(opts(() => Promise.resolve(signList(k.privateKey, 5, [VIN_A]))));
     g.start(); for (let i = 0; i < 6; i++) await tick(); await g.refresh();
     assert.strictEqual(g.state, 'approved'); g.stop();
@@ -158,13 +159,37 @@ test('bad online list (wrong key) is ignored; TLS fallback tries insecure only a
     const k = keyPair(), evil = keyPair(), tm = manualTimers();
     const seen = [];
     const g = new G.VehicleGate({ dataDir: tmpDir(), publicKeyPem: k.publicKey, urls: ['u1'], bundled: signList(k.privateKey, 1, [VIN_A]),
-        linkOf: () => fakeLink(VIN_B, 0x40), setTimeout: tm.setTimeout, clearTimeout: tm.clearTimeout,
+        linkOf: () => fakeLink(VIN_B, 0x40), setTimeout: tm.setTimeout, clearTimeout: tm.clearTimeout, lookupOf: fakeUplink,
         fetchJson: (u, o) => { seen.push(o.insecure); return o.insecure ? Promise.resolve(signList(evil.privateKey, 99, [VIN_B])) : Promise.reject(new Error('cert')); } });
     g.start(); for (let i = 0; i < 6; i++) await tick();
     await g.refresh();
     assert.deepStrictEqual(seen, [false, true]);
     assert.strictEqual(g.state, 'blocked', 'a list signed with another key never approves');
     assert.strictEqual(g.status().seq, 1);
+    g.stop();
+});
+
+test('uplink: no uplink.json -> no lookup and no fetch; with a lease -> lookup through its DNS servers', async () => {
+    const dir = tmpDir();
+    assert.strictEqual(G.uplinkLookup(dir), null, 'offline: no uplink.json');
+    let fetched = 0;
+    const k = keyPair(), tm = manualTimers();
+    const g = new G.VehicleGate({ dataDir: dir, publicKeyPem: k.publicKey, urls: ['u1'], bundled: signList(k.privateKey, 1, [VIN_A]),
+        linkOf: () => null, setTimeout: tm.setTimeout, clearTimeout: tm.clearTimeout,
+        fetchJson: () => { fetched++; return Promise.resolve(signList(k.privateKey, 2, [VIN_A])); } });
+    await g.refresh();
+    assert.strictEqual(fetched, 0, 'no lease: nothing fetched');
+    assert.strictEqual(g.status().lastFetchOk, false);
+    assert.ok(/no uplink/.test(g.status().lastError));
+    fs.writeFileSync(path.join(dir, 'uplink.json'), JSON.stringify({ interface: 'vethuplink', ip: '172.20.10.2', prefix: 28, router: '172.20.10.1', dns: ['172.20.10.1'] }));
+    const lk = G.uplinkLookup(dir);
+    assert.strictEqual(typeof lk, 'function', 'lease: lookup through its DNS');
+    let seenLookup = null;
+    g.fetchJson = (u, o) => { seenLookup = o.lookup; fetched++; return Promise.resolve(signList(k.privateKey, 2, [VIN_A])); };
+    await g.refresh();
+    assert.strictEqual(fetched, 1);
+    assert.strictEqual(typeof seenLookup, 'function', 'the request uses the uplink lookup');
+    assert.strictEqual(g.status().seq, 2);
     g.stop();
 });
 
