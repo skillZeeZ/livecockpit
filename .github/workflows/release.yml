@@ -70,6 +70,7 @@ jobs:
           node test/run_tests.js
           node test/fullview_companion_test.js
           node test/vehicle_gate_test.js
+          node test/install_gate_test.js
           node tools/gate/gate.js verify
 
       - name: Fetch, patch & build open-source native MGU components (cluster-render, waze-on-cluster, mgu-render)
@@ -129,31 +130,33 @@ jobs:
             --extra-catalog "${EXTRA_CATS}"
           ls -lh dist/
 
-      - name: Create or update versioned GitHub Release
+      - name: Store packages in the draft release 'packages' (not public)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # LiveCockpit install gate: packages are NOT attached to public releases, because an MGU Store
+          # "Releases" source would list every package it finds there. They go to a draft release (visible to
+          # the repository owner only); pages.yml publishes them under each approved car's own catalog address.
           shopt -s nullglob
-          TAG="${{ steps.meta.outputs.tag }}"
-          VER="${{ steps.meta.outputs.version }}"
-          ASSETS=(dist/*.tgz dist/*.png dist/mgu-store.json dist/catalog.json)
-          CR_VER=$(node -e "console.log(require('./native/fullview-patch.js').UPSTREAM_PINS.clusterRenderVersion)")
-          WOC_VER=$(node -e "console.log(require('./native/fullview-patch.js').UPSTREAM_PINS.wazeOnClusterVersion)")
-          NOTES="LiveCockpit v${VER} (based on Cockpit+ by Hyperionism) full open-source FullView 1632x720 suite for BMW iDrive 7 (cluster-render ${CR_VER} + waze-on-cluster ${WOC_VER} + robertn_waze_cluster 0.6.17 + mgu-render 0.6.26 + cockpit-fullview 1.2.0 + livecockpit ${VER}). Zero paid components required."
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "${ASSETS[@]}" --clobber
+          ASSETS=(dist/*.tgz dist/*.png dist/catalog.json)
+          if gh release view packages >/dev/null 2>&1; then
+            gh release upload packages "${ASSETS[@]}" --clobber
           else
-            gh release create "$TAG" "${ASSETS[@]}" --title "LiveCockpit v${VER}" --notes "$NOTES"
+            gh release create packages "${ASSETS[@]}" --draft --title "LiveCockpit packages (intern)"               --notes "Interner Paketspeicher fuer pages.yml. Nicht veroeffentlichen."
           fi
 
-      - name: Create or update floating catalog release for MGU Store
+      - name: Create or update versioned GitHub Release (notes only)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          shopt -s nullglob
-          ICONS=(dist/*.png)
-          if gh release view catalog >/dev/null 2>&1; then
-            gh release upload catalog dist/catalog.json "${ICONS[@]}" --clobber
+          TAG="${{ steps.meta.outputs.tag }}"
+          VER="${{ steps.meta.outputs.version }}"
+          NOTES=$(awk -v v="$VER" 'index($0, "## LiveCockpit " v)==1 {p=1; next} /^## / && p {exit} p' CHANGELOG.md)
+          NOTES="${NOTES}
+
+          Installation nur fuer freigegebene Fahrzeuge ueber die persoenliche Katalog-Adresse (siehe README)."
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --notes "$NOTES"
           else
-            gh release create catalog dist/catalog.json "${ICONS[@]}" --title "LiveCockpit MGU Store Catalog" --notes "Unified Schema 2 catalog for MGU Store (Releases feed)."
+            gh release create "$TAG" --title "LiveCockpit v${VER}" --notes "$NOTES"
           fi

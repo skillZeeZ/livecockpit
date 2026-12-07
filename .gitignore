@@ -16,3 +16,8 @@ design/FEATURE_ROADMAP.md
 bench/assets/*.jpg
 bench/assets/*.jpeg
 bench/assets/*.png
+
+# LiveCockpit install gate secret (never commit)
+catalog-pepper*
+_site/
+pkgs/

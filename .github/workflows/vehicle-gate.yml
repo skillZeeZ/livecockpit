@@ -85,4 +85,12 @@ jobs:
           fi
 
       - name: Summary
-        run: node tools/gate/gate.js list >> "$GITHUB_STEP_SUMMARY"
+        run: |
+          {
+            echo "### Freigegebene Fahrzeuge"
+            echo '```'
+            node tools/gate/gate.js list
+            echo '```'
+            echo "Die Katalog-Adressen werden gleich von \"Katalog-Adressen veroeffentlichen\" aktualisiert."
+            echo "Adresse fuer den Fahrer lokal berechnen: \`node tools/gate/gate.js catalog-url <Freigabecode oder VIN>\`"
+          } >> "$GITHUB_STEP_SUMMARY"

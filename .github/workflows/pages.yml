@@ -1,0 +1,71 @@
+name: Katalog-Adressen veroeffentlichen
+
+# LiveCockpit install gate (like IterioDev's vincheck): every approved car gets its own MGU Store source
+#   https://<owner>.github.io/<repo>/v1/catalog/<key>/catalog.json
+# key = HMAC-SHA256(secret CATALOG_PEPPER, approval code). Runs after every release build and after every
+# "Fahrzeug freigeben / sperren"; a revoked car's catalog disappears with the next deploy.
+# The address for a car is computed locally: node tools/gate/gate.js catalog-url <CODE|VIN>
+# Never print keys or addresses here: the Actions log of a public repository is public.
+
+on:
+  workflow_dispatch:
+  workflow_run:
+    workflows: ["Build and Publish MGU Store Release", "Fahrzeug freigeben / sperren"]
+    types: [completed]
+
+permissions:
+  contents: write   # read the draft release 'packages'
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Fetch packages (draft release)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p pkgs
+          gh release download packages --dir pkgs --clobber
+          ls -l pkgs | wc -l
+
+      - name: Build per-car catalogs
+        env:
+          CATALOG_PEPPER: ${{ secrets.CATALOG_PEPPER }}
+        run: |
+          if [ -z "$CATALOG_PEPPER" ]; then echo "::error::Repository secret CATALOG_PEPPER is missing"; exit 1; fi
+          node tools/pages/build_pages.js --packages pkgs --out _site --repo "${{ github.repository }}"
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+      - id: deploy
+        uses: actions/deploy-pages@v4
+
+      - name: Summary
+        run: |
+          {
+            echo "### Katalog-Adressen aktualisiert"
+            echo "Freigegebene Fahrzeuge: $(node -e "console.log(require('./allowlist/vehicles.json').vehicles.length)")"
+            echo ""
+            echo "Adresse fuer ein Auto lokal berechnen: \`node tools/gate/gate.js catalog-url <Freigabecode oder VIN>\`"
+          } >> "$GITHUB_STEP_SUMMARY"

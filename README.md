@@ -19,42 +19,49 @@ von Hyperionism (Stand v0.9.24) und steht wie dieses unter der **GPL-3.0**.
   Ankunftszeit unten. Medienkarte, Reifendruck, Abbiegehinweis, Eckanzeigen, Gang, Bremsanzeige,
   Innentemperatur, Warnungen und HUD-Änderungen sind standardmäßig aus und lassen sich im Menü einschalten.
 
-## Installation (MGU Store, Releases-Quelle)
+## Installation (nur freigegebene Fahrzeuge)
 
-1. iDrive mit WLAN oder Handy-Hotspot verbinden, **MGU Store → Sources** öffnen.
-2. Quelle vom Typ **Releases** hinzufügen: `skillZeeZ/livecockpit`.
-   Andere Quellen, die `cluster-render` oder `waze-on-cluster` enthalten, vorher deaktivieren.
-3. **LiveCockpit** installieren. `cluster-render`, `waze-on-cluster` und `cockpit-fullview`
-   werden automatisch als Abhängigkeiten mitinstalliert.
+LiveCockpit wird wie bei IterioDev über eine **persönliche Katalog-Adresse** pro Fahrzeug installiert.
+Ohne diese Adresse findet der MGU Store nichts: Die Pakete liegen nicht in öffentlichen Releases.
+
+1. Der Betreiber gibt das Fahrzeug frei (siehe unten) und schickt die persönliche Adresse:
+   `https://skillzeez.github.io/livecockpit/v1/catalog/<…>/catalog.json`
+2. iDrive mit WLAN oder Handy-Hotspot verbinden, **MGU Store → Sources → Quelle hinzufügen → HTTPS** und
+   die Adresse eintragen. **Die Adresse nicht weitergeben**, sie gilt nur für dieses Auto.
+3. **LiveCockpit** installieren. `cluster-render`, `waze-on-cluster` und `LiveCockpit FullView`
+   kommen automatisch mit. Andere Quellen mit `cluster-render` oder `waze-on-cluster` vorher deaktivieren.
 4. iDrive einmal neu starten (Lautstärkeknopf ca. 30 Sekunden gedrückt halten).
 
 ## Fahrzeugfreigabe (kontrolliertes Ausrollen)
 
-LiveCockpit zeichnet nur auf freigegebenen Fahrzeugen. Auf allen anderen bleibt die App inaktiv,
-und das Kombiinstrument zeigt die Original-Anzeigen.
+Zwei Sperren arbeiten zusammen:
+- **Installation:** Nur freigegebene Autos haben eine Katalog-Adresse (GitHub Pages, `pages.yml`).
+- **Laufzeit:** LiveCockpit liest die VIN und zeichnet nur, wenn das Auto auf der signierten Freigabeliste
+  steht. Auch eine weitergegebene Adresse oder ein selbst gebautes Paket bleibt so auf fremden Autos inaktiv.
 
 **Neues Auto freigeben**
-1. LiveCockpit auf dem Auto installieren. Im LiveCockpit-Menü steht dann
-   „Fahrzeug nicht freigegeben – Freigabecode: XXXX-XXXX-XXXX“.
-2. Auf GitHub **Actions → „Fahrzeug freigeben / sperren“ → Run workflow** öffnen und Aktion
-   `freigeben`, den Freigabecode und optional eine Bezeichnung eintragen.
-   **Die Bezeichnung ist öffentlich**, also keine Namen und keine VIN eintragen.
-3. Sobald das Auto das nächste Mal online ist, holt es die neue Liste und schaltet sich frei.
-   Die Liste wird beim Start und danach alle 6 Stunden abgerufen.
+1. VIN des Autos besorgen und lokal den Freigabecode berechnen: `node tools/gate/gate.js code <VIN>`
+   (bei einem Auto mit installiertem LiveCockpit steht er auch im Menü).
+2. Auf GitHub **Actions → „Fahrzeug freigeben / sperren“ → Run workflow**: Aktion `freigeben`,
+   Freigabecode und optional eine Bezeichnung. **Die Bezeichnung ist öffentlich**, also keine Namen und keine VIN.
+3. Danach läuft „Katalog-Adressen veröffentlichen“ automatisch (ca. 1 Minute).
+4. Persönliche Adresse lokal berechnen und dem Fahrer schicken:
+   `node tools/gate/gate.js catalog-url <Freigabecode oder VIN>`
 
-**Sperren:** genauso, mit Aktion `sperren`. Das wirkt, sobald das Auto die Liste das nächste Mal abruft.
+**Sperren:** genauso, mit Aktion `sperren`. Die Katalog-Adresse verschwindet mit dem nächsten Deploy,
+und LiveCockpit schaltet sich ab, sobald das Auto die Liste das nächste Mal abruft.
 
 **Wie es funktioniert**
-- Der Freigabecode ist ein gekürzter SHA-256-Hash der VIN. Die VIN wird nur lesend per UDS
-  (`22 F1 90`) abgefragt und weder gespeichert noch gesendet.
-- Die Liste (`allowlist/vehicles.json`) wird mit ECDSA P-256 signiert. Die App nimmt nur Listen an,
-  die zum öffentlichen Schlüssel in `apps/livecockpit/gate_key.js` passen. Eine ältere Liste
-  (kleinere `seq`) wird nie angenommen, damit eine Sperre nicht rückgängig gemacht werden kann.
-- Die zuletzt gültige Liste wird im Auto gespeichert. Freigegebene Autos laufen also auch offline weiter.
-  Ein neues Auto braucht einmal Internet.
-- Der private Schlüssel liegt **nur** als Repository-Secret `GATE_PRIVATE_KEY` vor und nie im Repository.
-
-**Lokal:** `node tools/gate/gate.js code|add|remove|list|sign|verify` (siehe Kopf der Datei).
+- Freigabecode = gekürzter SHA-256-Hash der VIN. Die VIN wird nur lesend per UDS (`22 F1 90`) abgefragt
+  und weder gespeichert noch gesendet.
+- Die Freigabeliste (`allowlist/vehicles.json`) ist mit ECDSA P-256 signiert. Die App nimmt nur Listen an,
+  die zum öffentlichen Schlüssel in `apps/livecockpit/gate_key.js` passen, und nie eine ältere (`seq`).
+- Katalog-Adresse = HMAC-SHA256(`CATALOG_PEPPER`, Freigabecode). Der Freigabecode ist öffentlich,
+  das Geheimnis nicht. Daher kann niemand aus der öffentlichen Liste eine Adresse ableiten.
+- Geheimnisse liegen **nur** als Repository-Secrets `GATE_PRIVATE_KEY` und `CATALOG_PEPPER` vor, das Pepper
+  zusätzlich lokal in `~/livecockpit-private/` (für `catalog-url`). Nie ins Repository.
+  Geht das Pepper verloren: `gate.js pepper-new`, Secret neu setzen. Dann ändern sich **alle** Adressen.
+- Releases auf GitHub enthalten nur Versionshinweise. Die Pakete liegen im Entwurf `packages` (nicht öffentlich).
 
 Die Freigabe ist eine Kontrolle für das Ausrollen, kein Kopierschutz: Der Quellcode ist GPL-3.0 und öffentlich.
 
@@ -66,6 +73,7 @@ python3 vendor/cauliflowermossgrape-idrive7-apps/kit/tools/build.py --app-root .
 REQUIRE_DIST=1 node test/run_tests.js
 node test/fullview_companion_test.js
 node test/vehicle_gate_test.js
+node test/install_gate_test.js
 npm run bench                                  # Desktop-Vorschau
 ```
 

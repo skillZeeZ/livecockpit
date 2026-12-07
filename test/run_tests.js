@@ -3302,7 +3302,7 @@ function inBox(x, y, box) {
         const iconBuf = fs.readFileSync(path.join(APP_DIR, 'icon.png'));
         assert.strictEqual(iconBuf.slice(0, 8).toString('hex'), '89504e470d0a1a0a', 'icon.png must be valid PNG');
 
-        const mguRepo = JSON.parse(fs.readFileSync(path.join(ROOT, 'mgu-repo.json'), 'utf8'));
+        const mguRepo = JSON.parse(fs.readFileSync(path.join(ROOT, 'release', 'mgu-repo.json'), 'utf8'));
         assert.strictEqual(mguRepo.schema, 1);
         assert(Array.isArray(mguRepo.components) && mguRepo.components.length === 2);
         const repoTool = mguRepo.components.find((c) => c.id === 'cockpit-fullview');

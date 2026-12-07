@@ -1,0 +1,107 @@
+#!/usr/bin/env node
+'use strict';
+/*
+ * Build the GitHub Pages site that carries LiveCockpit's per-car catalogs (install gate, see catalog_keys.js).
+ *
+ *   CATALOG_PEPPER=<64 hex> node tools/pages/build_pages.js --packages <dir> --out <dir> [--repo owner/name]
+ *
+ * <packages dir> holds what release.yml builds: catalog.json (Schema 2) plus every *.tgz / *.png it names.
+ * Output:
+ *   index.html                                   neutral landing page, lists nothing
+ *   v1/p/<artifact dir>/<packages + icons>       unlisted (no directory listing on Pages)
+ *   v1/catalog/<key>/catalog.json                one per approved car in allowlist/vehicles.json
+ * Nothing that reveals a key is printed: the Actions log of a public repository is public.
+ */
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+const { catalogKey, artifactDir, pagesBase } = require('./catalog_keys');
+
+const ROOT = path.resolve(__dirname, '..', '..');
+
+function arg(name, def) {
+    const i = process.argv.indexOf('--' + name);
+    return i > 0 && process.argv[i + 1] ? process.argv[i + 1] : def;
+}
+
+function sha256(file) {
+    return crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+}
+
+function build(opts) {
+    const pepper = opts.pepper;
+    const pkgDir = opts.packages;
+    const out = opts.out;
+    const repo = opts.repo || 'skillZeeZ/livecockpit';
+    const list = opts.list || JSON.parse(fs.readFileSync(path.join(ROOT, 'allowlist', 'vehicles.json'), 'utf8'));
+    const base = pagesBase(repo);
+
+    const catalog = JSON.parse(fs.readFileSync(path.join(pkgDir, 'catalog.json'), 'utf8'));
+    if (!catalog || catalog.schema !== 2 || !Array.isArray(catalog.components)) throw new Error('packages/catalog.json is not Schema 2');
+
+    fs.rmSync(out, { recursive: true, force: true });
+    const artRel = 'v1/p/' + artifactDir(pepper);
+    const artOut = path.join(out, artRel);
+    fs.mkdirSync(artOut, { recursive: true });
+
+    const components = catalog.components.map((c) => {
+        const a = c.artifact || {};
+        const src = path.join(pkgDir, a.name || '');
+        if (!a.name || !fs.existsSync(src)) throw new Error('package missing for ' + c.id + ': ' + a.name);
+        const size = fs.statSync(src).size;
+        const digest = sha256(src);
+        if (a.size !== undefined && a.size !== size) throw new Error('size mismatch for ' + a.name);
+        if (a.sha256 && a.sha256 !== digest) throw new Error('sha256 mismatch for ' + a.name);
+        fs.copyFileSync(src, path.join(artOut, a.name));
+        const next = Object.assign({}, c, { artifact: Object.assign({}, a, { size, sha256: digest, url: base + '/' + artRel + '/' + a.name }) });
+        if (c.icon && !/^https:/.test(c.icon)) {
+            const iconSrc = path.join(pkgDir, c.icon);
+            if (fs.existsSync(iconSrc)) {
+                fs.copyFileSync(iconSrc, path.join(artOut, c.icon));
+                next.icon = base + '/' + artRel + '/' + c.icon;
+            } else {
+                delete next.icon;
+                delete next.iconSha256;
+            }
+        }
+        return next;
+    });
+    const body = JSON.stringify({ schema: 2, components }, null, 1) + '\n';
+
+    let cars = 0;
+    for (const v of list.vehicles || []) {
+        const key = catalogKey(pepper, v.code);
+        const dir = path.join(out, 'v1', 'catalog', key);
+        fs.mkdirSync(dir, { recursive: true });
+        fs.writeFileSync(path.join(dir, 'catalog.json'), body);
+        cars++;
+    }
+
+    fs.writeFileSync(path.join(out, 'index.html'), [
+        '<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">',
+        '<title>LiveCockpit</title><meta name="robots" content="noindex"></head>',
+        '<body style="font-family:system-ui,sans-serif;max-width:36rem;margin:3rem auto;padding:0 1rem;line-height:1.5">',
+        '<h1>LiveCockpit</h1><p>Installation nur mit persönlicher Katalog-Adresse für freigegebene Fahrzeuge.</p>',
+        '<p><a href="https://github.com/' + repo + '">Quellcode (GPL-3.0)</a></p></body></html>', '',
+    ].join('\n'));
+    fs.writeFileSync(path.join(out, '.nojekyll'), '');
+    fs.writeFileSync(path.join(out, 'robots.txt'), 'User-agent: *\nDisallow: /\n');
+    return { cars, components: components.length };
+}
+
+if (require.main === module) {
+    try {
+        const r = build({
+            pepper: process.env.CATALOG_PEPPER,
+            packages: arg('packages', path.join(ROOT, 'dist')),
+            out: arg('out', path.join(ROOT, '_site')),
+            repo: arg('repo', process.env.GITHUB_REPOSITORY || 'skillZeeZ/livecockpit'),
+        });
+        process.stdout.write('pages: ' + r.components + ' packages, ' + r.cars + ' approved cars\n');
+    } catch (e) {
+        process.stderr.write('build_pages: ' + e.message + '\n');
+        process.exit(1);
+    }
+}
+
+module.exports = { build };

@@ -14,6 +14,10 @@
  *                                                            apps/livecockpit/gate_allowlist.js ('-' or env
  *                                                            GATE_PRIVATE_KEY: key from the environment)
  *   node tools/gate/gate.js verify                           check the signed list against gate_key.js
+ *   node tools/gate/gate.js pepper-new                       new install-gate secret (CATALOG_PEPPER) into the private
+ *                                                            folder (default ~/livecockpit-private), never the repo
+ *   node tools/gate/gate.js catalog-url <CODE | VIN>         the car's personal MGU Store source address (needs the
+ *                                                            pepper: env CATALOG_PEPPER or the private folder)
  *
  * Labels are public (the repo is public): use neutral names ("Testauto 1"), never a person's name or a VIN.
  */
@@ -131,6 +135,35 @@ function verify() {
     process.stdout.write('ok: seq ' + v.seq + ', ' + v.count + ' vehicles\n');
 }
 
+const PRIVATE_DIR = process.env.LIVECOCKPIT_PRIVATE || path.join(require('os').homedir(), 'livecockpit-private');
+const PEPPER_FILE = path.join(PRIVATE_DIR, 'catalog-pepper.txt');
+
+function readPepper() {
+    if (process.env.CATALOG_PEPPER) return process.env.CATALOG_PEPPER.trim();
+    try { return fs.readFileSync(PEPPER_FILE, 'utf8').trim(); } catch (e) { die('no CATALOG_PEPPER (env) and no ' + PEPPER_FILE); }
+    return '';
+}
+
+function pepperNew() {
+    const priv = path.resolve(PRIVATE_DIR).toLowerCase();
+    const root = path.resolve(ROOT).toLowerCase();
+    if (priv === root || priv.startsWith(root + path.sep)) die('refusing to write the pepper inside the repository');
+    if (fs.existsSync(PEPPER_FILE)) die(PEPPER_FILE + ' exists; delete it first if you really want new addresses for every car');
+    fs.mkdirSync(PRIVATE_DIR, { recursive: true });
+    fs.writeFileSync(PEPPER_FILE, crypto.randomBytes(32).toString('hex') + '\n', { mode: 0o600 });
+    process.stdout.write('written ' + PEPPER_FILE + '\n');
+}
+
+function catalogUrlFor(arg) {
+    const keys = require(path.join(ROOT, 'tools', 'pages', 'catalog_keys.js'));
+    const isVin = String(arg || '').replace(/[^0-9A-Za-z]/g, '').length === 17;
+    const code = isVin ? gate.codeFromVin(arg) : gate.normalizeCode(arg);
+    if (!code) die('neither an approval code nor a VIN: ' + arg);
+    const approved = readList().vehicles.some((v) => v.code === code);
+    process.stdout.write(gate.formatCode(code) + (approved ? '' : '  (NOT approved yet: run "Fahrzeug freigeben" first)') + '\n');
+    process.stdout.write(keys.catalogUrl(REPO, keys.catalogKey(readPepper(), code)) + '\n');
+}
+
 function main() {
     const [cmd, a, ...rest] = process.argv.slice(2);
     if (cmd === 'keygen') keygen(a);
@@ -140,6 +173,8 @@ function main() {
     else if (cmd === 'list') readList().vehicles.forEach((v) => process.stdout.write(gate.formatCode(v.code) + '  ' + v.added + '  ' + v.label + '\n'));
     else if (cmd === 'sign') sign(a);
     else if (cmd === 'verify') verify();
+    else if (cmd === 'pepper-new') pepperNew();
+    else if (cmd === 'catalog-url') catalogUrlFor(a);
     else die('usage: gate.js keygen|code|add|remove|list|sign|verify (see header)');
 }
 
