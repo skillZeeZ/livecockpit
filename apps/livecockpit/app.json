@@ -391,6 +391,7 @@
         "widgetMedia",
         "mediaBackdrop",
         "widgetTrip",
+        "clusterStyle",
         "widgetTpms",
         [
           "checkbox",
@@ -649,6 +650,16 @@
       "label": "Right widget: Trip & powertrain",
       "type": "bool",
       "default": true
+    },
+    {
+      "key": "clusterStyle",
+      "label": "Cluster style",
+      "type": "choice",
+      "default": "bmw",
+      "options": [
+        ["bmw", "BMW original"],
+        ["cockpit", "Cockpit+ (colored)"]
+      ]
     },
     {
       "key": "widgetTpms",

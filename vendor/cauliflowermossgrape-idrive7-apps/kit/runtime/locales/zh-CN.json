@@ -418,5 +418,10 @@
   "LiveCockpit": "LiveCockpit",
   "LiveCockpit Status": "LiveCockpit 状态",
   "Enable LiveCockpit": "启用 LiveCockpit",
-  "German": "德语"
+  "German": "德语",
+  "Cluster style": "仪表风格",
+  "BMW original": "BMW 原厂",
+  "Cockpit+ (colored)": "Cockpit+（彩色）",
+  "Range": "续航",
+  "Arrival": "到达"
 }

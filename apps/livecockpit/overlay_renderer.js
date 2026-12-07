@@ -309,6 +309,40 @@ const COL = {
 
 function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
 
+// "BMW original" palette, sampled from the stock KOMBI4 on-board computer card.
+const OEM = {
+    value: '#f4f5f7',
+    label: '#c9ced6',
+    rule: [214, 220, 228, 200],
+    icon: [214, 220, 228, 255],
+};
+
+/** Stock BC icon "distance": dotted lead-in, arrow, end bar ( ··→| ). (x, y) = top-left of a 28x20 box. */
+function oemIconDistance(cv, x, y) {
+    const c = OEM.icon;
+    for (let i = 0; i < 3; i++) cv.fillRect(x + i * 4, y + 9, 2, 2, c);
+    cv.fillRect(x + 12, y + 9, 10, 2, c);
+    cv.triangle([[x + 20, y + 5], [x + 26, y + 10], [x + 20, y + 15]], c);
+    cv.fillRect(x + 27, y + 3, 2, 14, c);
+}
+
+/** Stock BC icon "average consumption": fuel pump outline with a small diameter sign. */
+function oemIconConsumption(cv, x, y) {
+    const c = OEM.icon;
+    cv.strokeRoundRect(x + 4, y + 1, 12, 18, 2, 2, c);
+    cv.fillRect(x + 6, y + 4, 8, 5, c);
+    cv.line(x + 16, y + 6, x + 22, y + 10, 2, c);
+    cv.line(x + 22, y + 10, x + 22, y + 17, 2, c);
+}
+
+/** Stock BC icon "average speed": half dial with a needle. */
+function oemIconAvgSpeed(cv, x, y) {
+    const c = OEM.icon;
+    cv.arc(x + 14, y + 15, 9, 11, -100, 100, c);
+    cv.line(x + 14, y + 15, x + 20, y + 8, 2, c);
+    cv.circle(x + 14, y + 15, 2.5, c);
+}
+
 function resolvePlateStyle(val, defStyle) {
     if (val === 'none' || val === false) return 'none';
     if (val === 'glass' || val === 'glass_light' || val === 'glass_frost' || val === 'outline_only') return val;
@@ -1137,6 +1171,7 @@ class OverlayRenderer {
      * Safe to invoke headlessly in unit tests (when connect() hasn't been called).
      */
     render(model, settingsObj, nowMs) {
+        this._oemStyle = !settingsObj || settingsObj.clusterStyle !== 'cockpit';
         const now = typeof nowMs === 'number' && isFinite(nowMs) ? nowMs : Date.now();
         const s = settingsObj || {};
         this.slotStatus = inspectClusterSlotConfig(this.confDir);
@@ -1688,7 +1723,7 @@ class OverlayRenderer {
                 const lEp = this._ensureOrLocal('eta_pill', Object.assign({ target: 'panel', visible: true, z: 14 }, epRect));
                 const remMinKey = typeof clusterEtaObj.remainSec === 'number' ? Math.round(clusterEtaObj.remainSec / 60) : -1;
                 const remKmKey = typeof clusterEtaObj.remainMeters === 'number' ? Math.round(clusterEtaObj.remainMeters / 100) : -1;
-                const epKey = [clusterEtaObj.text || '', remMinKey, remKmKey, units.distUnit, etaPillPlate, epRect.w, epRect.h, getLanguage()].join('|');
+                const epKey = [this._oemStyle ? 'oem' : 'cp', clusterEtaObj.text || '', remMinKey, remKmKey, units.distUnit, etaPillPlate, epRect.w, epRect.h, getLanguage()].join('|');
                 if (epKey !== lEp._renderedKey || (this.cr && !lEp.prevBuf)) {
                     this._paintClusterEtaPill(lEp.cv, clusterEtaObj, units, etaPillPlate, etaPillScale);
                     lEp._renderedKey = epKey;
@@ -1897,7 +1932,8 @@ class OverlayRenderer {
                         ? t.bcFuelLPer100km
                         : (eff && typeof eff.tripAvgFuelL100 === 'number' && isFinite(eff.tripAvgFuelL100) && eff.tripAvgFuelL100 > 0
                             ? eff.tripAvgFuelL100 : -1);
-                    const rwKey = 'T|' + getLanguage() + '|' + (profile ? profile.vehicleType : '') + '|' + [
+                    const rwKey = 'T|' + getLanguage() + '|' + (this._oemStyle ? 'oem' : 'cp') + '|' + (profile ? profile.vehicleType : '') + '|' + [
+                        Math.round((t.bcAvgSpeedKmh || -1) * 10),
                         units.system, units.tempUnit, units.distUnit, units.fuelEffUnit,
                         Math.round(t.erangeKm || -1), Math.round(t.frangeKm || -1),
                         Math.round((t.tripDistKm || -1) * 10), t.tripMinutes || -1,
@@ -1908,7 +1944,8 @@ class OverlayRenderer {
                         hero.value, hero.unit,
                     ].join('|');
                     if (rwKey !== this.lastRightWidgetKey || !lRw.prevBuf) {
-                        this._paintRightTrip(lRw.cv, t, hero, profile, units, eff);
+                        if (this._oemStyle) this._paintRightTripOem(lRw.cv, t, hero, profile, units, eff);
+                        else this._paintRightTrip(lRw.cv, t, hero, profile, units, eff);
                         this.lastRightWidgetKey = rwKey;
                     }
                 }
@@ -2106,7 +2143,7 @@ class OverlayRenderer {
             });
             const remMinKey = typeof clusterEtaObj.remainSec === 'number' ? Math.round(clusterEtaObj.remainSec / 60) : -1;
             const remKmKey = typeof clusterEtaObj.remainMeters === 'number' ? Math.round(clusterEtaObj.remainMeters / 100) : -1;
-            const mepk = [clusterEtaObj.text || '', remMinKey, remKmKey, units.distUnit, etaPillPlate, epW, epH, getLanguage()].join('|');
+            const mepk = [this._oemStyle ? 'oem' : 'cp', clusterEtaObj.text || '', remMinKey, remKmKey, units.distUnit, etaPillPlate, epW, epH, getLanguage()].join('|');
             if (mepk !== lMep._renderedKey || (this.cr && !lMep.prevBuf)) {
                 this._paintClusterEtaPill(lMep.cv, clusterEtaObj, units, etaPillPlate, etaPillScale);
                 lMep._renderedKey = mepk;
@@ -2551,6 +2588,92 @@ class OverlayRenderer {
         this._paintRightMedia(lRw.cv, media, titleInfo, ctx.rwRect.x, ctx.rwRect.y, showMediaBackdrop);
         this.lastRightWidgetKey = rwKey;
         this._upload('right_widget');
+        return true;
+    }
+
+    /**
+     * LiveCockpit "BMW original" trip card, modelled on the stock KOMBI4 on-board computer card:
+     * white BMW type, no colour tags, no caps; a headline value over a thin rule, then icon rows.
+     */
+    _paintRightTripOem(cv, t, hero, profile, units, eff) {
+        cv.clear(COL.clear);
+        const x0 = 70;
+        const xv = 118;
+        const isMi = units.distUnit === 'mi';
+        const dScale = isMi ? 0.621371 : 1;
+        const dUnit = isMi ? 'mi' : 'km';
+        const isBev = Boolean(profile && profile.vehicleType === 'bev');
+        const lbl = OEM.label;
+        const fin = (v) => typeof v === 'number' && isFinite(v);
+
+        // headline: range, like the stock card's "Total 154771 km" line
+        const rangeKm = isBev ? t.erangeKm : t.frangeKm;
+        const rangeVal = fin(rangeKm) ? String(Math.round(rangeKm * dScale)) : '--';
+        let x = x0;
+        x += drawTextClean(cv, tr('Range') + ' ', x, 146, 24, lbl, { font: 'label', align: 'left' });
+        x += drawTextClean(cv, rangeVal, x, 146, 30, OEM.value, { font: 'label', align: 'left' });
+        drawTextClean(cv, ' ' + dUnit, x, 146, 22, OEM.value, { font: 'label', align: 'left' });
+        cv.fillRect(x0 - 6, 160, 300, 2, OEM.rule);
+
+        const row = (y, icon, val, unit) => {
+            icon(cv, x0 + 14, y - 21);
+            const w = drawTextClean(cv, val, xv, y, 30, OEM.value, { font: 'label', align: 'left' });
+            if (unit) drawTextClean(cv, ' ' + unit, xv + w, y, 22, OEM.value, { font: 'label', align: 'left' });
+        };
+
+        let tripStr = '--';
+        if (fin(t.tripDistKm)) tripStr = (t.tripDistKm * dScale).toFixed(1);
+        row(214, oemIconDistance, tripStr, dUnit);
+
+        if (isBev) {
+            row(268, oemIconConsumption, hero.value, String(hero.unit || '').replace(/\/100km$/, '/100 km'));
+        } else {
+            const avgL100 = (fin(t.bcFuelLPer100km) && t.bcFuelLPer100km > 0) ? t.bcFuelLPer100km
+                : (eff && fin(eff.tripAvgFuelL100) && eff.tripAvgFuelL100 > 0 ? eff.tripAvgFuelL100 : null);
+            const avgFmt = formatFuelEff(avgL100, false, units);
+            row(268, oemIconConsumption, avgFmt.value, avgFmt.unit === 'L/100km' ? 'l/100 km' : avgFmt.unit);
+        }
+
+        if (fin(t.bcAvgSpeedKmh) && t.bcAvgSpeedKmh > 0) {
+            const v = isMi ? t.bcAvgSpeedKmh * 0.621371 : t.bcAvgSpeedKmh;
+            row(322, oemIconAvgSpeed, v.toFixed(1), isMi ? 'mph' : 'km/h');
+        }
+    }
+
+    /** "BMW original" arrival line: frameless, white BMW type, no cyan. */
+    _paintClusterEtaOem(cv, eta, units, scaleOpt) {
+        const sc = clamp(Number(scaleOpt) || 1.0, 0.75, 1.45);
+        const parts = [];
+        if (eta.text) parts.push(eta.text);
+        if (typeof eta.remainSec === 'number' && isFinite(eta.remainSec) && eta.remainSec > 0) {
+            const mins = Math.max(1, Math.round(eta.remainSec / 60));
+            parts.push(mins >= 60 ? (Math.floor(mins / 60) + ' h ' + (mins % 60 ? (mins % 60) + ' min' : '')).trim() : (mins + ' min'));
+        }
+        if (typeof eta.remainMeters === 'number' && isFinite(eta.remainMeters) && eta.remainMeters > 0) {
+            if (units && units.distUnit === 'mi') {
+                const mi = eta.remainMeters / 1609.344;
+                parts.push((mi >= 10 ? mi.toFixed(0) : mi.toFixed(1)) + ' mi');
+            } else if (eta.remainMeters >= 1000) {
+                const km = eta.remainMeters / 1000;
+                parts.push((km >= 10 ? km.toFixed(0) : km.toFixed(1)) + ' km');
+            } else {
+                parts.push(Math.round(eta.remainMeters) + ' m');
+            }
+        }
+        if (!parts.length) return false;
+        const prefix = eta.text ? (tr('Arrival') + ' ') : '';
+        const body = parts.join(' · ');
+        const sizes = [24, 22, 20, 18].map((v) => Math.max(12, Math.round(v * sc)));
+        const fit = fitTextLine(cv, prefix + body, Math.max(80, cv.w - 20), sizes, 'label');
+        const y = Math.round(cv.h / 2 + fit.size * 0.35);
+        if (prefix && fit.text.indexOf(prefix) === 0) {
+            const fullW = cv.textWidth(fit.text, fit.size, { font: 'label' });
+            const sx = Math.max(6, Math.round((cv.w - fullW) / 2));
+            const pw = drawTextClean(cv, prefix, sx, y, fit.size, OEM.label, { font: 'label', align: 'left' });
+            drawTextClean(cv, fit.text.slice(prefix.length), sx + pw, y, fit.size, OEM.value, { font: 'label', align: 'left' });
+        } else {
+            drawTextClean(cv, fit.text, Math.round(cv.w / 2), y, fit.size, OEM.value, { font: 'label', align: 'center' });
+        }
         return true;
     }
 
@@ -3462,6 +3585,7 @@ class OverlayRenderer {
     _paintClusterEtaPill(cv, eta, units, plateOpt, scaleOpt) {
         cv.clear(COL.clear);
         if (!eta || (!eta.text && typeof eta.remainMeters !== 'number')) return false;
+        if (this._oemStyle && getLanguage() !== 'zh-CN' && getLanguage() !== 'zh-TW') return this._paintClusterEtaOem(cv, eta, units, scaleOpt);
 
         const plateStyle = resolvePlateStyle(plateOpt, 'glass_light');
         const plateOn = plateStyle !== 'none' && plateStyle !== 'outline_only';

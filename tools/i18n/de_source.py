@@ -427,4 +427,10 @@ DE = {
     'Approval code': 'Freigabecode',
     'Reading vehicle identification...': 'Fahrzeug wird erkannt...',
     'Approval list offline': 'Freigabeliste offline',
+    # LiveCockpit "BMW original" cluster style
+    'Cluster style': 'Kombi-Stil',
+    'BMW original': 'BMW-Original',
+    'Cockpit+ (colored)': 'Cockpit+ (farbig)',
+    'Range': 'Reichweite',
+    'Arrival': 'Ankunft',
 }

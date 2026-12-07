@@ -418,5 +418,10 @@
   "Checking vehicle approval...": "Fahrzeugfreigabe wird geprüft...",
   "Approval code": "Freigabecode",
   "Reading vehicle identification...": "Fahrzeug wird erkannt...",
-  "Approval list offline": "Freigabeliste offline"
+  "Approval list offline": "Freigabeliste offline",
+  "Cluster style": "Kombi-Stil",
+  "BMW original": "BMW-Original",
+  "Cockpit+ (colored)": "Cockpit+ (farbig)",
+  "Range": "Reichweite",
+  "Arrival": "Ankunft"
 }

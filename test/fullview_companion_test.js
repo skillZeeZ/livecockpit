@@ -618,7 +618,7 @@ function testClusterWidgetPlateToggles() {
   }
 
   // 1. Default plate configuration: speed frameless, nav widgets light translucent glass ('glass_light', neutral RGB)
-  r.render(model, { enabled: true, mapHostMode: 'fullview_dials', clusterSpeedOverlay: 'on' }, 2000);
+  r.render(model, { enabled: true, clusterStyle: 'cockpit', mapHostMode: 'fullview_dials', clusterSpeedOverlay: 'on' }, 2000);
   assert.strictEqual(r.layers.guidance_turn_card.visible, true, 'turn card must read maneuver from hn.show when hn.guide is provider string');
   assert.strictEqual(r.layers.guidance_turn_card.rect.y, 18, 'turn card relocated into 5AU top-center pocket');
   assert.strictEqual(r.layers.lane_guidance, undefined, 'cluster lane_guidance layer must be removed (stock OEM cluster lanes used)');
@@ -636,6 +636,7 @@ function testClusterWidgetPlateToggles() {
     enabled: true,
     mapHostMode: 'fullview_dials',
     clusterSpeedOverlay: 'on',
+    clusterStyle: 'cockpit',
     speedPlate: 'glass',
     turnCardPlate: 'glass_frost',
     etaPillPlate: 'outline_only'
@@ -674,13 +675,14 @@ function testClusterWidgetPlateToggles() {
 }
 
 function testSimplifiedChineseLocaleAndPackage() {
-  // After testAppRequiresAndSchema2Catalog ran build_catalog.js (default --language en with full multi-lang RHMI),
+  // After testAppRequiresAndSchema2Catalog ran build_catalog.js (LiveCockpit default --language de with full multi-lang RHMI),
   // inspect the built package tarball & staged files for genuine en / zh-CN / zh-TW multi-language support.
   const appSpec = JSON.parse(fs.readFileSync(path.join(ROOT, 'apps', 'livecockpit', 'app.json'), 'utf8'));
   const builtLocalePath = path.join(ROOT, 'dist', 'livecockpit', 'source', 'javascript', 'kit', 'locale.json');
   assert.ok(fs.existsSync(builtLocalePath), 'release build must emit kit/locale.json');
   const builtLocale = JSON.parse(fs.readFileSync(builtLocalePath, 'utf8'));
-  assert.strictEqual(builtLocale.language, 'en');
+  assert.strictEqual(builtLocale.language, 'de', 'LiveCockpit releases default to German (auto falls back to it)');
+  assert.ok(builtLocale.strings && builtLocale.strings['TRIP & POWERTRAIN'], 'German strings bundled as default locale');
 
   const appTgz = path.join(ROOT, 'dist', `livecockpit@${appSpec.version}.tgz`);
   const entries = readTarEntries(appTgz);
@@ -766,7 +768,8 @@ function testSimplifiedChineseLocaleAndPackage() {
   assert.strictEqual(builtI18n.getLanguage(), 'zh-CN');
   builtI18n.setSystemLanguage(null);
   builtI18n.setLanguage('auto');
-  assert.strictEqual(builtI18n.getLanguage(), 'en');
+  assert.strictEqual(builtI18n.getLanguage(), 'de', 'auto without a reported HU language -> German build default');
+  assert.strictEqual(builtI18n.t('Range'), 'Reichweite');
 
   // Verify HUD road banner preserves Chinese road names instead of stripping via foldAscii
   const builtJsDir = path.join(ROOT, 'dist', 'livecockpit', 'source', 'javascript');
