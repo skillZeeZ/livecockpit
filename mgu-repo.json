@@ -6,7 +6,7 @@
       "kind": "tool",
       "title": "LiveCockpit FullView-Begleiter",
       "description": "Richtet cluster-render und waze-on-cluster für die große Karte (1632x720) ein und blendet überlappende Original-Anzeigen umkehrbar aus.",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "mguHmi": [
         "ID7"
       ],
@@ -17,7 +17,7 @@
       "kind": "app",
       "title": "LiveCockpit",
       "description": "Große CarPlay-Karte im Kombiinstrument mit Aussparung um die Rundinstrumente, digitale Geschwindigkeit, Trip-Karte und Ankunftszeit. Basiert auf Cockpit+ von Hyperionism (GPL-3.0).",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "mguHmi": [
         "ID7"
       ],
