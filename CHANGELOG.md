@@ -1,5 +1,11 @@
 # Changelog
 
+## LiveCockpit 0.1.3
+
+- **Installation nur für freigegebene Fahrzeuge** (wie IterioDev): jedes Auto hat eine eigene
+  Katalog-Adresse als HTTPS-Quelle im MGU Store. Öffentliche Releases enthalten keine Pakete mehr.
+- **Neues App-Logo:** Kombi-Silhouette mit beiden Skalen und Navigationsroute.
+
 ## LiveCockpit 0.1.2
 
 - **Geschwindigkeit im BMW-Stil:** kräftigere Ziffern, dünne Linie darüber, „km/h“ in normaler
