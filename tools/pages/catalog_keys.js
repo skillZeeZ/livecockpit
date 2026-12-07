@@ -3,15 +3,28 @@
  * LiveCockpit install gate: per-car catalog addresses (like IterioDev's vincheck).
  *
  * Every approved car gets its own catalog URL
- *     https://<owner>.github.io/<repo>/v1/catalog/<key>/catalog.json
- * with key = HMAC-SHA256(CATALOG_PEPPER, 'livecockpit-catalog-v1:' + approval code), 64 hex digits.
+ *     https://<owner>.github.io/<repo>/c/<key>/catalog.json
+ * with key = the first 80 bits of HMAC-SHA256(CATALOG_PEPPER, 'livecockpit-catalog-v1:' + approval code), written
+ * as 16 characters of an unambiguous base32 alphabet (no 0/o, 1/l) so it is easy to type on the iDrive.
  * The approval code is public (allowlist/vehicles.json); the pepper is not (repository secret CATALOG_PEPPER and a
  * private copy outside the repo), so nobody can derive a car's address from the public list.
  * The packages sit under a second unlisted folder, v1/p/<artifact dir>/, derived from the same pepper.
  */
 const crypto = require('crypto');
 
-const KEY_RE = /^[0-9a-f]{64}$/;
+const KEY_RE = /^[a-km-np-z2-9]{16}$/;
+const ALPHABET = 'abcdefghijkmnpqrstuvwxyz23456789'; // 32 symbols, 5 bits each
+const CATALOG_DIR = 'c';
+
+function base32(buf, chars) {
+    let bits = 0, acc = 0, out = '';
+    for (const b of buf) {
+        acc = (acc << 8) | b; bits += 8;
+        while (bits >= 5 && out.length < chars) { bits -= 5; out += ALPHABET[(acc >> bits) & 31]; }
+        acc &= (1 << bits) - 1;
+    }
+    return out;
+}
 
 function normalizePepper(p) {
     const s = String(p || '').trim();
@@ -22,7 +35,8 @@ function normalizePepper(p) {
 function catalogKey(pepper, code) {
     const c = String(code || '').toUpperCase().replace(/[^0-9A-F]/g, '');
     if (!/^[0-9A-F]{12}$/.test(c)) throw new Error('not an approval code: ' + code);
-    return crypto.createHmac('sha256', normalizePepper(pepper)).update('livecockpit-catalog-v1:' + c).digest('hex');
+    const mac = crypto.createHmac('sha256', normalizePepper(pepper)).update('livecockpit-catalog-v1:' + c).digest();
+    return base32(mac.subarray(0, 10), 16);
 }
 
 function artifactDir(pepper) {
@@ -36,7 +50,12 @@ function pagesBase(repo) {
 
 function catalogUrl(repo, key) {
     if (!KEY_RE.test(key)) throw new Error('bad catalog key');
-    return pagesBase(repo) + '/v1/catalog/' + key + '/catalog.json';
+    return pagesBase(repo) + '/' + catalogPath(key);
 }
 
-module.exports = { catalogKey, artifactDir, pagesBase, catalogUrl, normalizePepper, KEY_RE };
+function catalogPath(key) {
+    if (!KEY_RE.test(key)) throw new Error('bad catalog key');
+    return CATALOG_DIR + '/' + key + '/catalog.json';
+}
+
+module.exports = { catalogKey, artifactDir, pagesBase, catalogUrl, catalogPath, normalizePepper, KEY_RE, CATALOG_DIR };

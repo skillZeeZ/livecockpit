@@ -1,8 +1,8 @@
 name: Katalog-Adressen veroeffentlichen
 
 # LiveCockpit install gate (like IterioDev's vincheck): every approved car gets its own MGU Store source
-#   https://<owner>.github.io/<repo>/v1/catalog/<key>/catalog.json
-# key = HMAC-SHA256(secret CATALOG_PEPPER, approval code). Runs after every release build and after every
+#   https://<owner>.github.io/<repo>/c/<key>/catalog.json
+# key = HMAC-SHA256(secret CATALOG_PEPPER, approval code), 16 characters (80 bits). Runs after every release build and after every
 # "Fahrzeug freigeben / sperren"; a revoked car's catalog disappears with the next deploy.
 # The address for a car is computed locally: node tools/gate/gate.js catalog-url <CODE|VIN>
 # Never print keys or addresses here: the Actions log of a public repository is public.
