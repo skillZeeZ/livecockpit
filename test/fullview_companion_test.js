@@ -148,6 +148,33 @@ function testRepairAndRestoreStaleClusterRenderLocalConf() {
   fs.rmSync(tmp, { recursive: true, force: true });
 }
 
+function testSharesBmwFontsReadablyAndRemovesThem() {
+  const tmp = mkTempDir();
+  const src = path.join(tmp, 'hmi-font');
+  const crDir = path.join(tmp, 'cluster-render');
+  const wocDir = path.join(tmp, 'woc-absent');
+  fs.mkdirSync(src);
+  fs.mkdirSync(crDir);
+  fs.writeFileSync(path.join(src, 'BMWTARG.ttf'), Buffer.from('regular-font'));
+  fs.writeFileSync(path.join(src, 'BMWTALG.ttf'), Buffer.from('light-font'));
+  const res = activate({ wocDir, crDir, skipSystemctl: true, fontSrcDir: src });
+  assert.ok(res.status.includes('shared BMW fonts'), res.status);
+  assert.strictEqual(fs.readFileSync(path.join(crDir, 'fonts', 'BMWTARG.ttf'), 'utf8'), 'regular-font');
+  assert.strictEqual(fs.readFileSync(path.join(crDir, 'fonts', 'BMWTALG.ttf'), 'utf8'), 'light-font');
+  if (process.platform !== 'win32') {
+    assert.strictEqual(fs.statSync(path.join(crDir, 'fonts', 'BMWTARG.ttf')).mode & 0o777, 0o644);
+    assert.strictEqual(fs.statSync(path.join(crDir, 'fonts')).mode & 0o777, 0o755);
+  }
+  const again = activate({ wocDir, crDir, skipSystemctl: true, fontSrcDir: src });
+  assert.ok(!again.status.includes('shared BMW fonts'), 'second activate copies nothing');
+  const missing = activate({ wocDir, crDir: path.join(tmp, 'cr2'), skipSystemctl: true, fontSrcDir: path.join(tmp, 'none') });
+  assert.ok(!/BMW fonts not shared/.test(missing.status), 'no source fonts: silent');
+  deactivate({ wocDir, crDir, skipSystemctl: true });
+  assert.strictEqual(fs.existsSync(path.join(crDir, 'fonts')), false, 'deactivate removes the copies');
+  assert.strictEqual(fs.existsSync(path.join(src, 'BMWTARG.ttf')), true, 'originals untouched');
+  fs.rmSync(tmp, { recursive: true, force: true });
+}
+
 function testActivateNoOpWhenWazeAbsent() {
   const tmp = mkTempDir();
   const missingWoc = path.join(tmp, 'does-not-exist');
@@ -164,7 +191,7 @@ function testAppRequiresAndSchema2Catalog() {
   const appJson = JSON.parse(fs.readFileSync(path.join(ROOT, 'apps', 'livecockpit', 'app.json'), 'utf8'));
   assert.strictEqual(appJson.requires['cluster-render'], '2.9.9');
   assert.strictEqual(appJson.requires['waze-on-cluster'], '2.9.6');
-  assert.strictEqual(appJson.requires['cockpit-fullview'], '1.1.0');
+  assert.strictEqual(appJson.requires['cockpit-fullview'], '1.2.0');
 
   const dryRes = childProcess.execFileSync(
     process.execPath,
@@ -758,6 +785,7 @@ function main() {
     testActivateAndDeactivateWithExistingLocalConf,
     testRepairAndRestoreStaleClusterRenderLocalConf,
     testActivateNoOpWhenWazeAbsent,
+    testSharesBmwFontsReadablyAndRemovesThem,
     testOverlayRendererFullviewMapHost,
     testClusterWidgetPlateToggles,
     testAppRequiresAndSchema2Catalog,

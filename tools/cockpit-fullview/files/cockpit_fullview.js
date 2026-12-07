@@ -316,6 +316,42 @@ function restoreWazeFeatures(wocDir) {
   return { restored: restored };
 }
 
+// BMW's stock fonts sit under /mnt/dataro/dataro2 (group mgu_data), which OAP apps cannot enter.
+// LiveCockpit looks in <crDir>/fonts first, so place a readable copy there (same car, no redistribution).
+var BMW_FONT_SRC_DIR = '/mnt/dataro/dataro2/hmi/common/font';
+var BMW_FONT_FILES = ['BMWTARG.ttf', 'BMWTALG.ttf'];
+
+function shareBmwFonts(crDir, opts) {
+  var srcDir = (opts && opts.fontSrcDir) || process.env.COCKPIT_FONT_SRC_DIR || BMW_FONT_SRC_DIR;
+  var res = { copied: 0, error: null };
+  try {
+    if (!fs.existsSync(crDir)) return res;
+    var dst = path.join(crDir, 'fonts');
+    for (var i = 0; i < BMW_FONT_FILES.length; i++) {
+      var from = path.join(srcDir, BMW_FONT_FILES[i]);
+      var to = path.join(dst, BMW_FONT_FILES[i]);
+      if (!fs.existsSync(from)) continue;
+      var size = fs.statSync(from).size;
+      if (fs.existsSync(to) && fs.statSync(to).size === size) continue;
+      mkdirp(dst);
+      fs.chmodSync(dst, 493); // 0755
+      fs.writeFileSync(to + '.tmp', fs.readFileSync(from));
+      fs.chmodSync(to + '.tmp', 420); // 0644
+      fs.renameSync(to + '.tmp', to);
+      res.copied++;
+    }
+  } catch (err) {
+    res.error = err && err.message ? err.message : String(err);
+  }
+  return res;
+}
+
+function unshareBmwFonts(crDir) {
+  var dst = path.join(crDir, 'fonts');
+  for (var i = 0; i < BMW_FONT_FILES.length; i++) safeUnlink(path.join(dst, BMW_FONT_FILES[i]));
+  try { if (fs.existsSync(dst) && fs.readdirSync(dst).length === 0) fs.rmdirSync(dst); } catch (err) { /* keep */ }
+}
+
 function activate(opts) {
   var wocDir = (opts && opts.wocDir) || process.env.COCKPIT_WOC_DIR || '/var/opt/waze-on-cluster';
   var crDir = (opts && opts.crDir) || process.env.COCKPIT_CR_DIR || '/var/opt/cluster-render';
@@ -325,6 +361,9 @@ function activate(opts) {
   // Repair stale panel_scene_id = 0x010004f0 or panel_slot = 0x202 left over from legacy 2.x installs
   var crRes = repairClusterRenderConf(crDir, { skipSystemctl: skipSystemctl, mockLog: mockLog });
   var crNote = crRes.changed ? ' (repaired stale cluster-render.local.conf)' : '';
+  var fontRes = shareBmwFonts(crDir, opts);
+  if (fontRes.copied) crNote += ' (shared BMW fonts)';
+  else if (fontRes.error) crNote += ' (BMW fonts not shared: ' + fontRes.error + ')';
 
   if (!fs.existsSync(wocDir)) {
     return {
@@ -390,6 +429,7 @@ function deactivate(opts) {
   var mockLog = (opts && opts.mockLog) || process.env.COCKPIT_MOCK_LOG || '';
 
   var crRes = restoreClusterRenderConf(crDir, { skipSystemctl: skipSystemctl, mockLog: mockLog });
+  unshareBmwFonts(crDir);
 
   if (!fs.existsSync(wocDir)) {
     return {
@@ -472,6 +512,8 @@ module.exports = {
   buildCockpitProfileText: buildCockpitProfileText,
   repairClusterRenderConf: repairClusterRenderConf,
   restoreClusterRenderConf: restoreClusterRenderConf,
+  shareBmwFonts: shareBmwFonts,
+  unshareBmwFonts: unshareBmwFonts,
   activate: activate,
   deactivate: deactivate
 };

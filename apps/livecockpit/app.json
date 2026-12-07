@@ -33,7 +33,7 @@
   "requires": {
     "cluster-render": "2.9.9",
     "waze-on-cluster": "2.9.6",
-    "cockpit-fullview": "1.1.0"
+    "cockpit-fullview": "1.2.0"
   },
   "signals": {
     "de.bmw.infotainment.vehicle.CDS": {

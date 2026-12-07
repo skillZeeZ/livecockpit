@@ -1,10 +1,10 @@
 {
   "id": "cockpit-fullview",
   "kind": "tool",
-  "version": "1.1.0",
-  "title": "Cockpit+ FullView Companion",
-  "description": "Configures waze-on-cluster for pure 1632x720 FullView CarPlay/AMAP/Baidu map projection alongside Cockpit+ by disabling overlapping C++ speed/guidance/trip pods cleanly and reversibly",
-  "author": "Hyperionism",
+  "version": "1.2.0",
+  "title": "LiveCockpit FullView",
+  "description": "Configures waze-on-cluster for the 1632x720 FullView CarPlay map with LiveCockpit (reversible) and gives LiveCockpit read access to the car's own BMW cluster font",
+  "author": "LiveCockpit (based on Hyperionism)",
   "mguHmi": ["ID7"],
   "uninstallable": true,
   "files": [
