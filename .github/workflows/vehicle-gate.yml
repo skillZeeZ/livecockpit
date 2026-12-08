@@ -32,7 +32,11 @@ jobs:
   gate:
     runs-on: ubuntu-24.04
     steps:
+      # latest main, not the dispatch snapshot: queued runs (concurrency group) must see
+      # the approvals committed by the run before them
       - uses: actions/checkout@v4
+        with:
+          ref: main
 
       - uses: actions/setup-node@v4
         with:
