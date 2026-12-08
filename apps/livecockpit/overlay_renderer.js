@@ -1638,12 +1638,10 @@ class OverlayRenderer {
         const showClusterSpeed = Boolean(panelAllowed && clusterSpeedEnabled);
         const showPanelTurnCard = Boolean(panelAllowed && clusterTurnCardEnabled && turnCardGuide);
         const clusterEtaObj = (routeOn && hn && hn.eta && (hn.eta.text || typeof hn.eta.remainMeters === 'number')) ? hn.eta : null;
-        // BMW original: FullView's CarPlay safe area reaches below the part of the frame the cluster shows, so the
-        // phone's own arrival pill (Apple Maps, Google Maps) lands out of sight; LiveCockpit draws one capsule of its
-        // own inside the map instead (same look for every app, movable in "Anzeigen verschieben"). No arrival row in
-        // the right trip card.
+        // BMW original: the CarPlay map shows the phone's own arrival pill (Google Maps fits it into FullView's safe
+        // area), so LiveCockpit draws no arrival time of its own: neither a capsule nor a row in the right trip card.
         this._tripCardEta = null;
-        const showPanelEtaPill = Boolean(panelAllowed && clusterEtaEnabled && clusterEtaObj);
+        const showPanelEtaPill = Boolean(panelAllowed && clusterEtaEnabled && clusterEtaObj && !this._oemStyle);
         const showNativeMapTurnCard = Boolean(allowNativeMapNav && clusterTurnCardEnabled && turnCardGuide);
         const showNativeMapEtaPill = Boolean(allowNativeMapNav && clusterEtaEnabled && clusterEtaObj);
         const showClusterTurnCard = Boolean(showPanelTurnCard || showNativeMapTurnCard);
