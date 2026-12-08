@@ -665,10 +665,13 @@ function getDynamicHandle(familyName, pxSize) {
         : (isCjk ? loadCjkVectorTtf(null) : (isLight ? (bmwTtfLg || bmwTtfRg) : bmwTtfRg));
     if (!ttf) return null;
 
+    // 'value' = numbers on the stock BC cards: stems ~1.5x the regular weight
+    // (measured on the car: 8-9 px vs 5-6 px for labels and units)
     const emb = isSport ? 0
+        : (canonFam === 'value' ? 0.046
         : (canonFam === 'heavy' ? 0.022
             : (canonFam === 'bold' ? 0.011
-                : (canonFam === 'num' ? 0.008 : 0)));
+                : (canonFam === 'num' ? 0.008 : 0))));
     const skewRatio = 0;
     const xStretch = 1;
     const scale = sz / ttf.unitsPerEm;
@@ -714,9 +717,9 @@ function ensureFontsHooked(fontsMod, log) {
             const ch = getDynamicHandle('cjk', size);
             return ch || origGetFn.call(fontsMod, 'cjk', size, text);
         }
-        if (name === 'heavy' && !bmwTtfRg) return origGetFn.call(fontsMod, 'bold', size, text);
+        if ((name === 'heavy' || name === 'value') && !bmwTtfRg) return origGetFn.call(fontsMod, 'bold', size, text);
         if (bmwTtfRg) {
-            const fam = (name === 'bold' || name === 'num' || name === 'light' || name === 'heavy') ? name : 'label';
+            const fam = (name === 'bold' || name === 'num' || name === 'light' || name === 'heavy' || name === 'value') ? name : 'label';
             const h = getDynamicHandle(fam, size);
             if (h) return h;
         }

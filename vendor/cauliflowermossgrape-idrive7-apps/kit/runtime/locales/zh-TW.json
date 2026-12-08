@@ -392,6 +392,8 @@
   "Speed display offset": "重繪車速顯示偏移補償",
   "True speed (+0, default)": "原車真實車速 (+0，預設)",
   "Match BMW OEM (+2.5% +1.5 km/h)": "匹配原廠快樂錶 (+2.5% +1.5 km/h)",
+  "True speed (+0)": "真實車速 (+0)",
+  "+1 unit (default)": "+1（預設）",
   "+1 unit": "+1",
   "+2 units": "+2",
   "+3 units": "+3",

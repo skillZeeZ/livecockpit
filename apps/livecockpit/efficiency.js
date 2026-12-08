@@ -11,6 +11,10 @@
 
 function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
 
+// Stock BMW instantaneous consumption refreshes about once per second.
+const DISPLAY_WINDOW_MS = 1000;
+const DISPLAY_EMA = 0.6;   // weight of the newest window
+
 class EfficiencyTracker {
     constructor() {
         this.reset();
@@ -38,6 +42,72 @@ class EfficiencyTracker {
         this.tripFuelL = 0;
         this.tripEvDistKm = 0;
         this.tripEvKwh = 0;
+
+        // Display stage (BMW-like): integrate over DISPLAY_WINDOW_MS, publish once per window
+        this.dispStartT = 0;
+        this.dispLastT = 0;
+        this.dAccH = 0;
+        this.dAccKm = 0;
+        this.dAccL = 0;
+        this.dAccFuelH = 0;
+        this.dAccKwh = 0;
+        this.dAccEvH = 0;
+        this.disp = { fuelL100: null, lPerHour: null, isDfco: false, evKmPerKwh: null, seq: 0 };
+    }
+
+    /**
+     * Display values as the stock cluster shows them: one update per second, computed
+     * as fuel/distance over that second (ratio of integrals, not an average of noisy
+     * instant ratios) plus a light EMA so the number settles instead of jumping.
+     */
+    _updateDisplay(t, speedKmh, lPerHour, engineOn, hvKw) {
+        if (!this.dispStartT) {
+            this.dispStartT = t;
+            this.dispLastT = t;
+            return;
+        }
+        const dtS = (t - this.dispLastT) / 1000;
+        this.dispLastT = t;
+        if (dtS > 0 && dtS <= 5.0) {
+            const dtH = dtS / 3600;
+            this.dAccH += dtH;
+            this.dAccKm += speedKmh * dtH;
+            if (engineOn && lPerHour !== null && isFinite(lPerHour)) {
+                this.dAccL += Math.max(0, lPerHour) * dtH;
+                this.dAccFuelH += dtH;
+            }
+            if (!engineOn && hvKw !== null) {
+                this.dAccKwh += Math.max(0, hvKw) * dtH;
+                this.dAccEvH += dtH;
+            }
+        } else if (dtS > 5.0) {
+            this.dispStartT = t;       // gap in the data: start a fresh window
+            this.dAccH = this.dAccKm = this.dAccL = this.dAccFuelH = this.dAccKwh = this.dAccEvH = 0;
+            return;
+        }
+        if (t - this.dispStartT < DISPLAY_WINDOW_MS || this.dAccH <= 0) return;
+
+        const d = this.disp;
+        const avgKmh = this.dAccKm / this.dAccH;
+        const ema = (prev, v) => (prev === null || v === null) ? v : prev * (1 - DISPLAY_EMA) + v * DISPLAY_EMA;
+        if (this.dAccFuelH > 0) {
+            const lph = this.dAccL / this.dAccFuelH;
+            d.lPerHour = ema(d.lPerHour, lph);
+            d.isDfco = engineOn && avgKmh > 20 && lph < 0.15;
+            const inst = (engineOn && avgKmh > 1.5 && this.dAccKm > 0)
+                ? clamp((this.dAccL / this.dAccKm) * 100, 0, 99.9) : null;
+            d.fuelL100 = d.isDfco ? 0 : ema(d.fuelL100, inst);
+        } else {
+            d.lPerHour = engineOn ? d.lPerHour : 0;
+            d.fuelL100 = null;
+            d.isDfco = false;
+        }
+        d.evKmPerKwh = (this.dAccEvH > 0 && avgKmh > 1.5)
+            ? ema(d.evKmPerKwh, this.dAccKwh > 0.0005 ? clamp(this.dAccKm / this.dAccKwh, 0.8, 19.0) : 19.0)
+            : null;
+        d.seq++;
+        this.dispStartT = t;
+        this.dAccH = this.dAccKm = this.dAccL = this.dAccFuelH = this.dAccKwh = this.dAccEvH = 0;
     }
 
     _updateInjectionFlow(injRaw, nowMs, dmeFuelLh, rpm) {
@@ -162,6 +232,7 @@ class EfficiencyTracker {
             }
         }
         this.lastSampleT = t;
+        this._updateDisplay(t, speedKmh, lPerHour, engineOn, hvKw);
 
         const tripAvgFuelL100 = (this.tripDistKm >= 0.05 && this.tripFuelL > 0)
             ? clamp((this.tripFuelL / this.tripDistKm) * 100, 0.5, 99.9)
@@ -179,6 +250,12 @@ class EfficiencyTracker {
             isDfco: this.isDfco,
             tripAvgFuelL100,
             tripAvgEvKmPerKwh,
+            // 1 Hz display values (use these for anything the driver reads)
+            fuelDispL100: this.disp.fuelL100,
+            lPerHourDisp: this.disp.lPerHour,
+            isDfcoDisp: this.disp.isDfco,
+            evDispKmPerKwh: this.disp.evKmPerKwh,
+            dispSeq: this.disp.seq,
         };
     }
 }

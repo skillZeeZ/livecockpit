@@ -1,5 +1,20 @@
 # Changelog
 
+## LiveCockpit 0.1.5
+
+- **Geschwindigkeit neu vermessen** an einem Foto, auf dem Original und LiveCockpit gleichzeitig zu
+  sehen sind: Ziffern, „km/h“ und die Linie mit Kerbe sitzen jetzt auf den Positionen und in den
+  Größen des BMW-Kombis (Abweichung im Foto 1–2 Pixel).
+- **Tacho-Vorhalt standardmäßig +1:** gilt für Neuinstallationen und für alle, die die Einstellung nie
+  geändert haben. Neue Wahl „Echte Geschwindigkeit (+0)“.
+- **Verbrauchsanzeige ruhig wie bei BMW:** der aktuelle Verbrauch wird über jeweils eine Sekunde
+  gemittelt und einmal pro Sekunde aktualisiert, statt bei jedem Messwert zu springen.
+- **Flüssiger:** die Laufschrift bei langen Titeln zeichnet nur noch die Titelzeile neu (Cover,
+  Hintergrund und Balken werden zwischengespeichert). Etwa 75 % weniger Rechenlast auf der Medienkarte
+  und weniger Konkurrenz mit der Musikwiedergabe.
+- **Reichweite- und Effizienz-Karte wie BMW:** Zahlen im kräftigen Schnitt, Beschriftungen und
+  Einheiten normal; Trennlinie mit schräger Kerbe wie im Original.
+
 ## LiveCockpit 0.1.4
 
 - **Geschwindigkeit deckungsgleich mit dem BMW-Kombi** (vermessen an Fotos des Originals und

@@ -811,7 +811,8 @@ function testBmwOriginalStyleAndMenu() {
   const cv3 = new Canvas(332, 121);
   self._paintClusterSpeed(cv3, { value: '88', unit: 'km/h' }, true, 94, 'none', 'bmw', false);
   let ruleRow = -1;
-  for (let y = 0; y < 40 && ruleRow < 0; y++) { if (cv3.d[(y * cv3.w + 20) * 4 + 3] > 100) ruleRow = y; }
+  // the OEM rule starts at 0.364 * size (measured on the stock cluster), probe inside it
+  for (let y = 0; y < 40 && ruleRow < 0; y++) { if (cv3.d[(y * cv3.w + 60) * 4 + 3] > 100) ruleRow = y; }
   assert.ok(ruleRow >= 0, 'BMW speed draws the rule above the digits');
 
   // menu: every setting reachable, new submenus opened from main.js

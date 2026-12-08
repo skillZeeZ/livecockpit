@@ -315,6 +315,33 @@ const COL = {
 
 function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
 
+// media card geometry shared by the painter and the marquee fast path
+const MEDIA_FG_CX = 220;                 // coverX 132 + 176 / 2
+const MEDIA_TITLE_BASELINE = 338;
+const MEDIA_TITLE_BAND_Y0 = MEDIA_TITLE_BASELINE - 42;   // marquee strip top (stripBaseY 42)
+const MEDIA_TITLE_BAND_Y1 = MEDIA_TITLE_BAND_Y0 + 56;    // strip height 56
+const MEDIA_PROG_BAND_Y0 = 398;                           // remaining-time label (baseline 426) ..
+const MEDIA_PROG_BAND_Y1 = 458;                           // .. progress bar (440..452)
+
+/**
+ * Efficiency values as the driver should read them: the tracker's 1 Hz display stage
+ * (BMW-like) replaces the raw per-sample instant values, so every widget shows the
+ * same calm number and render keys change at most once per second.
+ */
+function effDisplayView(e) {
+    if (!e) return {};
+    if (typeof e.dispSeq !== 'number' || e.dispSeq < 1) return e;   // no display window yet
+    const fin = (v) => typeof v === 'number' && isFinite(v);
+    return Object.assign({}, e, {
+        fuelInstLPer100km: e.fuelDispL100,
+        fuelLPer100km: fin(e.fuelDispL100) ? clamp(e.fuelDispL100, 0.5, 99.9) : (fin(e.lPerHour) ? null : e.fuelLPer100km),
+        lPerHour: e.lPerHourDisp,
+        isDfco: Boolean(e.isDfcoDisp),
+        evInstKmPerKwh: e.evDispKmPerKwh,
+        evKmPerKwh: e.evDispKmPerKwh,
+    });
+}
+
 // "BMW original" palette, sampled from the stock KOMBI4 on-board computer card.
 const OEM = {
     value: '#f4f5f7',
@@ -325,26 +352,57 @@ const OEM = {
     icon: [214, 220, 228, 255],
 };
 
-// Digital speed in "bmw" style, pixel-matched against a photo of the stock
-// KOMBI4 centre speed (same camera scale via the speed-limit sign). Digits,
-// rule position and unit width already matched; factors are in units of `sz`.
-//   rule:   one 3 px line on a single height with a slanted notch at 74 %
-//           (no step between the two parts)
-//   "km/h": baseline 0.585 sz above the digit baseline, i.e. the unit's cap
-//           line sits clearly above the digits' cap line, as on the OEM cluster
-const BMW_SPEED_SCALE = 1.12;
-const BMW_SPEED_GEOM = { ruleAbove: 0.88, ruleThickness: 3, notchAt: 0.74, notchGap: 3,
-    unitBaselineAbove: 0.585, unitSize: 0.27 };
-function bmwSpeedUnitSize(sz) { return clamp(Math.round(sz * BMW_SPEED_GEOM.unitSize), 18, 30); }
+// Digital speed in "bmw" style = drawn exactly on top of the stock KOMBI4 centre
+// speed. Measured from a photo where both readouts overlap (ak.jpeg, 2026-12-08)
+// and cross-checked with BMW's how-to video (rule 0.24 H above the digits,
+// unit flush with the digit tops, notch at 74 % of the rule).
+// All values are in units of the digit font size `sz` (99 px at standard size)
+// and in the layer's own coordinates; the layer origin stays at SPEED_BASE.
+const BMW_SPEED_SCALE = 1.18;                 // 84 * 1.18 = 99 px digits
+const BMW_SPEED_GEOM = {
+    w: 3.70, h: 1.30,                         // layer size
+    digitBaseline: 1.202, digitRight: 1.947,  // digits right-aligned (advance edge)
+    unitRight: 2.747, unitBaseline: 0.677, unitSize: 0.285,
+    ruleTop: 0.222, ruleX0: 0.364, ruleX1: 3.636, notchAt: 0.74,
+    ruleThickness: 3, notchGap: 3,
+};
+function bmwSpeedUnitSize(sz) { return clamp(Math.round(sz * BMW_SPEED_GEOM.unitSize), 18, 34); }
 
-/** OEM speed rule: one line, slanted notch ("\") at notchAt of the width. */
-function paintBmwSpeedRule(cv, y, w, col) {
+/** Pixel layout of the BMW-style speed layer for digit font size `sz`. */
+function bmwSpeedLayout(sz) {
     const G = BMW_SPEED_GEOM;
-    const notchX = Math.round(w * G.notchAt);
+    const r = (f) => Math.round(sz * f);
+    return {
+        w: r(G.w), h: r(G.h),
+        digitY: r(G.digitBaseline), digitRight: r(G.digitRight),
+        unitRight: r(G.unitRight), unitY: r(G.unitBaseline), unitSz: bmwSpeedUnitSize(sz),
+        ruleY: r(G.ruleTop), ruleX0: r(G.ruleX0), ruleX1: r(G.ruleX1),
+    };
+}
+
+/**
+ * Stock BC card rule (measured on the car + BMW video): slanted notch at 23 %,
+ * the short left part ~1 px heavier than the long right part, both centred.
+ */
+function paintBmwCardRule(cv, x0, y, w, col) {
+    const notchX = x0 + Math.round(w * 0.23);
+    for (let i = -1; i <= 1; i++) {                // left part: 3 px
+        cv.fillRect(x0, y + i, notchX - 1 + i - x0, 1, col);
+    }
+    for (let i = 0; i <= 1; i++) {                 // right part: 2 px
+        const cut = notchX + i + 3;
+        cv.fillRect(cut, y + i, x0 + w - cut, 1, col);
+    }
+}
+
+/** OEM speed rule: one line on a single height, slanted notch ("\") at notchAt. */
+function paintBmwSpeedRule(cv, y, x0, x1, col) {
+    const G = BMW_SPEED_GEOM;
+    const notchX = x0 + Math.round((x1 - x0) * G.notchAt);
     for (let i = 0; i < G.ruleThickness; i++) {
         const cut = notchX - 1 + i;                // slant: each row shifts 1 px right
-        cv.fillRect(0, y + i, cut, 1, col);
-        cv.fillRect(cut + G.notchGap, y + i, w - cut - G.notchGap, 1, col);
+        cv.fillRect(x0, y + i, cut - x0, 1, col);
+        cv.fillRect(cut + G.notchGap, y + i, x1 - cut - G.notchGap, 1, col);
     }
 }
 
@@ -1229,7 +1287,7 @@ class OverlayRenderer {
         const units = model.units;
         const profile = model.profile;
         const t = model.telemetry || {};
-        const eff = model.efficiency || {};
+        const eff = effDisplayView(model.efficiency);
 
         // Consistent Cluster Map Display Modes:
         //   - 'fullview_dials' (default): FullView Map on 0x203 (mask_mode=1) + all outer vitals, nav cards & right BC widget.
@@ -1657,7 +1715,7 @@ class OverlayRenderer {
                     w: spW,
                     h: spH,
                 };
-                const spRect = resolveWidgetRect(layoutState, 'speed', spCustom ? SPEED_BASE : spScaledBase, cx + spNx, cy + spNy, {
+                const spRect0 = resolveWidgetRect(layoutState, 'speed', spCustom ? SPEED_BASE : spScaledBase, cx + spNx, cy + spNy, {
                     minX: 140, maxX: 1780 - spScaledBase.w, minY: 40, maxY: 580 - spScaledBase.h,
                 });
                 const spdFmt = formatSpeed(t.speedKmh, units, s.speedDisplayOffset);
@@ -1668,14 +1726,18 @@ class OverlayRenderer {
                 const plateOnSpd = speedPlate !== 'none' && speedPlate !== 'outline_only';
                 const unitStrSpd = (showSpdUnit && spdFmt.unit) ? String(spdFmt.unit) : '';
                 const bmwSpd = speedFontStyle === 'bmw';
+                // BMW style: own layer size so rule/digits/unit land exactly on the stock readout
+                const spLayout = bmwSpd ? bmwSpeedLayout(clamp(effFontSz, 48, 112)) : null;
+                const spRect = spLayout ? { x: spRect0.x, y: spRect0.y, w: spLayout.w, h: spLayout.h } : spRect0;
                 const unitSzSpd = bmwSpd ? bmwSpeedUnitSize(effFontSz) : clamp(Math.round(effFontSz * 0.29), 18, 30);
                 const padXSpd = bmwSpd ? 10 : (plateOnSpd ? 16 : 10);
                 const gapSpd = bmwSpd ? Math.max(6, Math.round(effFontSz * 0.07)) : Math.max(8, Math.round(effFontSz * 0.11));
                 const tmpCv = (this.layers.speed && this.layers.speed.cv) || new Canvas(16, 16);
                 const unitWSpd = unitStrSpd ? Math.ceil(tmpCv.textWidth(unitStrSpd, unitSzSpd, { font: bmwSpd ? 'label' : 'bold' })) : 0;
-                const digitRightX = unitStrSpd ? Math.max(48, spRect.w - padXSpd - unitWSpd - gapSpd) : spRect.w;
-                const digitAlignSpd = unitStrSpd ? 'right' : 'center';
-                const digitY = Math.round(spRect.h * 0.77);
+                const digitRightX = spLayout ? spLayout.digitRight
+                    : (unitStrSpd ? Math.max(48, spRect.w - padXSpd - unitWSpd - gapSpd) : spRect.w);
+                const digitAlignSpd = (unitStrSpd || spLayout) ? 'right' : 'center';
+                const digitY = spLayout ? spLayout.digitY : Math.round(spRect.h * 0.77);
                 const gpuTextOn = this._syncSpeedGpu(spRect, spdFmt.value, effFontSz, speedFontStyle, digitY, digitAlignSpd, digitRightX);
 
                 if (gpuTextOn) {
@@ -1952,7 +2014,7 @@ class OverlayRenderer {
                             offKey, remKey, totKey].join('|')
                         : 'none');
                     if (rwKey !== this.lastRightWidgetKey || !lRw.prevBuf) {
-                        this._paintRightMedia(lRw.cv, media, titleInfo, rwRect.x, rwRect.y, showMediaBackdrop);
+                        this._renderMediaCard(lRw.cv, media, titleInfo, rwRect.x, rwRect.y, showMediaBackdrop, rwKey.slice(0, rwKey.lastIndexOf('|' + offKey + '|' + remKey + '|')) + '|' + totKey);
                         this.lastRightWidgetKey = rwKey;
                     }
                     this._lastMediaCtx = { rwRect, showMediaBackdrop, page: rightWidgetPage, panelAllowed: true };
@@ -2472,9 +2534,29 @@ class OverlayRenderer {
             this._marqueeCv = new Canvas(stripW, stripH);
         }
         const strip = this._marqueeCv;
-        strip.clear(COL.clear);
         const stripBaseY = 42;
-        drawTextBoldShadow(strip, tInfo.text, 4 - tInfo.offsetPx, stripBaseY, tInfo.size, COL.white, { font: 'bold', align: 'left' });
+        // the whole title is rasterised once into a wide strip; each scroll step copies a window
+        const offPx = Math.max(0, Math.round(tInfo.offsetPx));
+        const wideKey = tInfo.text + '|' + tInfo.size;
+        let wide = this._marqueeWide;
+        if (!wide || wide.key !== wideKey) {
+            const ww = Math.ceil(strip.textWidth(tInfo.text, tInfo.size, { font: 'bold' })) + stripW + 16;
+            const wcv = new Canvas(ww, stripH);
+            wcv.clear(COL.clear);
+            drawTextBoldShadow(wcv, tInfo.text, 4, stripBaseY, tInfo.size, COL.white, { font: 'bold', align: 'left' });
+            wide = this._marqueeWide = { key: wideKey, cv: wcv };
+        }
+        strip.clear(COL.clear);
+        {
+            const wcv = wide.cv;
+            const n = Math.max(0, Math.min(stripW, wcv.w - offPx));
+            const wb = Buffer.from(wcv.d.buffer, wcv.d.byteOffset, wcv.d.length);
+            const sb = Buffer.from(strip.d.buffer, strip.d.byteOffset, strip.d.length);
+            for (let y = 0; y < stripH && n > 0; y++) {
+                const src = (y * wcv.w + offPx) * 4;
+                wb.copy(sb, y * stripW * 4, src, src + n * 4);
+            }
+        }
 
         // Soft 14px horizontal alpha fade on clipped edges
         const fadeW = 14;
@@ -2534,7 +2616,60 @@ class OverlayRenderer {
         }
     }
 
-    _paintRightMedia(cv, media, titleInfoPre, ox, oy, showBackdropOpt) {
+    /**
+     * Media card with a cheap marquee: while the title scrolls, the card is painted once
+     * without the title and cached; each scroll step then only restores the title band
+     * (rows 296..352) from that cache and redraws the title, instead of repainting
+     * backdrop, cover art and progress bar 15x per second.
+     */
+    _renderMediaCard(cv, media, titleInfo, ox, oy, showBackdrop, baseKey) {
+        const hasMedia = Boolean(media && media.active && media.title);
+        if (!hasMedia) {
+            this._mediaBase = null;
+            this._paintRightMedia(cv, media, titleInfo, ox, oy, showBackdrop, false);
+            return;
+        }
+        const tInfo = titleInfo || computeTitleMarquee(cv, media.title, 392, [38, 35, 32], 32, 0);
+        const B = this._mediaBase;
+        const rowB = cv.w * 4;
+        if (B && B.key === baseKey && B.buf.length === cv.d.length) {
+            const cb = Buffer.from(cv.d.buffer, cv.d.byteOffset, cv.d.length);
+            B.buf.copy(cb, MEDIA_TITLE_BAND_Y0 * rowB, MEDIA_TITLE_BAND_Y0 * rowB, MEDIA_TITLE_BAND_Y1 * rowB);
+            B.buf.copy(cb, MEDIA_PROG_BAND_Y0 * rowB, MEDIA_PROG_BAND_Y0 * rowB, Math.min(cv.h, MEDIA_PROG_BAND_Y1) * rowB);
+        } else {
+            this._paintRightMedia(cv, media, tInfo, ox, oy, showBackdrop, true);
+            this._mediaBase = { key: baseKey, buf: Buffer.from(cv.d) };
+        }
+        if (tInfo && tInfo.text) this._drawMarqueeTitle(cv, tInfo, MEDIA_FG_CX, MEDIA_TITLE_BASELINE, 392);
+        this._paintMediaProgress(cv, media);
+    }
+
+    /** Remaining time + progress bar of the media card (rows MEDIA_PROG_BAND_*). */
+    _paintMediaProgress(cv, media) {
+        const drawMediaTxt = drawTextBoldShadow;
+        const fgCx = MEDIA_FG_CX;
+        const barW = 356;
+        const barX0 = fgCx - Math.round(barW / 2); // 42 -> world x = 1286..1642
+        const barX1 = barX0 + barW;
+        const barY = 440; // world y = 528..540 (balanced top/bottom clearance above stock '20 mi' at y=556 & 'Power %' at y=586)
+        const barH = 12;
+
+        if (typeof media.totalSec === 'number' && media.totalSec > 0 && typeof media.elapsedSec === 'number') {
+            const frac = clamp(media.frac || 0, 0, 1);
+            const fillW = Math.max(barH + 2, Math.round(barW * frac));
+            const rem = typeof media.remainSec === 'number' ? Math.max(0, media.remainSec) : Math.max(0, media.totalSec - media.elapsedSec);
+            const remLabel = media.playing === false ? (tr('PAUSED') + '  -' + formatDuration(rem)) : ('-' + formatDuration(rem));
+            drawMediaTxt(cv, remLabel, barX1, 426, 22, media.playing === false ? COL.amber : '#e4eaf2', { font: 'label', align: 'right' });
+
+            fillSlantBar(cv, barX0, barY, barW, barH, barW, COL.progTrack);
+            fillSlantBar(cv, barX0, barY, barW, barH, fillW, media.playing === false ? [255, 179, 71, 255] : [69, 214, 255, 255]);
+        } else {
+            const liveTag = media.playing === false ? tr('PAUSED') : (media.source || tr('LIVE AUDIO'));
+            drawMediaTxt(cv, liveTag, barX1, 428, 20, media.playing === false ? COL.amber : COL.mediaTime, { font: 'label', align: 'right' });
+        }
+    }
+
+    _paintRightMedia(cv, media, titleInfoPre, ox, oy, showBackdropOpt, skipTitle) {
         cv.clear(COL.clear);
         const showBackdrop = showBackdropOpt !== false;
         const drawMediaTxt = drawTextBoldShadow;
@@ -2593,7 +2728,7 @@ class OverlayRenderer {
             return;
         }
 
-        const tInfo = titleInfoPre || computeTitleMarquee(cv, media.title, 392, [38, 35, 32], 32, 0);
+        const tInfo = skipTitle ? null : (titleInfoPre || computeTitleMarquee(cv, media.title, 392, [38, 35, 32], 32, 0));
         if (tInfo && tInfo.text) {
             this._drawMarqueeTitle(cv, tInfo, fgCx, 338, 392);
         }
@@ -2604,25 +2739,7 @@ class OverlayRenderer {
             drawMediaTxt(cv, aFit.text, fgCx, 382, aFit.size, '#dde3ec', { font: 'label', align: 'center' });
         }
 
-        const barW = 356;
-        const barX0 = fgCx - Math.round(barW / 2); // 42 -> world x = 1286..1642
-        const barX1 = barX0 + barW;
-        const barY = 440; // world y = 528..540 (balanced top/bottom clearance above stock '20 mi' at y=556 & 'Power %' at y=586)
-        const barH = 12;
-
-        if (typeof media.totalSec === 'number' && media.totalSec > 0 && typeof media.elapsedSec === 'number') {
-            const frac = clamp(media.frac || 0, 0, 1);
-            const fillW = Math.max(barH + 2, Math.round(barW * frac));
-            const rem = typeof media.remainSec === 'number' ? Math.max(0, media.remainSec) : Math.max(0, media.totalSec - media.elapsedSec);
-            const remLabel = media.playing === false ? (tr('PAUSED') + '  -' + formatDuration(rem)) : ('-' + formatDuration(rem));
-            drawMediaTxt(cv, remLabel, barX1, 426, 22, media.playing === false ? COL.amber : '#e4eaf2', { font: 'label', align: 'right' });
-
-            fillSlantBar(cv, barX0, barY, barW, barH, barW, COL.progTrack);
-            fillSlantBar(cv, barX0, barY, barW, barH, fillW, media.playing === false ? [255, 179, 71, 255] : [69, 214, 255, 255]);
-        } else {
-            const liveTag = media.playing === false ? tr('PAUSED') : (media.source || tr('LIVE AUDIO'));
-            drawMediaTxt(cv, liveTag, barX1, 428, 20, media.playing === false ? COL.amber : COL.mediaTime, { font: 'label', align: 'right' });
-        }
+        if (!skipTitle) this._paintMediaProgress(cv, media);
     }
 
     renderMediaFast(mediaSnap, settingsObj, nowMs) {
@@ -2650,7 +2767,7 @@ class OverlayRenderer {
                 offKey, remKey, totKey].join('|')
             : 'none');
         if (rwKey === this.lastRightWidgetKey && (!this.cr || lRw.prevBuf)) return false;
-        this._paintRightMedia(lRw.cv, media, titleInfo, ctx.rwRect.x, ctx.rwRect.y, showMediaBackdrop);
+        this._renderMediaCard(lRw.cv, media, titleInfo, ctx.rwRect.x, ctx.rwRect.y, showMediaBackdrop, rwKey.slice(0, rwKey.lastIndexOf('|' + offKey + '|' + remKey + '|')) + '|' + totKey);
         this.lastRightWidgetKey = rwKey;
         this._upload('right_widget');
         return true;
@@ -2672,7 +2789,9 @@ class OverlayRenderer {
         const dUnit = isMi ? 'mi' : 'km';
         const isBev = Boolean(profile && profile.vehicleType === 'bev');
         const fin = (v) => typeof v === 'number' && isFinite(v);
-        const put = (str, x, y, size, col) => drawTextClean(cv, str, x, y, size, col, { font: 'label', align: 'left' });
+        const put = (str, x, y, size, col, font) => drawTextClean(cv, str, x, y, size, col, { font: font || 'label', align: 'left' });
+        // stock BC cards: numbers in a heavier cut, labels and units regular
+        const putVal = (str, x, y, size, col) => put(str, x, y, size, col, 'value');
 
         const eta = this._tripCardEta || null;
         let y = 150;
@@ -2691,13 +2810,13 @@ class OverlayRenderer {
         const rangeVal = fin(rangeKm) ? String(Math.round(rangeKm * dScale)) : '--';
         let x = x0;
         x += put(tr('Range') + ' ', x, y, TXT, OEM.value);
-        x += put(rangeVal, x, y, TXT, OEM.value);
+        x += putVal(rangeVal, x, y, TXT, OEM.value);
         put(' ' + dUnit, x, y, UNIT, OEM.value);
-        cv.fillRect(x0 - 8, y + 14, 316, 2, OEM.rule);
+        paintBmwCardRule(cv, x0 - 8, y + 14, 316, OEM.rule);
 
         const row = (yy, icon, val, unit) => {
             icon(cv, x0 + 12, yy - 24);
-            const w = put(val, xv, yy, TXT, OEM.value);
+            const w = putVal(val, xv, yy, TXT, OEM.value);
             if (unit) put(' ' + unit, xv + w, yy, UNIT, OEM.value);
         };
 
@@ -2731,7 +2850,9 @@ class OverlayRenderer {
         const x0 = 62;
         const xv = 116;
         const fin = (v) => typeof v === 'number' && isFinite(v);
-        const put = (str, x, y, size, col) => drawTextClean(cv, str, x, y, size, col, { font: 'label', align: 'left' });
+        const put = (str, x, y, size, col, font) => drawTextClean(cv, str, x, y, size, col, { font: font || 'label', align: 'left' });
+        // stock BC cards: numbers in a heavier cut, labels and units regular
+        const putVal = (str, x, y, size, col) => put(str, x, y, size, col, 'value');
         const unitOf = (u) => (u === 'L/100km' ? 'l/100 km' : u);
         const e = eff || {};
         const moving = fin(t.speedKmh) && t.speedKmh >= 3;
@@ -2742,11 +2863,11 @@ class OverlayRenderer {
         if (e.isDfco && moving) {
             put(tr('Coasting'), xv, y, TXT, OEM.accent);
         } else if (!moving && fin(e.lPerHour)) {
-            const w = put(e.lPerHour.toFixed(1), xv, y, TXT, OEM.accent);
+            const w = putVal(e.lPerHour.toFixed(1), xv, y, TXT, OEM.accent);
             put(' l/h', xv + w, y, UNIT, OEM.accent);
         } else {
             const f = formatFuelEff(fin(e.fuelInstLPer100km) ? e.fuelInstLPer100km : null, false, units);
-            const w = put(f.value, xv, y, TXT, OEM.accent);
+            const w = putVal(f.value, xv, y, TXT, OEM.accent);
             put(' ' + unitOf(f.unit), xv + w, y, UNIT, OEM.accent);
         }
         // bar 0..20 l/100 km under the headline
@@ -2755,13 +2876,13 @@ class OverlayRenderer {
         cv.fillRect(barX, y + 12, barW, 4, [214, 220, 228, 70]);
         const inst = (e.isDfco && moving) ? 0 : (moving && fin(e.fuelInstLPer100km) ? e.fuelInstLPer100km : null);
         if (inst !== null) cv.fillRect(barX, y + 12, Math.max(2, Math.round(barW * clamp(inst / 20, 0, 1))), 4, OEM.accentRgba);
-        cv.fillRect(x0 - 8, y + 32, 316, 2, OEM.rule);
+        paintBmwCardRule(cv, x0 - 8, y + 32, 316, OEM.rule);
 
         // label line above its value, like the stock card's "Werte ab / Tanken" block
         const avgRow = (yy, label, l100) => {
             const f = formatFuelEff(fin(l100) && l100 > 0 ? l100 : null, false, units);
             put(label, x0, yy, 26, OEM.label);
-            const w = put(f.value, xv, yy + 40, TXT, OEM.value);
+            const w = putVal(f.value, xv, yy + 40, TXT, OEM.value);
             put(' ' + unitOf(f.unit), xv + w, yy + 40, UNIT, OEM.value);
         };
         avgRow(y + 76, tr('Avg. since start'), fin(t.bcFuel2LPer100km) ? t.bcFuel2LPer100km : e.tripAvgFuelL100);
@@ -3621,21 +3742,15 @@ class OverlayRenderer {
         const digitY = Math.round(cv.h * 0.77);
 
         if (isBmw) {
-            // stock KOMBI4: thin rule above the digits (see BMW_SPEED_GEOM)
-            const ruleY = Math.max(1, digitY - Math.round(sz * BMW_SPEED_GEOM.ruleAbove) - 1);
-            paintBmwSpeedRule(cv, ruleY, cv.w, OEM.rule);
-        }
-        if (unitStr && isBmw) {
-            const bUnitSz = bmwSpeedUnitSize(sz);
-            const gap = Math.max(6, Math.round(sz * 0.07));
-            const unitW = Math.ceil(cv.textWidth(unitStr, bUnitSz, { font: 'label' }));
-            const digitRightX = Math.max(48, cv.w - 10 - unitW - gap);
+            // drawn exactly over the stock KOMBI4 speed (see BMW_SPEED_GEOM)
+            const L = bmwSpeedLayout(sz);
+            paintBmwSpeedRule(cv, L.ruleY, L.ruleX0, Math.min(cv.w, L.ruleX1), OEM.rule);
             if (!skipDigits) {
-                drawTextClean(cv, valStr, digitRightX, digitY, sz, OEM.value, { font: fKey, align: 'right' });
+                drawTextClean(cv, valStr, L.digitRight, L.digitY, sz, OEM.value, { font: fKey, align: 'right' });
             }
-            // "km/h" cap line sits above the digits' cap line (not flush with it)
-            const unitY = digitY - Math.round(sz * BMW_SPEED_GEOM.unitBaselineAbove);
-            drawTextClean(cv, unitStr, digitRightX + gap, unitY, bUnitSz, OEM.value, { font: 'label', align: 'left' });
+            if (unitStr) {
+                drawTextClean(cv, unitStr, L.unitRight, L.unitY, L.unitSz, OEM.value, { font: 'label', align: 'right' });
+            }
         } else if (unitStr) {
             const padX = plateOn ? 16 : 10;
             const gap = Math.max(8, Math.round(sz * 0.11));

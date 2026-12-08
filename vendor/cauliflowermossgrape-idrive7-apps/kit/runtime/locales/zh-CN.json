@@ -392,6 +392,8 @@
   "Speed display offset": "重绘车速显示偏移补偿",
   "True speed (+0, default)": "原车真实车速 (+0，默认)",
   "Match BMW OEM (+2.5% +1.5 km/h)": "匹配原厂欢乐表 (+2.5% +1.5 km/h)",
+  "True speed (+0)": "真实车速 (+0)",
+  "+1 unit (default)": "+1 码（默认）",
   "+1 unit": "+1 码",
   "+2 units": "+2 码",
   "+3 units": "+3 码",
