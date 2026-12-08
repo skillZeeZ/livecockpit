@@ -325,6 +325,29 @@ const OEM = {
     icon: [214, 220, 228, 255],
 };
 
+// Digital speed in "bmw" style, pixel-matched against a photo of the stock
+// KOMBI4 centre speed (same camera scale via the speed-limit sign). Digits,
+// rule position and unit width already matched; factors are in units of `sz`.
+//   rule:   one 3 px line on a single height with a slanted notch at 74 %
+//           (no step between the two parts)
+//   "km/h": baseline 0.585 sz above the digit baseline, i.e. the unit's cap
+//           line sits clearly above the digits' cap line, as on the OEM cluster
+const BMW_SPEED_SCALE = 1.12;
+const BMW_SPEED_GEOM = { ruleAbove: 0.88, ruleThickness: 3, notchAt: 0.74, notchGap: 3,
+    unitBaselineAbove: 0.585, unitSize: 0.27 };
+function bmwSpeedUnitSize(sz) { return clamp(Math.round(sz * BMW_SPEED_GEOM.unitSize), 18, 30); }
+
+/** OEM speed rule: one line, slanted notch ("\") at notchAt of the width. */
+function paintBmwSpeedRule(cv, y, w, col) {
+    const G = BMW_SPEED_GEOM;
+    const notchX = Math.round(w * G.notchAt);
+    for (let i = 0; i < G.ruleThickness; i++) {
+        const cut = notchX - 1 + i;                // slant: each row shifts 1 px right
+        cv.fillRect(0, y + i, cut, 1, col);
+        cv.fillRect(cut + G.notchGap, y + i, w - cut - G.notchGap, 1, col);
+    }
+}
+
 /** Stock BC icon "distance": dotted lead-in, arrow, end bar ( ··→| ). (x, y) = top-left of a 34x26 box. */
 function oemIconDistance(cv, x, y) {
     const c = OEM.icon;
@@ -1641,11 +1664,11 @@ class OverlayRenderer {
                 const spCfg = layoutState.widgets.speed || SPEED_BASE;
                 const showSpdUnit = spCfg.showUnit !== false;
                 const effFontSz = spCustom ? (spCfg.fontSize || 84)
-                    : clamp(Math.round((spCfg.fontSize || 84) * speedScale * (speedFontStyle === 'bmw' ? 1.12 : 1)), 48, 112);
+                    : clamp(Math.round((spCfg.fontSize || 84) * speedScale * (speedFontStyle === 'bmw' ? BMW_SPEED_SCALE : 1)), 48, 112);
                 const plateOnSpd = speedPlate !== 'none' && speedPlate !== 'outline_only';
                 const unitStrSpd = (showSpdUnit && spdFmt.unit) ? String(spdFmt.unit) : '';
                 const bmwSpd = speedFontStyle === 'bmw';
-                const unitSzSpd = bmwSpd ? clamp(Math.round(effFontSz * 0.27), 18, 30) : clamp(Math.round(effFontSz * 0.29), 18, 30);
+                const unitSzSpd = bmwSpd ? bmwSpeedUnitSize(effFontSz) : clamp(Math.round(effFontSz * 0.29), 18, 30);
                 const padXSpd = bmwSpd ? 10 : (plateOnSpd ? 16 : 10);
                 const gapSpd = bmwSpd ? Math.max(6, Math.round(effFontSz * 0.07)) : Math.max(8, Math.round(effFontSz * 0.11));
                 const tmpCv = (this.layers.speed && this.layers.speed.cv) || new Canvas(16, 16);
@@ -3598,20 +3621,20 @@ class OverlayRenderer {
         const digitY = Math.round(cv.h * 0.77);
 
         if (isBmw) {
-            // stock KOMBI4: thin rule above the digits, "km/h" in regular type hanging from the digits' cap line
-            const ruleY = Math.max(2, digitY - Math.round(sz * 0.72) - Math.round(sz * 0.16));
-            cv.fillRect(0, ruleY, Math.round(cv.w * 0.74), 2, OEM.rule);
-            cv.fillRect(Math.round(cv.w * 0.74) + 6, ruleY - 2, Math.round(cv.w * 0.26) - 6, 2, OEM.rule);
+            // stock KOMBI4: thin rule above the digits (see BMW_SPEED_GEOM)
+            const ruleY = Math.max(1, digitY - Math.round(sz * BMW_SPEED_GEOM.ruleAbove) - 1);
+            paintBmwSpeedRule(cv, ruleY, cv.w, OEM.rule);
         }
         if (unitStr && isBmw) {
-            const bUnitSz = clamp(Math.round(sz * 0.27), 18, 30);
+            const bUnitSz = bmwSpeedUnitSize(sz);
             const gap = Math.max(6, Math.round(sz * 0.07));
             const unitW = Math.ceil(cv.textWidth(unitStr, bUnitSz, { font: 'label' }));
             const digitRightX = Math.max(48, cv.w - 10 - unitW - gap);
             if (!skipDigits) {
                 drawTextClean(cv, valStr, digitRightX, digitY, sz, OEM.value, { font: fKey, align: 'right' });
             }
-            const unitY = digitY - Math.round(sz * 0.72) + Math.round(bUnitSz * 0.72);
+            // "km/h" cap line sits above the digits' cap line (not flush with it)
+            const unitY = digitY - Math.round(sz * BMW_SPEED_GEOM.unitBaselineAbove);
             drawTextClean(cv, unitStr, digitRightX + gap, unitY, bUnitSz, OEM.value, { font: 'label', align: 'left' });
         } else if (unitStr) {
             const padX = plateOn ? 16 : 10;

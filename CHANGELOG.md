@@ -1,5 +1,12 @@
 # Changelog
 
+## LiveCockpit 0.1.4
+
+- **Geschwindigkeit deckungsgleich mit dem BMW-Kombi** (vermessen an Fotos des Originals und
+  BMW-Referenzmaterial): „km/h“ sitzt höher, wie im Original über der Ziffern-Oberkante. Die Linie
+  darüber ist jetzt eine durchgehende Linie auf einer Höhe mit schräger Kerbe (vorher war das
+  rechte Stück versetzt) und etwas kräftiger.
+
 ## LiveCockpit 0.1.3
 
 - **Installation nur für freigegebene Fahrzeuge** (wie IterioDev): jedes Auto hat eine eigene
