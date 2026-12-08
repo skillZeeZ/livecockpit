@@ -1,7 +1,12 @@
 # Changelog
 
-## LiveCockpit 0.1.9
+## LiveCockpit 0.1.10
 
+- **CarPlay-Karte im Kombi ohne Verzögerung.** Bisher hat das Kombi jedes Bild vom iPhone erst angezeigt,
+  wenn schon das nächste ankam. Bei ruhiger Karte schickt das iPhone nur wenige Bilder, die Anzeige hing
+  dann bis zu 1,3 Sekunden hinterher und lief wie eine Diashow. Jetzt kommt jedes Bild sofort, sobald es
+  vollständig ist.
+- **Reichweiten- und Verbrauchskarte rechts sitzen tiefer**, auf der Höhe der BMW-Originalkarte.
 - **Apple Maps und Google Maps zeigen Abbiegehinweis und Pille.** CarPlay bekommt einen neuen Bereich
   gemeldet (800×430 ab 416,138). Beide Apps blenden ihre Hinweise in einem schmaleren Bereich aus; in
   diesem breiten Bereich setzen sie sie an dessen linken Rand, also etwas links von der Mitte. Kommt mit

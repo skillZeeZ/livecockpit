@@ -715,6 +715,89 @@ function patchNativeMapZoom(wocDir) {
   }
 }
 
+function patchRtpEagerAccessUnit(wocDir) {
+  // CarPlay's RTP stream sets the marker bit only on SPS/PPS, so upstream ends a picture when the NEXT picture's
+  // first packet arrives: every frame waits one frame interval (measured on the test car: 41-98 ms on average,
+  // up to 1.3 s while the phone sends few frames over a still map -> "slide show"). The phone sends one slice
+  // per picture (test/data/stream15_start.rtp: one VCL NAL unit per timestamp), so once 30 pictures in a row
+  // had exactly one slice, a picture ends with its slice. A second slice or any NAL unit after the slice at the
+  // same timestamp switches this off for good (back to the timestamp rule).
+  const hPath = path.join(wocDir, 'src', 'rtp_h264.h');
+  const cPath = path.join(wocDir, 'src', 'rtp_h264.cpp');
+  let h = fs.readFileSync(hPath, 'utf8');
+  if (h.indexOf('COCKPIT_EAGER_AU') !== -1) return;
+  h = replaceExactOrThrow(h,
+    '    bool ended_by_marker_ = false;\n    Stats stats_;',
+    '    bool ended_by_marker_ = false;\n' +
+    '    /* COCKPIT_EAGER_AU: end a single-slice picture with its slice instead of at the next timestamp */\n' +
+    '    uint32_t vcl_in_ts_ = 0;     /* slices seen at the current timestamp */\n' +
+    '    uint32_t single_run_ = 0;    /* pictures in a row with exactly one slice (capped) */\n' +
+    '    bool eager_off_ = false;     /* the stream showed more than one NAL unit after a slice */\n' +
+    '    bool eager_done_ts_ = false; /* the current timestamp\'s picture was already ended early */\n' +
+    '    Stats stats_;',
+    'rtp_h264.h members');
+  let c = fs.readFileSync(cPath, 'utf8');
+  c = replaceExactOrThrow(c,
+    '    if (have_ts_ && ts != ts_) {\n        drop_fu();   /* an FU-A never spans pictures */\n        end_au(sink, false);\n    }',
+    '    if (have_ts_ && ts != ts_) {\n        drop_fu();   /* an FU-A never spans pictures */\n        end_au(sink, false);\n' +
+    '        if (vcl_in_ts_ == 1) { if (single_run_ < 30) single_run_++; }\n' +
+    '        else if (vcl_in_ts_ > 1) eager_off_ = true;\n' +
+    '        vcl_in_ts_ = 0;\n        eager_done_ts_ = false;\n    }',
+    'rtp_h264.cpp timestamp rule');
+  c = replaceExactOrThrow(c,
+    '    if (marker && vcl_done_)\n        end_au(sink, true);',
+    '    if (marker && vcl_done_)\n        end_au(sink, true);\n' +
+    '    else if (vcl_done_ && !in_fu_ && !eager_off_ && single_run_ >= 30) {\n' +
+    '        end_au(sink, true);\n        eager_done_ts_ = true;\n    }',
+    'rtp_h264.cpp eager end');
+  c = replaceExactOrThrow(c,
+    '    sink(annexb, len, false);\n    stats_.nals++;',
+    '    if (eager_done_ts_)\n        eager_off_ = true;   /* more after the slice: not one NAL unit per picture */\n' +
+    '    if (is_vcl(annexb[4] & 0x1f))\n        vcl_in_ts_++;\n' +
+    '    sink(annexb, len, false);\n    stats_.nals++;',
+    'rtp_h264.cpp deliver');
+  fs.writeFileSync(hPath, h, 'utf8');
+  fs.writeFileSync(cPath, c, 'utf8');
+
+  const tPath = path.join(wocDir, 'test', 'rtp_h264_test.cpp');
+  if (fs.existsSync(tPath)) {
+    let t = fs.readFileSync(tPath, 'utf8');
+    t = replaceExactOrThrow(t, 'int main(int argc, char **argv)\n{\n',
+      [
+        '/* COCKPIT_EAGER_AU: after 30 single-slice pictures a picture ends with its slice; a second slice at the',
+        ' * same timestamp switches that off for good. */',
+        'static void cockpit_eager_au()',
+        '{',
+        '    RtpH264 r;',
+        '    Out o;',
+        '    uint16_t seq = 1;',
+        '    uint32_t ts = 1000;',
+        '    for (int i = 0; i < 31; i++, ts += 1500)',
+        '        CHECK(push(r, o, rtp(seq++, ts, false, kP)));',
+        '    /* the 31st picture follows 30 single-slice ones: it ends with its slice */',
+        '    CHECK(r.stats().aus == 31 && o.ev.back().empty());',
+        '    CHECK(push(r, o, rtp(seq++, ts, false, kP)));',
+        '    CHECK(r.stats().aus == 32 && o.ev.back().empty());',
+        '    CHECK(push(r, o, rtp(seq++, ts, false, kP)));   /* a second slice: back to the timestamp rule */',
+        '    CHECK(r.stats().aus == 32 && !o.ev.back().empty());',
+        '    ts += 1500;',
+        '    CHECK(push(r, o, rtp(seq++, ts, false, kP)));',
+        '    CHECK(r.stats().aus == 33 && !o.ev.back().empty());',
+        '    ts += 1500;',
+        '    CHECK(push(r, o, rtp(seq++, ts, false, kP)));',
+        '    CHECK(r.stats().aus == 34 && !o.ev.back().empty());',
+        '}',
+        '',
+        'int main(int argc, char **argv)',
+        '{',
+        '    cockpit_eager_au();',
+        ''
+      ].join('\n'),
+      'test/rtp_h264_test.cpp');
+    fs.writeFileSync(tPath, t, 'utf8');
+  }
+}
+
 function patchIdriveApps(rootDir) {
   const crDir = path.join(rootDir, 'native', 'cluster-render');
   const wocDir = path.join(rootDir, 'native', 'waze-on-cluster');
@@ -744,6 +827,7 @@ function patchIdriveApps(rootDir) {
   patchNativeMapZoom(wocDir);
   // 3c. Scale CarPlay physical mm proportionally with --res so 1632x720 stays at ~200 PPI (@2x, never @3x)
   patchCarplayPhysicalSize(wocDir);
+  patchRtpEagerAccessUnit(wocDir);
 
   // 4. Patch patchd.js so --panel high defaults to 1632x720 when waze-on-cluster.conf sets tex_size = 1632x720
   // (Leaving mock unit tests without that conf expecting 1088x480 passing 100%)

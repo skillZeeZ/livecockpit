@@ -388,6 +388,15 @@ function testFullviewUpstreamPatcherAndExtraCatalog() {
     'utf8'
   );
   fs.writeFileSync(path.join(wocDir, 'component.json'), JSON.stringify({ id: 'waze-on-cluster', kind: 'tool', version: '0.14.15', requires: { 'cluster-render': '0.5.3' } }), 'utf8');
+  // upstream RTP depacketiser snippets the eager access-unit patch edits (native/waze-on-cluster/src/rtp_h264.*)
+  fs.writeFileSync(path.join(wocDir, 'src', 'rtp_h264.h'), '    bool ended_by_marker_ = false;\n    Stats stats_;\n', 'utf8');
+  fs.writeFileSync(path.join(wocDir, 'src', 'rtp_h264.cpp'), [
+    '    if (have_ts_ && ts != ts_) {\n        drop_fu();   /* an FU-A never spans pictures */\n        end_au(sink, false);\n    }',
+    '    if (marker && vcl_done_)\n        end_au(sink, true);',
+    '    sink(annexb, len, false);\n    stats_.nals++;'
+  ].join('\n'), 'utf8');
+  fs.mkdirSync(path.join(wocDir, 'test'), { recursive: true });
+  fs.writeFileSync(path.join(wocDir, 'test', 'rtp_h264_test.cpp'), 'int main(int argc, char **argv)\n{\n    return 0;\n}\n', 'utf8');
   fs.writeFileSync(path.join(wocAppDir, 'release.json'), JSON.stringify({ requires: { 'waze-on-cluster': '0.14.2' } }), 'utf8');
   fs.writeFileSync(path.join(wocAppDir, 'package', 'package.json'), JSON.stringify({ name: 'robertn_waze_cluster', version: '0.6.16' }), 'utf8');
   fs.writeFileSync(path.join(wocAppDir, 'mgu-app.json'), JSON.stringify({ id: 'robertn_waze_cluster', version: '0.6.16' }), 'utf8');
@@ -427,6 +436,8 @@ function testFullviewUpstreamPatcherAndExtraCatalog() {
   assert.ok(fs.readFileSync(path.join(wocAppDir, 'src', 'waze_cluster_control.js'), 'utf8').includes("ps.res !== '1632x720'"));
   assert.ok(fs.readFileSync(path.join(wocAppDir, 'src', 'waze_cluster_control.js'), 'utf8').includes("ps.safe !== '800x430+416+138'"));
   assert.ok(fs.readFileSync(path.join(wocDir, 'patch', 'patchd.js'), 'utf8').includes("800x430+416+138"));
+  assert.ok(fs.readFileSync(path.join(wocDir, 'src', 'rtp_h264.cpp'), 'utf8').includes('single_run_ >= 30'), 'eager access-unit end patched');
+  assert.ok(fs.readFileSync(path.join(wocDir, 'test', 'rtp_h264_test.cpp'), 'utf8').includes('cockpit_eager_au();'));
   assert.ok(fs.readFileSync(path.join(crDir, 'kit', 'map_geometry.h'), 'utf8').includes('kMaxMapTexWidth = 1632'));
   assert.ok(fs.readFileSync(path.join(crDir, 'kit', 'map_geometry.cpp'), 'utf8').includes('tex_h > kMaxMapTexHeight'));
   assert.ok(/^\s*tex_size\s*=\s*1632x720\s*$/m.test(fs.readFileSync(path.join(wocDir, 'waze-on-cluster.conf'), 'utf8')));

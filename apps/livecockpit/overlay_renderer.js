@@ -347,6 +347,8 @@ function effDisplayView(e) {
 // "BMW original" palette, sampled from the stock KOMBI4 on-board computer card.
 // remaining time in the arrival capsule: the green of the phone's own CarPlay pill
 const ETA_GREEN = '#34c759';
+// BMW original right cards (range, efficiency): first line, measured against the stock range card (oem2.jpeg)
+const OEM_CARD_TOP = 246;
 const OEM = {
     value: '#f4f5f7',
     label: '#c9ced6',
@@ -2800,7 +2802,7 @@ class OverlayRenderer {
         const putVal = (str, x, y, size, col) => put(str, x, y, size, col, 'value');
 
         const eta = this._tripCardEta || null;
-        let y = 150;
+        let y = OEM_CARD_TOP;
         if (eta) {
             let etaLine = this._oemEtaParts(eta, units, true);
             if (etaLine && cv.textWidth(etaLine, 30, { font: 'label' }) > cv.w - xv - 8) etaLine = this._oemEtaParts(eta, units, false);
@@ -2864,7 +2866,7 @@ class OverlayRenderer {
         const moving = fin(t.speedKmh) && t.speedKmh >= 3;
 
         // headline (blue like the stock card): current consumption, l/h when standing, "Schubbetrieb" on fuel cut
-        let y = 150;
+        let y = OEM_CARD_TOP;
         oemIconDrop(cv, x0 + 14, y - 26);
         if (e.isDfco && moving) {
             put(tr('Coasting'), xv, y, TXT, OEM.accent);
