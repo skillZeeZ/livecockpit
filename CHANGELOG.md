@@ -1,5 +1,12 @@
 # Changelog
 
+## LiveCockpit 0.1.6
+
+- **Abbiegehinweise und Ankunftszeit von Apple Maps zurück:** die große Karte im Kombi zeigt wieder
+  Apples eigene Abbiegekarte und ETA-Pille, wie die kleine CarPlay-Karte ab Werk. Bisher hat
+  LiveCockpit beides ausgeblendet. Kommt mit waze-on-cluster 2.9.7; wirksam nach dem nächsten Start
+  der Head Unit. Wer nur die Karte will: Datei /var/opt/waze-on-cluster/livecockpit-map-only anlegen.
+
 ## LiveCockpit 0.1.5
 
 - **Geschwindigkeit neu vermessen** an einem Foto, auf dem Original und LiveCockpit gleichzeitig zu

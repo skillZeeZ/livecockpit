@@ -19,7 +19,7 @@ const UPSTREAM_PINS = {
   mguStoreRepo: 'robertnisipeanu/mgu-store',
   mguStoreCommit: '37702a880f1ed5fd346f4c944127fb276920be9c',
   clusterRenderVersion: '2.9.9',
-  wazeOnClusterVersion: '2.9.6',
+  wazeOnClusterVersion: '2.9.7',
   robertnWazeAppVersion: '0.6.17',
   mguRenderVersion: '0.6.26'
 };
@@ -800,9 +800,10 @@ function patchIdriveApps(rootDir) {
     fs.writeFileSync(patchdPath, patchd, 'utf8');
   }
 
-  // 4b. Patch carplay_locate.js so ShowUI requests pure map-only mode (maps:/car/instrumentcluster/map, itemType 1)
-  // on the head unit when tex_size = 1632x720, suppressing Apple Maps' duplicate grey turn card & ETA pill
-  // while leaving host unit tests (where /var/opt/waze-on-cluster is absent) on stock ?showETA=yes.
+  // 4b. ShowUI URL. LiveCockpit keeps Apple Maps' own cluster UI (turn card + ETA pill, ?showETA=yes) in
+  // FullView, as the stock small CarPlay map shows it. Map-only (maps:/car/instrumentcluster/map) only when
+  // tex_size = 1632x720 AND the opt-out flag /var/opt/waze-on-cluster/livecockpit-map-only exists.
+  // patchd plans the in-memory patch from the stock binary on every install, so switching is safe.
   const locatePath = path.join(wocDir, 'patch', 'carplay_locate.js');
   if (fs.existsSync(locatePath)) {
     let loc = fs.readFileSync(locatePath, 'utf8');
@@ -817,6 +818,7 @@ function patchIdriveApps(rootDir) {
           "        var cf = _fs.existsSync('/var/opt/waze-on-cluster/current/waze-on-cluster.conf')",
           "            ? '/var/opt/waze-on-cluster/current/waze-on-cluster.conf'",
           "            : '/var/opt/waze-on-cluster/waze-on-cluster.conf';",
+          "        if (!_fs.existsSync('/var/opt/waze-on-cluster/livecockpit-map-only')) return false;",
           "        return _fs.existsSync(cf) && /^\\s*tex_size\\s*=\\s*1632x720\\b/m.test(_fs.readFileSync(cf, 'utf8'));",
           '    } catch (e) { return false; }',
           '})();',
