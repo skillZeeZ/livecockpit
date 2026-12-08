@@ -19,8 +19,8 @@ const UPSTREAM_PINS = {
   mguStoreRepo: 'robertnisipeanu/mgu-store',
   mguStoreCommit: '37702a880f1ed5fd346f4c944127fb276920be9c',
   clusterRenderVersion: '2.9.9',
-  wazeOnClusterVersion: '2.9.8',
-  robertnWazeAppVersion: '0.6.18',
+  wazeOnClusterVersion: '2.9.9',
+  robertnWazeAppVersion: '0.6.19',
   mguRenderVersion: '0.6.26'
 };
 
@@ -760,13 +760,13 @@ function patchIdriveApps(rootDir) {
         "            ? '/var/opt/waze-on-cluster/current/waze-on-cluster.conf'",
         "            : '/var/opt/waze-on-cluster/waze-on-cluster.conf';",
         "        if (fs.existsSync(cf) && /^\\s*tex_size\\s*=\\s*1632x720\\b/m.test(fs.readFileSync(cf, 'utf8'))) {",
-        "            return ['--res', '1632x720', '--safe', '400x460+616+140'];",
+        "            return ['--res', '1632x720', '--safe', '560x582+536+118'];",
         '        }',
         '    } catch (e) {}',
         '    return [];',
         '}',
         'function cockpitMigrateKeepArgs(rawArgs) {',
-        '    var out = rawArgs.map(function (a) { return (a === \'690x490+380+110\' || a === \'840x570+396+40\') ? \'400x460+616+140\' : a; });',
+        '    var out = rawArgs.map(function (a) { return (a === \'690x490+380+110\' || a === \'840x570+396+40\' || a === \'400x460+616+140\') ? \'560x582+536+118\' : a; });',
         '    var fv = cockpitFullviewResArgs();',
         '    if (!fv.length) return out;',
         '    var pi = out.indexOf(\'--panel\');',
@@ -775,10 +775,22 @@ function patchIdriveApps(rootDir) {
         '    if (ri === -1) { out.push(\'--res\', \'1632x720\'); }',
         '    else if (out[ri + 1] === \'1088x480\') { out[ri + 1] = \'1632x720\'; }',
         '    var si = out.indexOf(\'--safe\');',
-        '    if (si === -1) { out.push(\'--safe\', \'400x460+616+140\'); }',
+        '    if (si === -1) { out.push(\'--safe\', \'560x582+536+118\'); }',
         '    return out;',
         '}',
         '/* COCKPIT_FULLVIEW_RES */',
+        '/* COCKPIT_FULLVIEW_HEAL: cluster-render or waze-on-cluster installed again after LiveCockpit FullView (e.g. a',
+        ' * car moving over from another source) drop the shared BMW fonts and the FullView features; put them back. */',
+        '(function cockpitFullviewHeal() {',
+        '    try {',
+        "        var fvJs = '/var/opt/cockpit-fullview/current/cockpit_fullview.js';",
+        '        if (!fs.existsSync(fvJs)) return;',
+        "        var needFonts = fs.existsSync('/var/opt/cluster-render') && !fs.existsSync('/var/opt/cluster-render/fonts/BMWTARG.ttf');",
+        "        var needFeat = !fs.existsSync('/var/opt/waze-on-cluster/features.conf');",
+        '        if (!needFonts && !needFeat) return;',
+        "        require('child_process').execFile(process.execPath, [fvJs, 'activate'], { timeout: 120000 }, function () {});",
+        '    } catch (e) {}',
+        '})();',
         'function planArgs(panel, mode, unproven) {'
       ].join('\n'),
       'patch/patchd.js'
@@ -850,7 +862,7 @@ function patchIdriveApps(rootDir) {
     fs.writeFileSync(wocRelPath, JSON.stringify(wocRel, null, 2) + '\n', 'utf8');
   }
 
-  // 6. Patch Maps on cluster UI (_outdated) so 1632x720 + 400x460+616+140 shows "Patched" instead of "Update needed"
+  // 6. Patch Maps on cluster UI (_outdated) so 1632x720 + 560x582+536+118 shows "Patched" instead of "Update needed"
   const wocCtrlPath = path.join(wocAppDir, 'src', 'waze_cluster_control.js');
   if (fs.existsSync(wocCtrlPath)) {
     let wocCtrl = fs.readFileSync(wocCtrlPath, 'utf8');
@@ -858,7 +870,7 @@ function patchIdriveApps(rootDir) {
       wocCtrl = replaceExactOrThrow(
         wocCtrl,
         "(ps.res && ps.res !== SIZE) || (ps.safe && ps.safe !== SAFE) || ps.mapurl === 'no-eta'",
-        "(ps.res && ps.res !== SIZE && ps.res !== '1632x720') || (ps.safe && ps.safe !== SAFE && ps.safe !== '400x460+616+140') || ps.mapurl === 'no-eta'",
+        "(ps.res && ps.res !== SIZE && ps.res !== '1632x720') || (ps.safe && ps.safe !== SAFE && ps.safe !== '560x582+536+118') || ps.mapurl === 'no-eta'",
         'apps/robertn_waze_cluster/src/waze_cluster_control.js'
       );
       fs.writeFileSync(wocCtrlPath, wocCtrl, 'utf8');

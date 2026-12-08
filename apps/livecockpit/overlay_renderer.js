@@ -261,6 +261,8 @@ const GEAR_BADGE_BASE = { x: 460, y: 472, w: 76, h: 40 };
 const TURN_CARD_BASE = { x: 760, y: 18, w: 400, h: 96 };
 // Bottom-center iOS arrival ETA capsule (lifted +20px to clear parked 'Total ... km' odometer row)
 const ETA_PILL_BASE = { x: 760, y: 628, w: 400, h: 46 };
+// BMW original: inside the CarPlay map, above the lower edge of the visible map (panel y ~590), centred
+const ETA_PILL_BASE_OEM = { x: 690, y: 526, w: 540, h: 50 };
 
 // Strictly y=100..200 (<= 202 Assisted Driving / ACC set-speed & green car keep-out)
 const HUD_BASE = { x: 136, y: 100, w: 268, h: 100 };
@@ -343,6 +345,8 @@ function effDisplayView(e) {
 }
 
 // "BMW original" palette, sampled from the stock KOMBI4 on-board computer card.
+// remaining time in the arrival capsule: the green of the phone's own CarPlay pill
+const ETA_GREEN = '#34c759';
 const OEM = {
     value: '#f4f5f7',
     label: '#c9ced6',
@@ -1634,11 +1638,12 @@ class OverlayRenderer {
         const showClusterSpeed = Boolean(panelAllowed && clusterSpeedEnabled);
         const showPanelTurnCard = Boolean(panelAllowed && clusterTurnCardEnabled && turnCardGuide);
         const clusterEtaObj = (routeOn && hn && hn.eta && (hn.eta.text || typeof hn.eta.remainMeters === 'number')) ? hn.eta : null;
-        // BMW original: the CarPlay map shows the phone's own arrival pill (FullView keeps ?showETA=yes), and the
-        // bottom centre belongs to the stock check-control messages, so LiveCockpit draws no arrival time of its
-        // own over the CarPlay map: neither a bottom line nor a row in the right trip card.
+        // BMW original: FullView's CarPlay safe area reaches below the part of the frame the cluster shows, so the
+        // phone's own arrival pill (Apple Maps, Google Maps) lands out of sight; LiveCockpit draws one capsule of its
+        // own inside the map instead (same look for every app, movable in "Anzeigen verschieben"). No arrival row in
+        // the right trip card.
         this._tripCardEta = null;
-        const showPanelEtaPill = Boolean(panelAllowed && clusterEtaEnabled && clusterEtaObj && !this._oemStyle);
+        const showPanelEtaPill = Boolean(panelAllowed && clusterEtaEnabled && clusterEtaObj);
         const showNativeMapTurnCard = Boolean(allowNativeMapNav && clusterTurnCardEnabled && turnCardGuide);
         const showNativeMapEtaPill = Boolean(allowNativeMapNav && clusterEtaEnabled && clusterEtaObj);
         const showClusterTurnCard = Boolean(showPanelTurnCard || showNativeMapTurnCard);
@@ -1816,15 +1821,16 @@ class OverlayRenderer {
                 const epNx = clamp(Number(s.etaPillNudgeX) || 0, -520, 520);
                 const epNy = clamp(Number(s.etaPillNudgeY) || 0, -560, 60);
                 const epCustom = Boolean(layoutState && layoutState.customKeys && layoutState.customKeys.eta_pill);
-                const epW = Math.round(ETA_PILL_BASE.w * etaPillScale);
-                const epH = Math.round(ETA_PILL_BASE.h * etaPillScale);
+                const epBase = this._oemStyle ? ETA_PILL_BASE_OEM : ETA_PILL_BASE;
+                const epW = Math.round(epBase.w * etaPillScale);
+                const epH = Math.round(epBase.h * etaPillScale);
                 const epScaledBase = {
                     x: 960 - Math.round(epW / 2),
-                    y: ETA_PILL_BASE.y - Math.round((epH - ETA_PILL_BASE.h) / 2),
+                    y: epBase.y - Math.round((epH - epBase.h) / 2),
                     w: epW,
                     h: epH,
                 };
-                const epRect = resolveWidgetRect(layoutState, 'eta_pill', epCustom ? ETA_PILL_BASE : epScaledBase, cx + epNx, cy + epNy, {
+                const epRect = resolveWidgetRect(layoutState, 'eta_pill', epCustom ? epBase : epScaledBase, cx + epNx, cy + epNy, {
                     minX: 220, maxX: 1740 - epScaledBase.w, minY: 60, maxY: 716 - epScaledBase.h,
                 });
                 // Never allow ETA capsule to enter KOMBI4 GEAR_WIN (x=1380..1460, y=648..720)
@@ -2914,39 +2920,51 @@ class OverlayRenderer {
         return parts.join(' \u00b7 ');
     }
 
-    /** "BMW original" arrival line: frameless, white BMW type, no cyan. */
+    /**
+     * "BMW original" arrival capsule, in the look of the phone's own CarPlay cluster pill (Apple Maps / Google Maps):
+     * dark rounded capsule, "21:14 Ankunft" white, remaining time green, remaining distance white.
+     * Drawn by LiveCockpit for every map app, because FullView's safe area puts the phone's own pill out of sight.
+     */
     _paintClusterEtaOem(cv, eta, units, scaleOpt) {
         const sc = clamp(Number(scaleOpt) || 1.0, 0.75, 1.45);
-        const parts = [];
-        if (eta.text) parts.push(eta.text);
+        const segs = [];   // [text, colour]
+        if (eta.text) segs.push([eta.text + ' ' + tr('Arrival'), OEM.value]);
         if (typeof eta.remainSec === 'number' && isFinite(eta.remainSec) && eta.remainSec > 0) {
             const mins = Math.max(1, Math.round(eta.remainSec / 60));
-            parts.push(mins >= 60 ? (Math.floor(mins / 60) + ' h ' + (mins % 60 ? (mins % 60) + ' min' : '')).trim() : (mins + ' min'));
+            const h = Math.floor(mins / 60);
+            const m = mins % 60;
+            segs.push([h > 0 ? (h + ' Std.' + (m ? ' ' + m + ' Min.' : '')) : (mins + ' Min.'), ETA_GREEN]);
         }
         if (typeof eta.remainMeters === 'number' && isFinite(eta.remainMeters) && eta.remainMeters > 0) {
+            let d;
             if (units && units.distUnit === 'mi') {
                 const mi = eta.remainMeters / 1609.344;
-                parts.push((mi >= 10 ? mi.toFixed(0) : mi.toFixed(1)) + ' mi');
+                d = (mi >= 10 ? mi.toFixed(0) : mi.toFixed(1)) + ' mi';
             } else if (eta.remainMeters >= 1000) {
                 const km = eta.remainMeters / 1000;
-                parts.push((km >= 10 ? km.toFixed(0) : km.toFixed(1)) + ' km');
+                d = (km >= 10 ? km.toFixed(0) : km.toFixed(1).replace('.', ',')) + ' km';
             } else {
-                parts.push(Math.round(eta.remainMeters) + ' m');
+                d = Math.round(eta.remainMeters) + ' m';
             }
+            segs.push([d, OEM.value]);
         }
-        if (!parts.length) return false;
-        const prefix = eta.text ? (tr('Arrival') + ' ') : '';
-        const body = parts.join(' · ');
-        const sizes = [24, 22, 20, 18].map((v) => Math.max(12, Math.round(v * sc)));
-        const fit = fitTextLine(cv, prefix + body, Math.max(80, cv.w - 20), sizes, 'label');
-        const y = Math.round(cv.h / 2 + fit.size * 0.35);
-        if (prefix && fit.text.indexOf(prefix) === 0) {
-            const fullW = cv.textWidth(fit.text, fit.size, { font: 'label' });
-            const sx = Math.max(6, Math.round((cv.w - fullW) / 2));
-            const pw = drawTextClean(cv, prefix, sx, y, fit.size, OEM.label, { font: 'label', align: 'left' });
-            drawTextClean(cv, fit.text.slice(prefix.length), sx + pw, y, fit.size, OEM.value, { font: 'label', align: 'left' });
-        } else {
-            drawTextClean(cv, fit.text, Math.round(cv.w / 2), y, fit.size, OEM.value, { font: 'label', align: 'center' });
+        if (!segs.length) return false;
+
+        // capsule: dark, slightly translucent, hairline edge (like the phone's own pill)
+        const r = Math.floor(cv.h / 2) - 1;
+        cv.roundRect(0, 0, cv.w, cv.h, r, [18, 21, 26, 228]);
+        cv.strokeRoundRect(0, 0, cv.w, cv.h, r, 1, [255, 255, 255, 38]);
+
+        const gap = Math.round(26 * sc);
+        const pad = Math.round(22 * sc);
+        let size = Math.max(14, Math.round(24 * sc));
+        const widthAt = (sz) => segs.reduce((w, s) => w + cv.textWidth(s[0], sz, { font: 'label' }), 0) + gap * (segs.length - 1);
+        while (size > 14 && widthAt(size) > cv.w - 2 * pad) size--;
+        while (segs.length > 1 && widthAt(size) > cv.w - 2 * pad) segs.pop();   // drop the distance, then the time left
+        const y = Math.round(cv.h / 2 + size * 0.36);
+        let x = Math.max(pad, Math.round((cv.w - widthAt(size)) / 2));
+        for (const s of segs) {
+            x += drawTextClean(cv, s[0], x, y, size, s[1], { font: 'label', align: 'left' }) + gap;
         }
         return true;
     }

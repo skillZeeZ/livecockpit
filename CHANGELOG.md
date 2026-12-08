@@ -1,5 +1,23 @@
 # Changelog
 
+## LiveCockpit 0.1.9
+
+- **Abbiegehinweis oben mittig für Apple Maps und Google Maps.** CarPlay bekommt einen neuen Bereich
+  gemeldet (560×582 ab 536,118): Die Abbiegekarte beider Apps sitzt unter der Kamera-Abdeckung gut
+  sichtbar. Google zeigt seine Karte erst ab etwa 488 Pixel Höhe, Apple seine Pille erst ab etwa 550;
+  der sichtbare Teil der Karte ist niedriger. Deshalb legen beide Apps ihre eigene Pille jetzt in den
+  nicht angezeigten Teil. Kommt mit waze-on-cluster 2.9.9 und „Karten im Kombi“ 0.6.19.
+- **Eigene Ankunfts-Pille für jede Karten-App.** LiveCockpit zeichnet die Pille im Stil des iPhones
+  selbst (Ankunftszeit, Restzeit in Grün, Restkilometer), unten mittig in der Karte. Verschieben unter
+  Kombi → „Anzeigen verschieben“ → Ankunftszeit unten (ETA).
+- **Keine Ankunftszeile mehr in der Reichweiten-Karte.**
+- **„Ø ab Start“ und „Ø ab Tanken“ zeigen jetzt verschiedene Werte.** Das Auto liefert der App nur den im
+  iDrive unter Fahrdaten gewählten Bordcomputer. LiveCockpit rechnet beide Werte jetzt selbst; „ab
+  Tanken“ wird gespeichert und setzt sich beim Tanken (Reichweite springt um 40 km oder mehr) zurück.
+- **BMW-Schrift und Kartenskalierung bleiben erhalten**, wenn cluster-render oder waze-on-cluster neu
+  installiert werden (etwa beim Umstieg von einer anderen Quelle): FullView richtet sie beim nächsten
+  Start selbst wieder ein.
+
 ## LiveCockpit 0.1.8
 
 - **Apples Abbiegekarte und ETA-Pille in der Mitte.** In der großen Karte saßen beide ganz links am
