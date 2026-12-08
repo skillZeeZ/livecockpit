@@ -1,5 +1,13 @@
 # Changelog
 
+## LiveCockpit 0.1.8
+
+- **Apples Abbiegekarte und ETA-Pille in der Mitte.** In der großen Karte saßen beide ganz links am
+  Rand und die Abbiegekarte teils unter der oberen Abdeckung. CarPlay bekommt jetzt einen schmalen,
+  mittigen Bereich für seine Hinweise gemeldet (400×460 ab 616,140 statt 840×570 ab 396,40): oben
+  mittig die Abbiegekarte, unten mittig die Pille. Kommt mit waze-on-cluster 2.9.8 und „Karten im
+  Kombi“ 0.6.18; wirksam nach dem nächsten Start der Head Unit.
+
 ## LiveCockpit 0.1.7
 
 - **LiveCockpit bleibt während Telefonaten sichtbar.** Bisher wurde die ganze Anzeige für die Dauer

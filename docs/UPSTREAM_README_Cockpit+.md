@@ -42,7 +42,7 @@
 | 组件名 | 类型 | 版本 | 说明 |
 | :--- | :--- | :--- | :--- |
 | **`cluster-render`** | 工具 | `2.9.9` | RAMSES 19 + Dcsm2 仪表与 HUD 合成器，支持 `1632x720`、`host_layers`、原生 GPU 文本层与 KOMBI4 透明度羽化着色器遮罩（基于 `robertnisipeanu/idrive-apps`） |
-| **`waze-on-cluster`** | 工具 | `2.9.6` | FullView CarPlay / AA 解码器（`1632x720`、`--safe 840x570+396+40`、熄火保活、`0x100` 原生小地图适度放大裁切）与 HUD 投影 |
+| **`waze-on-cluster`** | 工具 | `2.9.8` | FullView CarPlay / AA 解码器（`1632x720`、`--safe 400x460+616+140`、熄火保活、`0x100` 原生小地图适度放大裁切）与 HUD 投影 |
 | **`robertn_waze_cluster`** | 应用 | `0.6.17` | *Maps on cluster* 车机控制界面（适配识别 `1632x720` 全屏补丁状态） |
 | **`mgu-render`** | 工具 *（可选）* | `0.6.26` | OpenGL ES 2 GPU 渲染守护进程（源自 `robertnisipeanu/mgu-store`） |
 | **`cockpit-fullview`** | 工具 | `1.1.0` | 自动可逆修复旧版 `cluster-render.local.conf` 槽位冲突并禁用重叠原生 C++ 浮窗 |
@@ -112,7 +112,7 @@ npm run bench
 | Component | Kind | Version | Purpose |
 | :--- | :--- | :--- | :--- |
 | **`cluster-render`** | Tool | `2.9.9` | RAMSES 19 + Dcsm2 cluster/HUD compositor with `1632x720`, `host_layers`, native GPU text layers & transparency-feathered KOMBI4 bezel SDF shader |
-| **`waze-on-cluster`** | Tool | `2.9.6` | FullView CarPlay / AA H.264 decoder (`1632x720`, `--safe 840x570+396+40`, standby keep-alive, centered `0x100` zoom crop) + HUD projection |
+| **`waze-on-cluster`** | Tool | `2.9.8` | FullView CarPlay / AA H.264 decoder (`1632x720`, `--safe 400x460+616+140`, standby keep-alive, centered `0x100` zoom crop) + HUD projection |
 | **`robertn_waze_cluster`** | App | `0.6.17` | *Maps on Cluster* iDrive UI (recognizes `1632x720` FullView patching) |
 | **`mgu-render`** | Tool *(optional)* | `0.6.26` | 60 fps OpenGL ES 2 GPU renderer daemon (from `robertnisipeanu/mgu-store`) |
 | **`cockpit-fullview`** | Tool | `1.1.0` | Reversibly repairs conflicting `cluster-render.local.conf` overrides and disables overlapping native C++ pods |
