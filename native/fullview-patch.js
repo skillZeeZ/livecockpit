@@ -19,8 +19,8 @@ const UPSTREAM_PINS = {
   mguStoreRepo: 'robertnisipeanu/mgu-store',
   mguStoreCommit: '37702a880f1ed5fd346f4c944127fb276920be9c',
   clusterRenderVersion: '2.9.9',
-  wazeOnClusterVersion: '2.9.9',
-  robertnWazeAppVersion: '0.6.19',
+  wazeOnClusterVersion: '2.9.10',
+  robertnWazeAppVersion: '0.6.20',
   mguRenderVersion: '0.6.26'
 };
 

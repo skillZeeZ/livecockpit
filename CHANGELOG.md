@@ -1,5 +1,10 @@
 # Changelog
 
+## LiveCockpit 0.1.11
+
+- Kombi-Decoder als waze-on-cluster 2.9.10 und „Karten im Kombi“ 0.6.20: Die versehentlich veröffentlichte
+  0.1.9 hatte die Nummern 2.9.9/0.6.19 schon belegt, daher hätte der Store die Korrekturen nicht installiert.
+
 ## LiveCockpit 0.1.10
 
 - **CarPlay-Karte im Kombi ohne Verzögerung.** Bisher hat das Kombi jedes Bild vom iPhone erst angezeigt,
@@ -10,7 +15,7 @@
 - **Apple Maps und Google Maps zeigen Abbiegehinweis und Pille.** CarPlay bekommt einen neuen Bereich
   gemeldet (800×430 ab 416,138). Beide Apps blenden ihre Hinweise in einem schmaleren Bereich aus; in
   diesem breiten Bereich setzen sie sie an dessen linken Rand, also etwas links von der Mitte. Kommt mit
-  waze-on-cluster 2.9.9 und „Karten im Kombi“ 0.6.19.
+  waze-on-cluster 2.9.10 und „Karten im Kombi“ 0.6.20.
 - **Keine Ankunftszeile mehr in der Reichweiten-Karte.**
 - **„Ø ab Start“ und „Ø ab Tanken“ zeigen jetzt verschiedene Werte.** Das Auto liefert der App nur den im
   iDrive unter Fahrdaten gewählten Bordcomputer. LiveCockpit rechnet beide Werte jetzt selbst; „ab
