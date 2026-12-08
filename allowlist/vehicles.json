@@ -1,5 +1,5 @@
 {
-  "seq": 2,
+  "seq": 3,
   "vehicles": [
     {
       "code": "AB0FBC68E2D8",
@@ -9,6 +9,11 @@
     {
       "code": "9086DFF9BEF4",
       "label": "Fahrzeug 2",
+      "added": "2026-12-08"
+    },
+    {
+      "code": "E3EB773B214F",
+      "label": "Fahrzeug 3",
       "added": "2026-12-08"
     }
   ]
