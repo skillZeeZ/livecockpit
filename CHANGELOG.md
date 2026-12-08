@@ -1,5 +1,11 @@
 # Changelog
 
+## LiveCockpit 0.1.7
+
+- **LiveCockpit bleibt während Telefonaten sichtbar.** Bisher wurde die ganze Anzeige für die Dauer
+  eines Anrufs ausgeblendet, damit BMWs Anrufkarte erscheint. Neue Einstellung unter Kombi →
+  „Während Telefonaten“: „LiveCockpit bleibt sichtbar“ (Standard) oder „BMW-Anrufanzeige zeigen“.
+
 ## LiveCockpit 0.1.6
 
 - **Abbiegehinweise und Ankunftszeit von Apple Maps zurück:** die große Karte im Kombi zeigt wieder

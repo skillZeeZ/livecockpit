@@ -4081,7 +4081,7 @@ function inBox(x, y, box) {
         callHub.stop();
 
         // Renderer behavior during ringing (yields panel + HUD) vs active call (yields panel, keeps HUD)
-        const hudOnCfg = { enabled: true, hudLine1: 'efficiency_gear' };
+        const hudOnCfg = { enabled: true, hudLine1: 'efficiency_gear', callYield: 'bmw' };
         const ringModel = Object.assign({}, baseModel, {
             telemetry: Object.assign({}, baseModel.telemetry, { callState: 1, callActive: true, callRinging: true, callHoldActive: true }),
         });
@@ -4098,6 +4098,11 @@ function inBox(x, y, box) {
         assert.strictEqual(rClean.lastSummary.phoneCallYield, true);
         assert.strictEqual(rClean.lastSummary.panelAllowed, false, 'Active call must keep panel 0x203 yielded so Call Card stays visible instead of BC Music');
         assert.strictEqual(rClean.lastSummary.hudYieldedToNav, false, 'Active call allows HUD telemetry back');
+
+        // LiveCockpit default (callYield 'keep'): the cluster widgets stay during a call
+        rClean.render(activeCallModel, { enabled: true, hudLine1: 'efficiency_gear' }, 8000);
+        assert.strictEqual(rClean.lastSummary.phoneCallYield, false, 'default keeps LiveCockpit visible during calls');
+        assert.strictEqual(rClean.lastSummary.panelAllowed, true, 'default keeps panel 0x203 during calls');
         rClean.close();
     });
 

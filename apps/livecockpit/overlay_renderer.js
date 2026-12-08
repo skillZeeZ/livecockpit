@@ -1332,7 +1332,9 @@ class OverlayRenderer {
         this._standbyRescueActive = false;
         this.standbyRescue = false;
         const nativePanelReleased = Boolean(basePanelAvailable && !isOuterOnlyMode && isPureNativeMode);
-        const phoneCallYield = Boolean(t.callHoldActive || t.callActive);
+        // Cockpit+ released the whole cluster panel during calls so BMW's call card shows; LiveCockpit keeps
+        // its widgets by default (callYield 'keep'), 'bmw' restores the old behaviour.
+        const phoneCallYield = Boolean(s.callYield === 'bmw' && (t.callHoldActive || t.callActive));
         const hudCallYield = Boolean(
             t.callRinging ||
             (typeof t.callEndedAt === 'number' && t.callEndedAt > 0 && now >= t.callEndedAt && (now - t.callEndedAt) < 2000)
