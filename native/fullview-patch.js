@@ -760,13 +760,13 @@ function patchIdriveApps(rootDir) {
         "            ? '/var/opt/waze-on-cluster/current/waze-on-cluster.conf'",
         "            : '/var/opt/waze-on-cluster/waze-on-cluster.conf';",
         "        if (fs.existsSync(cf) && /^\\s*tex_size\\s*=\\s*1632x720\\b/m.test(fs.readFileSync(cf, 'utf8'))) {",
-        "            return ['--res', '1632x720', '--safe', '560x488+536+118'];",
+        "            return ['--res', '1632x720', '--safe', '800x430+416+138'];",
         '        }',
         '    } catch (e) {}',
         '    return [];',
         '}',
         'function cockpitMigrateKeepArgs(rawArgs) {',
-        '    var out = rawArgs.map(function (a) { return (a === \'690x490+380+110\' || a === \'840x570+396+40\' || a === \'400x460+616+140\') ? \'560x488+536+118\' : a; });',
+        '    var out = rawArgs.map(function (a) { return (a === \'690x490+380+110\' || a === \'840x570+396+40\' || a === \'400x460+616+140\' || a === \'560x488+536+118\' || a === \'560x582+536+118\') ? \'800x430+416+138\' : a; });',
         '    var fv = cockpitFullviewResArgs();',
         '    if (!fv.length) return out;',
         '    var pi = out.indexOf(\'--panel\');',
@@ -775,7 +775,7 @@ function patchIdriveApps(rootDir) {
         '    if (ri === -1) { out.push(\'--res\', \'1632x720\'); }',
         '    else if (out[ri + 1] === \'1088x480\') { out[ri + 1] = \'1632x720\'; }',
         '    var si = out.indexOf(\'--safe\');',
-        '    if (si === -1) { out.push(\'--safe\', \'560x488+536+118\'); }',
+        '    if (si === -1) { out.push(\'--safe\', \'800x430+416+138\'); }',
         '    return out;',
         '}',
         '/* COCKPIT_FULLVIEW_RES */',
@@ -862,7 +862,7 @@ function patchIdriveApps(rootDir) {
     fs.writeFileSync(wocRelPath, JSON.stringify(wocRel, null, 2) + '\n', 'utf8');
   }
 
-  // 6. Patch Maps on cluster UI (_outdated) so 1632x720 + 560x488+536+118 shows "Patched" instead of "Update needed"
+  // 6. Patch Maps on cluster UI (_outdated) so 1632x720 + 800x430+416+138 shows "Patched" instead of "Update needed"
   const wocCtrlPath = path.join(wocAppDir, 'src', 'waze_cluster_control.js');
   if (fs.existsSync(wocCtrlPath)) {
     let wocCtrl = fs.readFileSync(wocCtrlPath, 'utf8');
@@ -870,7 +870,7 @@ function patchIdriveApps(rootDir) {
       wocCtrl = replaceExactOrThrow(
         wocCtrl,
         "(ps.res && ps.res !== SIZE) || (ps.safe && ps.safe !== SAFE) || ps.mapurl === 'no-eta'",
-        "(ps.res && ps.res !== SIZE && ps.res !== '1632x720') || (ps.safe && ps.safe !== SAFE && ps.safe !== '560x488+536+118') || ps.mapurl === 'no-eta'",
+        "(ps.res && ps.res !== SIZE && ps.res !== '1632x720') || (ps.safe && ps.safe !== SAFE && ps.safe !== '800x430+416+138') || ps.mapurl === 'no-eta'",
         'apps/robertn_waze_cluster/src/waze_cluster_control.js'
       );
       fs.writeFileSync(wocCtrlPath, wocCtrl, 'utf8');
