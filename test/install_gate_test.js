@@ -50,9 +50,10 @@ test('site: one catalog per approved car, packages under the unlisted folder, ab
     const cat = JSON.parse(fs.readFileSync(path.join(out, 'c', dirs[0], 'catalog.json'), 'utf8'));
     const art = keys.pagesBase('skillZeeZ/livecockpit') + '/v1/p/' + keys.artifactDir(PEPPER) + '/';
     assert.strictEqual(cat.schema, 2);
-    assert.strictEqual(cat.components[0].artifact.url, art + 'livecockpit@9.9.9.tgz', 'package served from Pages, not from a public release');
+    const sub = cat.components[0].artifact.sha256.slice(0, 16);
+    assert.strictEqual(cat.components[0].artifact.url, art + sub + '/livecockpit@9.9.9.tgz', 'package served from Pages (content-addressed), not from a public release');
     assert.strictEqual(cat.components[0].icon, art + 'livecockpit.png');
-    assert.ok(fs.existsSync(path.join(out, 'v1', 'p', keys.artifactDir(PEPPER), 'livecockpit@9.9.9.tgz')));
+    assert.ok(fs.existsSync(path.join(out, 'v1', 'p', keys.artifactDir(PEPPER), sub, 'livecockpit@9.9.9.tgz')));
 
     const pub = ['index.html', 'robots.txt'].map((f) => fs.readFileSync(path.join(out, f), 'utf8')).join('\n');
     dirs.forEach((k) => assert.ok(pub.indexOf(k) < 0, 'landing page must not list keys'));

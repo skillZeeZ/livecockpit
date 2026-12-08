@@ -8,7 +8,11 @@
  * <packages dir> holds what release.yml builds: catalog.json (Schema 2) plus every *.tgz / *.png it names.
  * Output:
  *   index.html                                   neutral landing page, lists nothing
- *   v1/p/<artifact dir>/<packages + icons>       unlisted (no directory listing on Pages)
+ *   v1/p/<artifact dir>/<sha256[:16]>/<package>  unlisted; content-addressed, because every release
+ *                                                rebuilds the tgz with new bytes under the same name and
+ *                                                Pages caches files ~10 min: a fixed URL could serve the
+ *                                                old bytes against the new catalog ("does not match catalog")
+ *   v1/p/<artifact dir>/<icons>
  *   c/<key>.json and c/<key>/catalog.json        one per approved car (short and long form) in allowlist/vehicles.json
  * Nothing that reveals a key is printed: the Actions log of a public repository is public.
  */
@@ -52,8 +56,10 @@ function build(opts) {
         const digest = sha256(src);
         if (a.size !== undefined && a.size !== size) throw new Error('size mismatch for ' + a.name);
         if (a.sha256 && a.sha256 !== digest) throw new Error('sha256 mismatch for ' + a.name);
-        fs.copyFileSync(src, path.join(artOut, a.name));
-        const next = Object.assign({}, c, { artifact: Object.assign({}, a, { size, sha256: digest, url: base + '/' + artRel + '/' + a.name }) });
+        const sub = digest.slice(0, 16);
+        fs.mkdirSync(path.join(artOut, sub), { recursive: true });
+        fs.copyFileSync(src, path.join(artOut, sub, a.name));
+        const next = Object.assign({}, c, { artifact: Object.assign({}, a, { size, sha256: digest, url: base + '/' + artRel + '/' + sub + '/' + a.name }) });
         if (c.icon && !/^https:/.test(c.icon)) {
             const iconSrc = path.join(pkgDir, c.icon);
             if (fs.existsSync(iconSrc)) {
