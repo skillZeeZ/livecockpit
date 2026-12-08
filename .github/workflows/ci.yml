@@ -36,6 +36,7 @@ jobs:
           node test/fullview_companion_test.js
           node test/vehicle_gate_test.js
           node test/install_gate_test.js
+          node test/refuel_avg_test.js
           node tools/gate/gate.js verify
 
       - name: Dry-run no-SDK release build & catalog check

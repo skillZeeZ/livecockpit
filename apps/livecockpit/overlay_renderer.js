@@ -1634,11 +1634,11 @@ class OverlayRenderer {
         const showClusterSpeed = Boolean(panelAllowed && clusterSpeedEnabled);
         const showPanelTurnCard = Boolean(panelAllowed && clusterTurnCardEnabled && turnCardGuide);
         const clusterEtaObj = (routeOn && hn && hn.eta && (hn.eta.text || typeof hn.eta.remainMeters === 'number')) ? hn.eta : null;
-        // BMW original: the bottom centre belongs to the stock check-control messages ("Tür offen" ...),
-        // so the arrival time moves into the right trip card instead of a bottom line.
-        const etaInTripCard = Boolean(this._oemStyle && s.widgetTrip !== false);
-        this._tripCardEta = (etaInTripCard && clusterEtaEnabled) ? clusterEtaObj : null;
-        const showPanelEtaPill = Boolean(panelAllowed && clusterEtaEnabled && clusterEtaObj && !etaInTripCard);
+        // BMW original: the CarPlay map shows the phone's own arrival pill (FullView keeps ?showETA=yes), and the
+        // bottom centre belongs to the stock check-control messages, so LiveCockpit draws no arrival time of its
+        // own over the CarPlay map: neither a bottom line nor a row in the right trip card.
+        this._tripCardEta = null;
+        const showPanelEtaPill = Boolean(panelAllowed && clusterEtaEnabled && clusterEtaObj && !this._oemStyle);
         const showNativeMapTurnCard = Boolean(allowNativeMapNav && clusterTurnCardEnabled && turnCardGuide);
         const showNativeMapEtaPill = Boolean(allowNativeMapNav && clusterEtaEnabled && clusterEtaObj);
         const showClusterTurnCard = Boolean(showPanelTurnCard || showNativeMapTurnCard);
@@ -2047,7 +2047,7 @@ class OverlayRenderer {
                     const rwKey = 'E|' + getLanguage() + '|' + [
                         units.fuelEffUnit, units.distUnit, eff && eff.isDfco ? 1 : 0,
                         fx(eff && eff.fuelInstLPer100km), fx(eff && eff.lPerHour), fx(t.speedKmh >= 3 ? 1 : 0),
-                        fx(t.bcFuelLPer100km), fx(t.bcFuel2LPer100km), fx(eff && eff.tripAvgFuelL100),
+                        fx(eff && eff.refuelAvgFuelL100), fx(eff && eff.tripAvgFuelL100),
                     ].join('|');
                     if (rwKey !== this.lastRightWidgetKey || !lRw.prevBuf) {
                         this._paintRightEfficiencyOem(lRw.cv, t, units, eff);
@@ -2887,8 +2887,9 @@ class OverlayRenderer {
             const w = putVal(f.value, xv, yy + 40, TXT, OEM.value);
             put(' ' + unitOf(f.unit), xv + w, yy + 40, UNIT, OEM.value);
         };
-        avgRow(y + 76, tr('Avg. since start'), fin(t.bcFuel2LPer100km) ? t.bcFuel2LPer100km : e.tripAvgFuelL100);
-        avgRow(y + 168, tr('Avg. since refuel'), t.bcFuelLPer100km);
+        // LiveCockpit's own averages: KombiIF's BC fields both follow the trip computer picked in iDrive
+        avgRow(y + 76, tr('Avg. since start'), e.tripAvgFuelL100);
+        avgRow(y + 168, tr('Avg. since refuel'), e.refuelAvgFuelL100);
     }
 
     /** "22:49 · 38 min · 49 km" (no "Ankunft" prefix: the flag icon says it, like BMW's own nav). */

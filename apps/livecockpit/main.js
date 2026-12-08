@@ -15,6 +15,8 @@ const { t: tr, getLanguage, setLanguage } = require('./kit/i18n');
 const { installStockBmwFonts, getFontStatus } = require('./bmw_font');
 const { SignalHub } = require('./signals');
 const { EfficiencyTracker } = require('./efficiency');
+const { RefuelAverage } = require('./refuel_avg');
+const path = require('path');
 const { VehicleProfile } = require('./vehicle_profile');
 const { OverlayRenderer } = require('./overlay_renderer');
 const { formatTemp, formatSpeed } = require('./units');
@@ -173,6 +175,7 @@ function createBackgroundRuntime(bg) {
 
     const hub = new SignalHub(bg);
     const effTracker = new EfficiencyTracker();
+    const refuelAvg = new RefuelAverage({ file: dataDir ? path.join(dataDir, 'refuel-avg.json') : null, log });
     const profileEval = new VehicleProfile();
     const renderer = new OverlayRenderer({ log, dataDir });
     // LiveCockpit vehicle approval: nothing is drawn on a car whose approval code is not on the signed allowlist.
@@ -226,6 +229,13 @@ function createBackgroundRuntime(bg) {
                 injVolumeRaw: telemetry.injVolumeRaw,
                 bcFuelLPer100km: telemetry.bcFuelLPer100km,
             }, now);
+            // own averages: the car's BC fields only carry the trip computer picked in iDrive
+            efficiency.refuelAvgFuelL100 = refuelAvg.update({
+                speedKmh: telemetry.speedKmh,
+                lPerHour: efficiency.lPerHour,
+                engineOn: profile.engineOn,
+                rangeKm: telemetry.frangeKm,
+            }, now);
             let previewAlert = null;
             let alertPreviewRemSec = 0;
             if (state.alertPreviewKey && state.alertPreviewUntilMs > now) {
@@ -250,6 +260,7 @@ function createBackgroundRuntime(bg) {
             return model;
         },
         cleanup() {
+            refuelAvg.save();
             clearInterval(timer);
             if (speedFastTimer) {
                 clearTimeout(speedFastTimer);
