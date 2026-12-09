@@ -7,7 +7,7 @@
  *                                                            apps/livecockpit/gate_key.js. Keep the private key OUT
  *                                                            of the repo (GitHub secret GATE_PRIVATE_KEY).
  *   node tools/gate/gate.js code <VIN>                       approval code for a VIN (local only, prints nothing else)
- *   node tools/gate/gate.js add <CODE> [label]               approve a car (allowlist/vehicles.json, seq + 1)
+ *   node tools/gate/gate.js add <CODE> [label]               approve a car, or relabel an approved one (seq + 1)
  *   node tools/gate/gate.js remove <CODE>                    revoke a car (seq + 1)
  *   node tools/gate/gate.js list                             show the approved codes
  *   node tools/gate/gate.js sign <private-key.pem | ->       sign -> allowlist/allowlist.signed.json and
@@ -86,7 +86,17 @@ function add(code, label) {
     const c = gate.normalizeCode(code);
     if (!c) die('invalid approval code (12 hex digits, e.g. 7F3A-9C21-B0E4): ' + code);
     const list = readList();
-    if (list.vehicles.some((v) => v.code === c)) { process.stdout.write(gate.formatCode(c) + ' is already approved\n'); return; }
+    const known = list.vehicles.find((v) => v.code === c);
+    if (known) {
+        const next = cleanLabel(label);
+        if (!next || next === known.label) { process.stdout.write(gate.formatCode(c) + ' is already approved\n'); return; }
+        // relabel: same code, so the car's catalog address stays the same
+        known.label = next;
+        list.seq = (list.seq || 0) + 1;
+        writeList(list);
+        process.stdout.write('relabelled ' + gate.formatCode(c) + ' (seq ' + list.seq + ')\n');
+        return;
+    }
     list.seq = (list.seq || 0) + 1;
     list.vehicles.push({ code: c, label: cleanLabel(label), added: new Date().toISOString().slice(0, 10) });
     writeList(list);
