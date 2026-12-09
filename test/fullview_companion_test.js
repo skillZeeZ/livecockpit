@@ -190,7 +190,7 @@ function testActivateNoOpWhenWazeAbsent() {
 function testAppRequiresAndSchema2Catalog() {
   const appJson = JSON.parse(fs.readFileSync(path.join(ROOT, 'apps', 'livecockpit', 'app.json'), 'utf8'));
   assert.strictEqual(appJson.requires['cluster-render'], '2.9.9');
-  assert.strictEqual(appJson.requires['waze-on-cluster'], '2.9.10');
+  assert.strictEqual(appJson.requires['waze-on-cluster'], '2.9.11');
   assert.strictEqual(appJson.requires['cockpit-fullview'], '1.2.0');
 
   const dryRes = childProcess.execFileSync(
@@ -338,7 +338,7 @@ function testFullviewUpstreamPatcherAndExtraCatalog() {
   fs.writeFileSync(path.join(wocDir, 'waze-on-cluster.conf'), 'tex_size = 1088x480\nhosted_vpp_scale = 0\nalways_packed = 0\nidle_ms = 60000\nstall_ms = 6000\n', 'utf8');
   fs.writeFileSync(
     path.join(wocDir, 'patch', 'patchd.js'),
-    "function planArgs(panel, mode, unproven) {\n    var args = ['--panel', panel, '--coding', CODING].concat(unproven ? ['--unproven'] : []);\n    return args;\n}\nvar keep = rec && rec.enabled === true && Array.isArray(rec.args) && rec.args.length ? rec.args : null;\n",
+    "function planArgs(panel, mode, unproven) {\n    var args = ['--panel', panel, '--coding', CODING].concat(unproven ? ['--unproven'] : []);\n    return args;\n}\nvar keep = rec && rec.enabled === true && Array.isArray(rec.args) && rec.args.length ? rec.args : null;\nfunction handle(msg, sock) {\n    if (msg.cmd === 'reboot') { rebootCmd(sock); return; }\n    return msg;\n}\n",
     'utf8'
   );
   fs.writeFileSync(
@@ -408,8 +408,8 @@ function testFullviewUpstreamPatcherAndExtraCatalog() {
 
   const res = patchIdriveApps(idriveRoot);
   assert.strictEqual(res.clusterRenderVersion, '2.9.9');
-  assert.strictEqual(res.wazeOnClusterVersion, '2.9.10');
-  assert.strictEqual(res.robertnWazeAppVersion, '0.6.20');
+  assert.strictEqual(res.wazeOnClusterVersion, '2.9.11');
+  assert.strictEqual(res.robertnWazeAppVersion, '2.9.11');
   assert.strictEqual(fs.readFileSync(path.join(crDir, 'kit', 'yuv_atlas.cpp'), 'utf8'), origAtlas, 'kit/yuv_atlas.cpp must stay untouched for upstream TraceGpu shader hash parity');
   assert.strictEqual(fs.readFileSync(path.join(crDir, 'kit', 'block_pack.cpp'), 'utf8'), origBlock, 'kit/block_pack.cpp must stay untouched for upstream TraceGpu shader hash parity');
   assert.ok(fs.readFileSync(path.join(crDir, 'src', 'video_layer.h'), 'utf8').includes('kMaskAtlasFragmentShader'));
@@ -431,10 +431,10 @@ function testFullviewUpstreamPatcherAndExtraCatalog() {
   assert.ok(fs.readFileSync(path.join(crDir, 'src', 'server.cpp'), 'utf8').includes('"host_mask"'));
   assert.strictEqual(JSON.parse(fs.readFileSync(path.join(crDir, 'component.json'), 'utf8')).uninstallable, true);
   assert.strictEqual(JSON.parse(fs.readFileSync(path.join(wocDir, 'component.json'), 'utf8')).uninstallable, true);
-  assert.strictEqual(JSON.parse(fs.readFileSync(path.join(wocAppDir, 'package', 'package.json'), 'utf8')).version, '0.6.20');
-  assert.strictEqual(JSON.parse(fs.readFileSync(path.join(wocAppDir, 'mgu-app.json'), 'utf8')).version, '0.6.20');
+  assert.strictEqual(JSON.parse(fs.readFileSync(path.join(wocAppDir, 'package', 'package.json'), 'utf8')).version, '2.9.11');
+  assert.strictEqual(JSON.parse(fs.readFileSync(path.join(wocAppDir, 'mgu-app.json'), 'utf8')).version, '2.9.11');
   assert.ok(fs.readFileSync(path.join(wocAppDir, 'src', 'waze_cluster_control.js'), 'utf8').includes("ps.res !== '1632x720'"));
-  assert.ok(fs.readFileSync(path.join(wocAppDir, 'src', 'waze_cluster_control.js'), 'utf8').includes("ps.safe !== '800x430+416+138'"));
+  assert.ok(fs.readFileSync(path.join(wocAppDir, 'src', 'waze_cluster_control.js'), 'utf8').includes("ps.safe !== SAFE && ps.res !== '1632x720'"));
   assert.ok(fs.readFileSync(path.join(wocDir, 'patch', 'patchd.js'), 'utf8').includes("800x430+416+138"));
   assert.ok(fs.readFileSync(path.join(wocDir, 'src', 'rtp_h264.cpp'), 'utf8').includes('single_run_ >= 30'), 'eager access-unit end patched');
   assert.ok(fs.readFileSync(path.join(wocDir, 'test', 'rtp_h264_test.cpp'), 'utf8').includes('cockpit_eager_au();'));
@@ -447,6 +447,10 @@ function testFullviewUpstreamPatcherAndExtraCatalog() {
   assert.ok(/^\s*always_packed\s*=\s*0\s*$/m.test(fs.readFileSync(path.join(wocDir, 'waze-on-cluster.conf'), 'utf8')));
   assert.ok(fs.readFileSync(path.join(wocDir, 'patch', 'patchd.js'), 'utf8').includes('cockpitFullviewResArgs'));
   assert.ok(fs.readFileSync(path.join(wocDir, 'patch', 'patchd.js'), 'utf8').includes('cockpitMigrateKeepArgs'));
+  testCockpitSafeCmd(fs.readFileSync(path.join(wocDir, 'patch', 'patchd.js'), 'utf8'));
+  const pdOut = fs.readFileSync(path.join(wocDir, 'patch', 'patchd.js'), 'utf8');
+  assert.ok(pdOut.includes("if (msg.cmd === 'cockpit-logs') { cockpitLogsCmd(sock); return; }") && pdOut.includes('function cockpitLogsCmd(sock)'), 'Send logs command in patchd');
+  assert.ok(pdOut.includes("'collect-logs.sh'") && pdOut.includes("'logs_extra.js'), 'scrub'"), 'Send logs reuses collect-logs.sh and its scrubber');
   assert.ok(fs.readFileSync(path.join(wocDir, 'patch', 'carplay_locate.js'), 'utf8').includes("ALT_URL + '/map'"));
 
   const mguRoot = path.join(tmp, 'mgu-store');
@@ -839,6 +843,49 @@ function testBmwOriginalStyleAndMenu() {
   const mainJs = fs.readFileSync(path.join(ROOT, 'apps', 'livecockpit', 'main.js'), 'utf8');
   assert.ok(/onClick\('BTN_SPEED_MENU'[\s\S]{0,60}open\('SPEED'\)/.test(mainJs));
   assert.ok(/onClick\('BTN_EXTRAS_MENU'[\s\S]{0,60}open\('EXTRAS'\)/.test(mainJs));
+}
+
+// patchd's {"cmd":"cockpit-safe"}: LiveCockpit's menu picks the CarPlay safe area; patchd keeps it and plans again
+function testCockpitSafeCmd(src) {
+  const vm = require('vm');
+  const files = { '/var/opt/waze-on-cluster/current/waze-on-cluster.conf': 'tex_size = 1632x720\n' };
+  const fakeFs = {
+    existsSync: (p) => Object.prototype.hasOwnProperty.call(files, p),
+    readFileSync: (p) => { if (!(p in files)) throw new Error('ENOENT ' + p); return files[p]; },
+    writeFileSync: (p, d) => { files[p] = String(d); },
+    renameSync: (a, b) => { files[b] = files[a]; delete files[a]; },
+  };
+  let rec = { enabled: true, args: ['--panel', 'high', '--coding', 'x', '--unproven', '--res', '1632x720', '--safe', '800x430+416+138'] };
+  const replies = [];
+  const ctx = {
+    fs: fakeFs, require: () => ({ execFile() {} }), process: { execPath: 'node' },
+    inmem: { readRecord: () => rec }, reply: (sock, o) => replies.push(JSON.parse(JSON.stringify(o))), log() {},
+    busy: null, quitting: false, rebooting: false, rebootCmd() {}, CODING: 'x', rec: null,
+  };
+  vm.createContext(ctx);
+  vm.runInContext(src, ctx);
+  const plain = (o) => (o === undefined ? undefined : JSON.parse(JSON.stringify(o)));
+  const h = (m) => plain(vm.runInContext('handle', ctx)(m, {}));
+  assert.strictEqual(vm.runInContext('cockpitSafeArea()', ctx), '800x430+416+138', 'default safe area');
+  assert.strictEqual(h({ cmd: 'cockpit-safe', value: '9999x1+0+0' }), undefined);
+  assert.strictEqual(replies.pop().ok, false, 'a safe area outside the frame is refused');
+  assert.strictEqual(h({ cmd: 'cockpit-safe', value: '800x430+416+138' }), undefined, 'the area in effect: no apply');
+  assert.deepStrictEqual(replies.pop(), { ev: 'cockpit-safe-reply', ok: true, value: '800x430+416+138', reapply: false });
+  const next = h({ cmd: 'cockpit-safe', value: '800x430+417+168' });
+  assert.deepStrictEqual(next, { cmd: 'apply', panel: 'high', mode: 'avb' }, 'a new area plans CarPlay again');
+  assert.strictEqual(replies.pop().reapply, true);
+  assert.strictEqual(files['/var/opt/waze-on-cluster/livecockpit-safe'], '800x430+417+168\n');
+  assert.deepStrictEqual(plain(vm.runInContext('cockpitFullviewResArgs()', ctx)), ['--res', '1632x720', '--safe', '800x430+417+168']);
+  const kept = vm.runInContext('cockpitMigrateKeepArgs', ctx)(rec.args.slice());
+  assert.strictEqual(kept[kept.indexOf('--safe') + 1], '800x430+417+168', 'an install plans with the chosen area');
+  rec = { enabled: false, args: rec.args };
+  assert.strictEqual(h({ cmd: 'cockpit-safe', value: '560x488+536+118' }), undefined, 'patch off: only saved');
+  assert.strictEqual(replies.pop().reapply, false);
+  ctx.busy = 'carplay';
+  rec = { enabled: true, args: rec.args };
+  assert.strictEqual(h({ cmd: 'cockpit-safe', value: '800x430+416+138' }), undefined);
+  assert.strictEqual(replies.pop().reason, 'busy');
+  assert.strictEqual(h({ cmd: 'reboot' }), undefined);
 }
 
 function main() {

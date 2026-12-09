@@ -19,8 +19,8 @@ const UPSTREAM_PINS = {
   mguStoreRepo: 'robertnisipeanu/mgu-store',
   mguStoreCommit: '37702a880f1ed5fd346f4c944127fb276920be9c',
   clusterRenderVersion: '2.9.9',
-  wazeOnClusterVersion: '2.9.10',
-  robertnWazeAppVersion: '0.6.20',
+  wazeOnClusterVersion: '2.9.11',
+  robertnWazeAppVersion: '2.9.11',
   mguRenderVersion: '0.6.26'
 };
 
@@ -838,13 +838,49 @@ function patchIdriveApps(rootDir) {
       patchd,
       'function planArgs(panel, mode, unproven) {',
       [
+        "/* COCKPIT_SAFE_AREA: where Apple and Google Maps put their turn card and ETA pill in FullView. LiveCockpit's",
+        " * menu picks it ({\"cmd\":\"cockpit-safe\"}); patchd keeps it in LIVECOCKPIT_SAFE_FILE and plans with it. */",
+        "var LIVECOCKPIT_SAFE_FILE = '/var/opt/waze-on-cluster/livecockpit-safe';",
+        "var LIVECOCKPIT_SAFE_DEFAULT = '800x430+416+138';",
+        'function cockpitSafeOk(v) {',
+        "    var m = /^(\\d{3,4})x(\\d{3})\\+(\\d{1,4})\\+(\\d{1,3})$/.exec(String(v || ''));",
+        '    if (!m) return false;',
+        '    var w = +m[1], h = +m[2], x = +m[3], y = +m[4];',
+        '    return w >= 320 && h >= 240 && x + w <= 1632 && y + h <= 720;',
+        '}',
+        'function cockpitSafeArea() {',
+        '    try {',
+        "        var v = fs.readFileSync(LIVECOCKPIT_SAFE_FILE, 'utf8').trim();",
+        '        if (cockpitSafeOk(v)) return v;',
+        '    } catch (e) {}',
+        '    return LIVECOCKPIT_SAFE_DEFAULT;',
+        '}',
+        'function cockpitSafeCmd(msg, sock) {',
+        "    var v = String(msg.value || '');",
+        "    if (!cockpitSafeOk(v)) { reply(sock, { ev: 'cockpit-safe-reply', ok: false, reason: 'safe area must be WxH+X+Y inside 1632x720' }); return null; }",
+        "    if (busy || quitting || rebooting) { reply(sock, { ev: 'cockpit-safe-reply', ok: false, reason: 'busy' }); return null; }",
+        "    if (v !== cockpitSafeArea()) {",
+        '        try {',
+        "            fs.writeFileSync(LIVECOCKPIT_SAFE_FILE + '.tmp', v + '\\n', { mode: 420 });",
+        "            fs.renameSync(LIVECOCKPIT_SAFE_FILE + '.tmp', LIVECOCKPIT_SAFE_FILE);",
+        "        } catch (e) { reply(sock, { ev: 'cockpit-safe-reply', ok: false, reason: e.message }); return null; }",
+        "        log('LiveCockpit safe area ' + v);",
+        '    }',
+        "    var rec = inmem.readRecord('carplay'), a = rec && rec.enabled === true && Array.isArray(rec.args) ? rec.args : null;",
+        "    var on = !!(a && a[a.indexOf('--panel') + 1] === 'high' && cockpitFullviewResArgs().length);",
+        "    var cur = a ? a[a.indexOf('--safe') + 1] : null;",
+        "    var again = on && cur !== v;",
+        "    reply(sock, { ev: 'cockpit-safe-reply', ok: true, value: v, reapply: again });",
+        '    if (!again) return null;',
+        "    return { cmd: 'apply', panel: 'high', mode: a.indexOf('--sink') !== -1 ? 'udp' : a.indexOf('--capture') !== -1 ? 'fifo' : 'avb' };",
+        '}',
         'function cockpitFullviewResArgs() {',
         '    try {',
         "        var cf = fs.existsSync('/var/opt/waze-on-cluster/current/waze-on-cluster.conf')",
         "            ? '/var/opt/waze-on-cluster/current/waze-on-cluster.conf'",
         "            : '/var/opt/waze-on-cluster/waze-on-cluster.conf';",
         "        if (fs.existsSync(cf) && /^\\s*tex_size\\s*=\\s*1632x720\\b/m.test(fs.readFileSync(cf, 'utf8'))) {",
-        "            return ['--res', '1632x720', '--safe', '800x430+416+138'];",
+        "            return ['--res', '1632x720', '--safe', cockpitSafeArea()];",
         '        }',
         '    } catch (e) {}',
         '    return [];',
@@ -859,7 +895,7 @@ function patchIdriveApps(rootDir) {
         '    if (ri === -1) { out.push(\'--res\', \'1632x720\'); }',
         '    else if (out[ri + 1] === \'1088x480\') { out[ri + 1] = \'1632x720\'; }',
         '    var si = out.indexOf(\'--safe\');',
-        '    if (si === -1) { out.push(\'--safe\', \'800x430+416+138\'); }',
+        '    if (si === -1) { out.push(\'--safe\', cockpitSafeArea()); } else { out[si + 1] = cockpitSafeArea(); }',
         '    return out;',
         '}',
         '/* COCKPIT_FULLVIEW_RES */',
@@ -884,6 +920,23 @@ function patchIdriveApps(rootDir) {
       "    var args = ['--panel', panel, '--coding', CODING].concat(unproven ? ['--unproven'] : []);",
       "    var args = ['--panel', panel, '--coding', CODING].concat(unproven ? ['--unproven'] : []).concat(panel === 'high' ? cockpitFullviewResArgs() : []);",
       'patch/patchd.js args'
+    );
+    patchd = replaceExactOrThrow(
+      patchd,
+      "    if (msg.cmd === 'reboot') { rebootCmd(sock); return; }",
+      [
+        "    if (msg.cmd === 'reboot') { rebootCmd(sock); return; }",
+        "    if (msg.cmd === 'cockpit-safe') { msg = cockpitSafeCmd(msg, sock); if (!msg) return; }",
+        "    if (msg.cmd === 'cockpit-logs') { cockpitLogsCmd(sock); return; }"
+      ].join('\n'),
+      'patch/patchd.js cockpit-safe'
+    );
+    // LiveCockpit's "Send logs": the code lives in native/patchd_cockpit_logs.js (inserted as it is)
+    patchd = replaceExactOrThrow(
+      patchd,
+      'function planArgs(panel, mode, unproven) {',
+      fs.readFileSync(path.join(__dirname, 'patchd_cockpit_logs.js'), 'utf8').replace(/\r\n/g, '\n') + 'function planArgs(panel, mode, unproven) {',
+      'patch/patchd.js cockpit-logs'
     );
     if (patchd.indexOf('var keep = rec && rec.enabled === true && Array.isArray(rec.args) && rec.args.length ? rec.args : null;') !== -1) {
       patchd = replaceExactOrThrow(
@@ -946,7 +999,7 @@ function patchIdriveApps(rootDir) {
     fs.writeFileSync(wocRelPath, JSON.stringify(wocRel, null, 2) + '\n', 'utf8');
   }
 
-  // 6. Patch Maps on cluster UI (_outdated) so 1632x720 + 800x430+416+138 shows "Patched" instead of "Update needed"
+  // 6. Patch Maps on cluster UI (_outdated) so 1632x720 with LiveCockpit's safe area shows "Patched" instead of "Update needed"
   const wocCtrlPath = path.join(wocAppDir, 'src', 'waze_cluster_control.js');
   if (fs.existsSync(wocCtrlPath)) {
     let wocCtrl = fs.readFileSync(wocCtrlPath, 'utf8');
@@ -954,7 +1007,7 @@ function patchIdriveApps(rootDir) {
       wocCtrl = replaceExactOrThrow(
         wocCtrl,
         "(ps.res && ps.res !== SIZE) || (ps.safe && ps.safe !== SAFE) || ps.mapurl === 'no-eta'",
-        "(ps.res && ps.res !== SIZE && ps.res !== '1632x720') || (ps.safe && ps.safe !== SAFE && ps.safe !== '800x430+416+138') || ps.mapurl === 'no-eta'",
+        "(ps.res && ps.res !== SIZE && ps.res !== '1632x720') || (ps.safe && ps.safe !== SAFE && ps.res !== '1632x720') || ps.mapurl === 'no-eta'",
         'apps/robertn_waze_cluster/src/waze_cluster_control.js'
       );
       fs.writeFileSync(wocCtrlPath, wocCtrl, 'utf8');

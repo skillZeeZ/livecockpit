@@ -1,0 +1,11 @@
+name = "livecockpit-logs"
+main = "worker.js"
+compatibility_date = "2026-11-01"
+preview_urls = false
+
+# Workers KV for the encrypted bundles (no R2 activation needed; a value may be up to 25 MiB)
+[[kv_namespaces]]
+binding = "LOGS"
+id = "451a5ac574d0456691f917e0dd579079"
+
+# Secret, never in the repo: npx wrangler secret put ADMIN_TOKEN

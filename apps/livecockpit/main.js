@@ -16,11 +16,15 @@ const { installStockBmwFonts, getFontStatus } = require('./bmw_font');
 const { SignalHub } = require('./signals');
 const { EfficiencyTracker } = require('./efficiency');
 const { RefuelAverage } = require('./refuel_avg');
+const { CarplaySafeArea } = require('./carplay_safe');
 const path = require('path');
 const { VehicleProfile } = require('./vehicle_profile');
 const { OverlayRenderer } = require('./overlay_renderer');
 const { formatTemp, formatSpeed } = require('./units');
-const { VehicleGate } = require('./vehicle_gate');
+const { VehicleGate, uplinkLookup } = require('./vehicle_gate');
+const { LogSender } = require('./log_sender');
+const { InstallCheck } = require('./install_check');
+const logUploadKey = require('./log_upload_key');
 const gateKey = require('./gate_key');
 let gateBundled = null;
 try { gateBundled = require('./gate_allowlist'); } catch (e) { gateBundled = null; }
@@ -178,6 +182,35 @@ function createBackgroundRuntime(bg) {
     const refuelAvg = new RefuelAverage({ file: dataDir ? path.join(dataDir, 'refuel-avg.json') : null, log });
     const profileEval = new VehicleProfile();
     const renderer = new OverlayRenderer({ log, dataDir });
+    // where Apple / Google Maps draw their turn card and ETA pill in FullView (waze-on-cluster patchd)
+    const cpSafe = new CarplaySafeArea({ log });
+    // Send logs (DIAG menu): patchd collects the tools' and apps' logs, this encrypts and uploads them
+    const logSender = new LogSender({
+        log, dataDir,
+        publicKeyPem: logUploadKey.PUBLIC_KEY_PEM,
+        uploadUrl: logUploadKey.UPLOAD_URL,
+        appVersion: (mgu.SPEC && mgu.SPEC.version) || '',
+        codeOf: () => (gate.status().code || null),
+        lookupOf: () => uplinkLookup(dataDir),
+        stateOf: () => {
+            const sum = renderer.lastSummary || {};
+            const pick = {};
+            Object.keys(sum).forEach((k) => { const v = sum[k]; if (v === null || ['string', 'number', 'boolean'].indexOf(typeof v) >= 0) pick[k] = v; });
+            return {
+                version: (mgu.SPEC && mgu.SPEC.version) || '',
+                settings: settings.values,
+                gate: gate.status(),
+                cpSafe: cpSafe.status(),
+                renderer: { ready: renderer.ready, connected: renderer.connected, refused: renderer.refused, slotStatus: renderer.slotStatus, summary: pick },
+                uds: (hub.uds && hub.uds.stats) || null,
+                node: process.version,
+                uptimeSec: Math.round(process.uptime()),
+                rssMB: Math.round(process.memoryUsage().rss / 1048576),
+            };
+        },
+    });
+    const syncCpSafe = () => cpSafe.request(settings.get('cpHintPos') || 'left', settings.get('cpHintHeight') || 'default');
+    syncCpSafe();
     // LiveCockpit vehicle approval: nothing is drawn on a car whose approval code is not on the signed allowlist.
     // LIVECOCKPIT_GATE=off only for the desktop bench and the unit tests (no car, no UDS).
     const gate = new VehicleGate({
@@ -198,6 +231,9 @@ function createBackgroundRuntime(bg) {
         profileEval,
         renderer,
         gate,
+        cpSafe,
+        logSender,
+        installCheck: new InstallCheck(),
         diagVisible: false,
         alertPreviewKey: null,
         alertPreviewSeq: 0,
@@ -261,6 +297,7 @@ function createBackgroundRuntime(bg) {
         },
         cleanup() {
             refuelAvg.save();
+            cpSafe.stop();
             clearInterval(timer);
             if (speedFastTimer) {
                 clearTimeout(speedFastTimer);
@@ -371,6 +408,7 @@ function createBackgroundRuntime(bg) {
 
     settings.onChange(() => {
         setLanguage(settings.get('uiLanguage') || 'auto');
+        syncCpSafe();
         hub.syncDemand(settings.values, { diagVisible: state.diagVisible });
         const nowEnabled = settings.get('enabled') !== false;
         if (!prevEnabled && nowEnabled) {
@@ -409,6 +447,8 @@ mgu.run({
         let clusterVisible = false;
         let alertsVisible = false;
         let layoutPosVisible = false;
+        let navVisible = false;
+        let lastCpSafeKey = '';
         let diagVisible = false;
         let lastProbeActive = false;
         let lastMainUpdate = 0;
@@ -514,6 +554,45 @@ mgu.run({
             syncLayoutPosStatus();
         }
 
+        const CP_POS_NAMES = { left: 'Left', right: 'Right', center: 'Center' };
+        const CP_STATE_TEXT = {
+            idle: 'Not sent yet',
+            waiting: 'Taken over in a few seconds...',
+            sending: 'Sending to CarPlay...',
+            applied: 'Set - CarPlay reconnects; restart navigation if needed',
+            saved: 'Set',
+            failed: 'Not set',
+        };
+        function syncCpSafeStatus(force) {
+            const st = runtime.cpSafe ? runtime.cpSafe.status() : { value: null, state: 'idle', reason: '' };
+            const pos = String(settings.get('cpHintPos') || 'left');
+            const key = pos + '|' + st.value + '|' + st.state + '|' + st.reason + '|' + getLanguage();
+            if (!force && key === lastCpSafeKey) return;
+            lastCpSafeKey = key;
+            setTwoRow(
+                'CP_SAFE_STATUS',
+                tr('CarPlay turn card & ETA') + ': ' + tr(CP_POS_NAMES[pos] || 'Left') + (st.value ? ' (' + st.value + ')' : ''),
+                tr(CP_STATE_TEXT[st.state] || st.state) + (st.reason && st.state !== 'applied' && st.state !== 'saved' ? ' - ' + st.reason : '')
+            );
+        }
+
+        const LOG_STATE_TEXT = {
+            idle: 'Collects the logs of LiveCockpit and the apps it uses, encrypted',
+            collecting: 'Collecting logs (up to 3 min)...',
+            uploading: 'Uploading...',
+            sent: 'Sent - tell the developer this ID',
+            failed: 'Not sent',
+        };
+        let lastLogKey = '';
+        function syncLogStatus(force) {
+            const ls = runtime.logSender ? runtime.logSender.status() : { state: 'idle', id: null, reason: '' };
+            const key = ls.state + '|' + ls.id + '|' + ls.reason + '|' + getLanguage();
+            if (!force && key === lastLogKey) return;
+            lastLogKey = key;
+            const row1 = ls.state === 'sent' ? (tr('Upload ID') + ': ' + ls.id) : tr('Send logs');
+            setTwoRow('LOG_STATUS', row1, tr(LOG_STATE_TEXT[ls.state] || ls.state) + (ls.state === 'failed' && ls.reason ? ': ' + ls.reason : ''));
+        }
+
         function syncAlertPreviewStatus(model) {
             const pa = model && model.previewAlert;
             const rem = model && model.alertPreviewRemSec ? model.alertPreviewRemSec : 0;
@@ -546,6 +625,16 @@ mgu.run({
                 const codeLine = gs.code ? (tr('Approval code') + ': ' + gs.code) : tr('Reading vehicle identification...');
                 const netNote = gs.lastFetchOk === false ? ('  |  ' + tr('Approval list offline')) : '';
                 setTwoRow('STATUS_SUMMARY', head, codeLine + netNote);
+                return;
+            }
+
+            const inst = runtime.installCheck ? runtime.installCheck.status() : { ok: true, foreign: [] };
+            if (!inst.ok) {
+                setTwoRow(
+                    'STATUS_SUMMARY',
+                    tr('Action needed: map tools from another source') + ' (' + inst.foreign.map((f) => f.id + ' ' + f.version).join(', ') + ')',
+                    tr('MGU Store: remove the source "idrive-apps" (apps stay installed), then open LiveCockpit in the Store and update')
+                );
                 return;
             }
 
@@ -853,6 +942,7 @@ mgu.run({
             syncChargingWidgetCheckbox(model, clusterVisible || forceUi);
             if (alertsVisible || forceUi) syncAlertPreviewStatus(model);
             if (layoutPosVisible || forceUi) syncLayoutPosStatus();
+            if (navVisible || forceUi) syncCpSafeStatus(false);
 
             if ((mainVisible || forceUi) && (forceUi || now - lastMainUpdate >= 1000)) {
                 lastMainUpdate = now;
@@ -861,6 +951,7 @@ mgu.run({
             if ((diagVisible || forceUi) && (forceUi || now - lastDiagUpdate >= 240)) {
                 lastDiagUpdate = now;
                 try { updateDiagRows(model); } catch (e) { log.warn('diag update: ' + (e.message || e)); }
+                try { syncLogStatus(false); } catch (e) { /* ignore */ }
             }
         };
 
@@ -902,7 +993,19 @@ mgu.run({
         });
 
         ui.onClick('BTN_COCKPIT_NAV', () => {
+            navVisible = true;
+            syncCpSafeStatus(true);
             ui.open('COCKPIT_NAV');
+        });
+
+        ui.onClick('BTN_NAV_OWN', () => {
+            ui.open('NAV_OWN');
+        });
+
+        ui.onClick('BTN_WIDGETS_MENU', () => {
+            clusterVisible = true;
+            syncChargingWidgetCheckbox(computeModel(Date.now()), true);
+            ui.open('WIDGETS');
         });
 
         ui.onClick('BTN_SPEED_MENU', () => {
@@ -923,10 +1026,6 @@ mgu.run({
         }
 
         ui.onClick('BTN_LAYOUT_POS', () => {
-            openLayoutPos(null);
-        });
-
-        ui.onClick('BTN_NAV_TO_POS', () => {
             openLayoutPos(null);
         });
 
@@ -970,6 +1069,13 @@ mgu.run({
             ui.open('DIAG');
         });
 
+        ui.onClick('BTN_SEND_LOGS', () => {
+            if (!runtime.logSender) return;
+            const p = runtime.logSender.send();
+            syncLogStatus(true);
+            p.then(() => syncLogStatus(true)).catch(() => syncLogStatus(true));
+        });
+
         ui.onClick('BTN_READ_NOW', () => {
             ui.text('BTN_READ_NOW', tr('Reading UDS...'));
             hub.pollNow().then(() => {
@@ -992,7 +1098,10 @@ mgu.run({
             if (name === 'MAIN') {
                 mainVisible = shown;
                 if (shown) tick(Date.now(), true);
-            } else if (name === 'CLUSTER') {
+            } else if (name === 'COCKPIT_NAV') {
+                navVisible = shown;
+                if (shown) syncCpSafeStatus(true);
+            } else if (name === 'CLUSTER' || name === 'WIDGETS') {
                 clusterVisible = shown;
                 if (shown) {
                     syncChargingWidgetCheckbox(computeModel(Date.now()), true);

@@ -21,3 +21,6 @@ bench/assets/*.png
 catalog-pepper*
 _site/
 pkgs/
+
+# Send logs private key (kept in ../livecockpit-private)
+*-private.pem

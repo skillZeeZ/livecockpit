@@ -2,7 +2,7 @@
   "id": "livecockpit",
   "title": "LiveCockpit",
   "description": "LiveCockpit für BMW iDrive 7 (KOMBI4): große CarPlay-Karte im Kombiinstrument mit Aussparung um die Rundinstrumente, digitale Geschwindigkeit und Trip-Karte. Basiert auf Cockpit+ von Hyperionism (GPL-3.0).",
-  "version": "0.1.11",
+  "version": "0.1.12",
   "autostart": true,
   "internet": true,
   "license": "GPL-3.0-only",
@@ -32,7 +32,7 @@
   ],
   "requires": {
     "cluster-render": "2.9.9",
-    "waze-on-cluster": "2.9.10",
+    "waze-on-cluster": "2.9.11",
     "cockpit-fullview": "1.2.0"
   },
   "signals": {
@@ -298,11 +298,6 @@
           "Fine-tune units & oil threshold..."
         ],
         "smartAlerts",
-        [
-          "button",
-          "BTN_ALERTS_MENU",
-          "Preview smart alerts..."
-        ],
         "demo"
       ]
     },
@@ -387,18 +382,13 @@
         ],
         [
           "button",
+          "BTN_WIDGETS_MENU",
+          "Right widgets..."
+        ],
+        [
+          "button",
           "BTN_SPEED_MENU",
           "Speed display..."
-        ],
-        "widgetTrip",
-        "widgetEfficiency",
-        "widgetMedia",
-        "mediaBackdrop",
-        "widgetTpms",
-        [
-          "checkbox",
-          "WIDGET_CHARGING",
-          "Right widget: Charging finish time (auto)"
         ],
         [
           "button",
@@ -413,29 +403,62 @@
       ]
     },
     {
+      "name": "WIDGETS",
+      "kind": "menu",
+      "title": "Right widgets",
+      "repoLink": false,
+      "settings": [
+        "widgetTrip",
+        "widgetEfficiency",
+        "widgetMedia",
+        "mediaBackdrop",
+        "widgetTpms",
+        [
+          "checkbox",
+          "WIDGET_CHARGING",
+          "Right widget: Charging finish time (auto)"
+        ]
+      ]
+    },
+    {
       "name": "COCKPIT_NAV",
       "kind": "menu",
       "title": "Map & navigation",
       "repoLink": false,
       "settings": [
         "mapHostMode",
+        "cpHintPos",
+        "cpHintHeight",
+        [
+          "tworow",
+          "CP_SAFE_STATUS",
+          "CarPlay turn card & ETA"
+        ],
         "nativeMapZoom",
         "mapBezelFeather",
         "mapBezelFeatherCustomPx",
-        "clusterEtaPill",
-        "etaPillScale",
-        "etaPillPlate",
+        [
+          "button",
+          "BTN_NAV_OWN",
+          "Own turn card & ETA (Cockpit style)..."
+        ]
+      ]
+    },
+    {
+      "name": "NAV_OWN",
+      "kind": "menu",
+      "title": "Own turn card & ETA",
+      "repoLink": false,
+      "settings": [
         "clusterTurnCard",
         "turnCardTriggerM",
         "turnCardAlign",
         "turnCardScale",
         "turnCardTextOffsetX",
         "turnCardPlate",
-        [
-          "button",
-          "BTN_NAV_TO_POS",
-          "Adjust widget positions (free X/Y)..."
-        ]
+        "clusterEtaPill",
+        "etaPillScale",
+        "etaPillPlate"
       ]
     },
     {
@@ -540,6 +563,16 @@
       "items": [
         [
           "button",
+          "BTN_SEND_LOGS",
+          "Send logs to developer"
+        ],
+        [
+          "tworow",
+          "LOG_STATUS",
+          "Send logs"
+        ],
+        [
+          "button",
           "BTN_READ_NOW",
           "Read UDS Sensors Now"
         ],
@@ -602,6 +635,11 @@
           "tworow",
           "DIAG_UDS",
           "Read-Only UDS & Aux Telemetry"
+        ],
+        [
+          "button",
+          "BTN_ALERTS_MENU",
+          "Preview smart alerts..."
         ]
       ]
     }
@@ -1327,6 +1365,54 @@
         [
           "native",
           "Pure Stock Map (0x100 native dials & stock BC)"
+        ]
+      ]
+    },
+    {
+      "key": "cpHintPos",
+      "label": "CarPlay turn card & ETA position",
+      "type": "choice",
+      "default": "left",
+      "options": [
+        [
+          "left",
+          "Left"
+        ],
+        [
+          "right",
+          "Right"
+        ],
+        [
+          "center",
+          "Center (narrow: no ETA pill)"
+        ]
+      ]
+    },
+    {
+      "key": "cpHintHeight",
+      "label": "CarPlay turn card & ETA height",
+      "type": "choice",
+      "default": "default",
+      "options": [
+        [
+          "higher2",
+          "Much higher"
+        ],
+        [
+          "higher",
+          "Higher"
+        ],
+        [
+          "default",
+          "Default"
+        ],
+        [
+          "lower",
+          "Lower"
+        ],
+        [
+          "lower2",
+          "Much lower"
         ]
       ]
     },

@@ -40,14 +40,36 @@ function build(opts) {
     const list = opts.list || JSON.parse(fs.readFileSync(path.join(ROOT, 'allowlist', 'vehicles.json'), 'utf8'));
     const base = pagesBase(repo);
 
-    const catalog = JSON.parse(fs.readFileSync(path.join(pkgDir, 'catalog.json'), 'utf8'));
-    if (!catalog || catalog.schema !== 2 || !Array.isArray(catalog.components)) throw new Error('packages/catalog.json is not Schema 2');
-
     fs.rmSync(out, { recursive: true, force: true });
     const artRel = 'v1/p/' + artifactDir(pepper);
     const artOut = path.join(out, artRel);
     fs.mkdirSync(artOut, { recursive: true });
 
+    const body = catalogBody(pkgDir, artOut, artRel, base);
+    // channel "test" (release.yml channel=test): only cars marked so in allowlist/vehicles.json get that set
+    const testBody = opts.packagesTest ? catalogBody(opts.packagesTest, artOut, artRel, base) : body;
+
+    let cars = 0;
+    let testCars = 0;
+    for (const v of list.vehicles || []) {
+        const key = catalogKey(pepper, v.code);
+        const isTest = v.channel === 'test';
+        for (const rel of [catalogPath(key), catalogPathLong(key)]) {
+            const file = path.join(out, ...rel.split('/'));
+            fs.mkdirSync(path.dirname(file), { recursive: true });
+            fs.writeFileSync(file, isTest ? testBody : body);
+        }
+        cars++;
+        if (isTest) testCars++;
+    }
+    const componentCount = JSON.parse(body).components.length;
+    return finishSite(out, repo, { cars, testCars, components: componentCount });
+}
+
+// one package set -> its catalog body; the packages are copied content-addressed under artRel
+function catalogBody(pkgDir, artOut, artRel, base) {
+    const catalog = JSON.parse(fs.readFileSync(path.join(pkgDir, 'catalog.json'), 'utf8'));
+    if (!catalog || catalog.schema !== 2 || !Array.isArray(catalog.components)) throw new Error('catalog.json is not Schema 2');
     const components = catalog.components.map((c) => {
         const a = c.artifact || {};
         const src = path.join(pkgDir, a.name || '');
@@ -72,19 +94,10 @@ function build(opts) {
         }
         return next;
     });
-    const body = JSON.stringify({ schema: 2, components }, null, 1) + '\n';
+    return JSON.stringify({ schema: 2, components }, null, 1) + '\n';
+}
 
-    let cars = 0;
-    for (const v of list.vehicles || []) {
-        const key = catalogKey(pepper, v.code);
-        for (const rel of [catalogPath(key), catalogPathLong(key)]) {
-            const file = path.join(out, ...rel.split('/'));
-            fs.mkdirSync(path.dirname(file), { recursive: true });
-            fs.writeFileSync(file, body);
-        }
-        cars++;
-    }
-
+function finishSite(out, repo, result) {
     fs.writeFileSync(path.join(out, 'index.html'), [
         '<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">',
         '<title>LiveCockpit</title><meta name="robots" content="noindex"></head>',
@@ -94,7 +107,7 @@ function build(opts) {
     ].join('\n'));
     fs.writeFileSync(path.join(out, '.nojekyll'), '');
     fs.writeFileSync(path.join(out, 'robots.txt'), 'User-agent: *\nDisallow: /\n');
-    return { cars, components: components.length };
+    return result;
 }
 
 if (require.main === module) {
@@ -104,8 +117,9 @@ if (require.main === module) {
             packages: arg('packages', path.join(ROOT, 'dist')),
             out: arg('out', path.join(ROOT, '_site')),
             repo: arg('repo', process.env.GITHUB_REPOSITORY || 'skillZeeZ/livecockpit'),
+            packagesTest: arg('packages-test', null),
         });
-        process.stdout.write('pages: ' + r.components + ' packages, ' + r.cars + ' approved cars\n');
+        process.stdout.write('pages: ' + r.components + ' packages, ' + r.cars + ' approved cars (' + r.testCars + ' on the test channel)\n');
     } catch (e) {
         process.stderr.write('build_pages: ' + e.message + '\n');
         process.exit(1);

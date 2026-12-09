@@ -28,9 +28,16 @@ Ohne diese Adresse findet der MGU Store nichts: Die Pakete liegen nicht in öffe
    `https://skillzeez.github.io/livecockpit/c/<…>.json`
 2. iDrive mit WLAN oder Handy-Hotspot verbinden, **MGU Store → Sources → Quelle hinzufügen → HTTPS** und
    die Adresse eintragen. **Die Adresse nicht weitergeben**, sie gilt nur für dieses Auto.
-3. **LiveCockpit** installieren. `cluster-render`, `waze-on-cluster` und `LiveCockpit FullView`
-   kommen automatisch mit. Andere Quellen mit `cluster-render` oder `waze-on-cluster` vorher deaktivieren.
-4. iDrive einmal neu starten (Lautstärkeknopf ca. 30 Sekunden gedrückt halten).
+3. **Nur wenn „Karten im Kombi“ schon aus der Quelle `idrive-apps` installiert ist:** diese Quelle im
+   MGU Store unter **Sources** entfernen. **Keine App deinstallieren**: Was installiert ist, bleibt installiert.
+   LiveCockpit bringt eigene Ausgaben von „Cluster renderer“, „Maps on cluster“ und „Karten im Kombi“ mit
+   und übernimmt sie im nächsten Schritt an Ort und Stelle. (Der Store lässt eine Komponente nur von der
+   Quelle aktualisieren, aus der sie kam; ohne diesen Schritt bliebe die große Karte aus.)
+4. **LiveCockpit** installieren. `cluster-render`, `waze-on-cluster`, „Karten im Kombi“ und
+   `LiveCockpit FullView` kommen automatisch mit bzw. werden aktualisiert.
+5. iDrive einmal neu starten (Lautstärkeknopf ca. 30 Sekunden gedrückt halten).
+
+Läuft etwas aus einer fremden Quelle, sagt die Statuszeile im LiveCockpit-Menü genau, was zu tun ist.
 
 ## Fahrzeugfreigabe (kontrolliertes Ausrollen)
 

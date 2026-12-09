@@ -7,6 +7,11 @@ on:
         description: "Optional release tag (leave blank to auto-use v<version> from app.json)"
         required: false
         default: ""
+      channel:
+        description: "stable = every approved car; test = only cars with channel \"test\" in allowlist/vehicles.json (no public release)"
+        type: choice
+        options: [stable, test]
+        default: stable
   push:
     tags:
       - "v*"
@@ -72,6 +77,8 @@ jobs:
           node test/vehicle_gate_test.js
           node test/install_gate_test.js
           node test/refuel_avg_test.js
+          node test/carplay_safe_test.js
+          node test/log_sender_test.js
           node tools/gate/gate.js verify
 
       - name: Fetch, patch & build open-source native MGU components (cluster-render, waze-on-cluster, mgu-render)
@@ -139,14 +146,18 @@ jobs:
           # "Releases" source would list every package it finds there. They go to a draft release (visible to
           # the repository owner only); pages.yml publishes them under each approved car's own catalog address.
           shopt -s nullglob
+          # channel test: its own draft release 'packages-test', served only to cars with channel "test"
+          STORE=packages
+          if [ "${{ github.event.inputs.channel }}" = "test" ]; then STORE=packages-test; fi
           ASSETS=(dist/*.tgz dist/*.png dist/catalog.json)
-          if gh release view packages >/dev/null 2>&1; then
-            gh release upload packages "${ASSETS[@]}" --clobber
+          if gh release view "$STORE" >/dev/null 2>&1; then
+            gh release upload "$STORE" "${ASSETS[@]}" --clobber
           else
-            gh release create packages "${ASSETS[@]}" --draft --title "LiveCockpit packages (intern)"               --notes "Interner Paketspeicher fuer pages.yml. Nicht veroeffentlichen."
+            gh release create "$STORE" "${ASSETS[@]}" --draft --title "LiveCockpit $STORE (intern)"               --notes "Interner Paketspeicher fuer pages.yml. Nicht veroeffentlichen."
           fi
 
       - name: Create or update versioned GitHub Release (notes only)
+        if: github.event.inputs.channel != 'test'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

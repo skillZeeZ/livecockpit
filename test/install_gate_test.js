@@ -42,7 +42,7 @@ test('site: one catalog per approved car, packages under the unlisted folder, ab
             url: 'https://github.com/skillZeeZ/livecockpit/releases/download/v9.9.9/livecockpit@9.9.9.tgz' } }] }));
     const list = { seq: 3, vehicles: [{ code: 'AB0FBC68E2D8', label: 'Testauto 1' }, { code: '111122223333', label: 'Testauto 2' }] };
     const r = build({ pepper: PEPPER, packages: pkg, out, repo: 'skillZeeZ/livecockpit', list });
-    assert.deepStrictEqual(r, { cars: 2, components: 1 });
+    assert.deepStrictEqual(r, { cars: 2, testCars: 0, components: 1 });
 
     const dirs = fs.readdirSync(path.join(out, 'c')).filter((f) => !/\.json$/.test(f)).sort();
     dirs.forEach((k) => assert.deepStrictEqual(fs.readFileSync(path.join(out, 'c', k + '.json')), fs.readFileSync(path.join(out, 'c', k, 'catalog.json')), 'short and long form are the same catalog'));
@@ -64,6 +64,23 @@ test('site: one catalog per approved car, packages under the unlisted folder, ab
     const k2 = keys.catalogKey(PEPPER, '111122223333');
     assert.deepStrictEqual(fs.readdirSync(path.join(out, 'c')).sort(), [k2, k2 + '.json'].sort());
 
+    // test channel: only cars marked "channel": "test" get the second package set
+    const pkgT = path.join(tmp, 'pkgs-test');
+    fs.mkdirSync(pkgT);
+    const tgzT = Buffer.from('test package');
+    fs.writeFileSync(path.join(pkgT, 'livecockpit@9.9.10.tgz'), tgzT);
+    fs.writeFileSync(path.join(pkgT, 'catalog.json'), JSON.stringify({ schema: 2, components: [{
+        id: 'livecockpit', kind: 'app', version: '9.9.10',
+        artifact: { name: 'livecockpit@9.9.10.tgz', size: tgzT.length, sha256: crypto.createHash('sha256').update(tgzT).digest('hex') } }] }));
+    const listT = { seq: 5, vehicles: [{ code: 'AB0FBC68E2D8', label: 'Testauto 1', channel: 'test' }, { code: '111122223333', label: 'Testauto 2' }] };
+    const rT = build({ pepper: PEPPER, packages: pkg, packagesTest: pkgT, out, repo: 'skillZeeZ/livecockpit', list: listT });
+    assert.deepStrictEqual(rT, { cars: 2, testCars: 1, components: 1 });
+    const verOf = (code) => JSON.parse(fs.readFileSync(path.join(out, 'c', keys.catalogKey(PEPPER, code) + '.json'), 'utf8')).components[0].version;
+    assert.strictEqual(verOf('AB0FBC68E2D8'), '9.9.10', 'test car gets the test set');
+    assert.strictEqual(verOf('111122223333'), '9.9.9', 'other cars keep the stable set');
+    build({ pepper: PEPPER, packages: pkg, out, repo: 'skillZeeZ/livecockpit', list: listT });
+    assert.strictEqual(verOf('AB0FBC68E2D8'), '9.9.9', 'no test set: test car gets the stable one');
+
     // a tampered package is refused
     fs.writeFileSync(path.join(pkg, 'livecockpit@9.9.9.tgz'), Buffer.from('other bytes!'));
     assert.throws(() => build({ pepper: PEPPER, packages: pkg, out, list }), /mismatch/);
@@ -73,7 +90,7 @@ test('site: one catalog per approved car, packages under the unlisted folder, ab
 test('repo: nothing an MGU Store GitHub source could install from', () => {
     assert.ok(!fs.existsSync(path.join(ROOT, 'mgu-repo.json')), 'no mgu-repo.json at the root (repo-tree source would build from source)');
     const rel = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'release.yml'), 'utf8');
-    assert.ok(/gh release create packages [^\n]*--draft/.test(rel), 'packages go to a draft release');
+    assert.ok(/gh release create "\$STORE" [^\n]*--draft/.test(rel) && /STORE=packages\n/.test(rel) && /STORE=packages-test;/.test(rel), 'packages go to a draft release (packages / packages-test)');
     assert.ok(!/gh release (create|upload) "\$TAG" "\$\{ASSETS/.test(rel), 'no assets on public versioned releases');
     assert.ok(!/gh release (create|upload) catalog /.test(rel), 'no public floating catalog release');
     const pages = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'pages.yml'), 'utf8');

@@ -1,5 +1,20 @@
 # Changelog
 
+## LiveCockpit 0.1.12
+
+- **Position von Abbiegehinweis und Pille aus Apple Maps / Google Maps im Menü wählbar**
+  (Kombi → Karte & Navigation): Links, Rechts oder Mitte (schmal: ohne ETA-Pille), dazu in vier Stufen
+  höher oder tiefer. Nach einer Änderung verbindet sich CarPlay einmal neu; manchmal muss die Navigation
+  danach neu gestartet werden. Kommt mit waze-on-cluster 2.9.11 und „Karten im Kombi“ 2.9.11.
+- **Logs an Entwickler senden** (Diagnose): sammelt die Logs von LiveCockpit, waze-on-cluster, cluster-render,
+  CarPlay und „Karten im Kombi“, schwärzt VIN, Standorte und Adressen, verschlüsselt alles im Auto und lädt es
+  hoch. Das Kombi zeigt danach eine Upload-ID.
+- **Einfachere Installation:** Wer „Karten im Kombi“ schon hat, muss keine App mehr deinstallieren. Es reicht,
+  die Quelle „idrive-apps“ zu entfernen; LiveCockpit übernimmt Kartenwerkzeuge und „Karten im Kombi“ an Ort und
+  Stelle. Laufen sie noch aus einer fremden Quelle, sagt die Statuszeile, was zu tun ist.
+- **Menü aufgeräumt:** Die rechten Karten haben ein eigenes Untermenü, der eigene Abbiegehinweis und die
+  eigene ETA-Kapsel (nur Cockpit-Stil) ebenfalls. Die Vorschau der Warnungen liegt jetzt unter Diagnose.
+
 ## LiveCockpit 0.1.11
 
 - Kombi-Decoder als waze-on-cluster 2.9.10 und „Karten im Kombi“ 0.6.20: Die versehentlich veröffentlichte

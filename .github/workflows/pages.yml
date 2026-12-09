@@ -44,13 +44,20 @@ jobs:
           mkdir -p pkgs
           gh release download packages --dir pkgs --clobber
           ls -l pkgs | wc -l
+          # test channel (release.yml channel=test): only for cars with channel "test" in allowlist/vehicles.json
+          if gh release view packages-test >/dev/null 2>&1; then
+            mkdir -p pkgs-test
+            gh release download packages-test --dir pkgs-test --clobber
+          fi
 
       - name: Build per-car catalogs
         env:
           CATALOG_PEPPER: ${{ secrets.CATALOG_PEPPER }}
         run: |
           if [ -z "$CATALOG_PEPPER" ]; then echo "::error::Repository secret CATALOG_PEPPER is missing"; exit 1; fi
-          node tools/pages/build_pages.js --packages pkgs --out _site --repo "${{ github.repository }}"
+          TEST_ARGS=""
+          if [ -f pkgs-test/catalog.json ]; then TEST_ARGS="--packages-test pkgs-test"; fi
+          node tools/pages/build_pages.js --packages pkgs $TEST_ARGS --out _site --repo "${{ github.repository }}"
 
       - uses: actions/configure-pages@v5
 

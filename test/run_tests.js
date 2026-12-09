@@ -838,8 +838,12 @@ function inBox(x, y, box) {
         assert(uiDesc.containers && Object.values(uiDesc.containers).some((c) => c.name === 'COCKPIT_NAV'));
         assert(uiDesc.containers && Object.values(uiDesc.containers).some((c) => c.name === 'HUD'));
         const clusterCont = Object.values(uiDesc.containers).find((c) => c.name === 'CLUSTER');
-        const chgComp = Object.values(clusterCont.components).find((c) => c.name === 'WIDGET_CHARGING');
-        assert(chgComp && chgComp.type === 'checkBox', 'CLUSTER must include WIDGET_CHARGING checkbox');
+        const widgetsCont = Object.values(uiDesc.containers).find((c) => c.name === 'WIDGETS');
+        const chgComp = widgetsCont && Object.values(widgetsCont.components).find((c) => c.name === 'WIDGET_CHARGING');
+        assert(chgComp && chgComp.type === 'checkBox', 'WIDGETS (right widgets) must include WIDGET_CHARGING checkbox');
+        assert(Object.values(uiDesc.containers).some((c) => c.name === 'NAV_OWN'), 'own turn card & ETA submenu');
+        const navCont = Object.values(uiDesc.containers).find((c) => c.name === 'COCKPIT_NAV');
+        assert(Object.values(navCont.components).some((c) => c.name === 'SET_CPHINTPOS'), 'CarPlay hint position in Map & navigation');
 
         const enStrings = fs.readFileSync(path.join(stageDir, 'rhmiData', 'strings', 'en_GB.json'), 'utf8');
         assert(enStrings.indexOf('github.com/') >= 0, 'Settings footer must link to GitHub repository');
@@ -3294,7 +3298,7 @@ function inBox(x, y, box) {
         assert.strictEqual(appSpec.title, 'LiveCockpit');
         assert.strictEqual(appSpec.loggingId, 'LVCK');
         assert.strictEqual(appSpec.requires && appSpec.requires['cluster-render'], '2.9.9');
-        assert.strictEqual(appSpec.requires && appSpec.requires['waze-on-cluster'], '2.9.10');
+        assert.strictEqual(appSpec.requires && appSpec.requires['waze-on-cluster'], '2.9.11');
         assert.strictEqual(appSpec.requires && appSpec.requires['cockpit-fullview'], '1.2.0');
         assert(!appSpec.npmFiles, 'jpeg_decoder.js must be bundled directly without npmFiles');
         assert(fs.existsSync(path.join(APP_DIR, 'jpeg_decoder.js')));
