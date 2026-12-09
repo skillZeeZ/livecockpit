@@ -1,5 +1,5 @@
 {
-  "seq": 6,
+  "seq": 7,
   "vehicles": [
     {
       "code": "AB0FBC68E2D8",
@@ -9,7 +9,7 @@
     },
     {
       "code": "9086DFF9BEF4",
-      "label": "Fahrzeug 2",
+      "label": "7er G12",
       "added": "2026-12-08"
     },
     {
