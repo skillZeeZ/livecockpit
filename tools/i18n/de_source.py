@@ -371,6 +371,7 @@ DE = {
     'Traditional Chinese': 'Chinesisch (traditionell)',
     'English': 'Englisch',
     'German': 'Deutsch',
+    'Swedish': 'Schwedisch',
     'Auto (detect BEV / PHEV / ICE)': 'Auto (Elektro / PHEV / Verbrenner erkennen)',
     'Pure Electric (i4 / iX / iX3 / BEV)': 'Elektro (i4 / iX / iX3)',
     'Below-speed readout background': 'Hintergrund unter Tempo',

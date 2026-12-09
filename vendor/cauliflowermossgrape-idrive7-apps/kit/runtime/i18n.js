@@ -31,7 +31,11 @@ function normalizeLanguage(raw) {
     if (/^de(?:[-_][a-z]{2})?$/.test(low) || /german|deutsch/.test(low)) {
         return 'de';
     }
-    if (/^[a-z]{2}(?:[-_][a-z]{2})?$/.test(low) || /english|french|francais|spanish|espanol|italian|italiano|japanese|korean|russian|dutch|polish|portuguese|swedish|turkish|arabic/.test(low)) {
+    // LiveCockpit: Swedish has its own catalog (locales/sv.json)
+    if (/^sv(?:[-_][a-z]{2})?$/.test(low) || /swedish|svenska/.test(low)) {
+        return 'sv';
+    }
+    if (/^[a-z]{2}(?:[-_][a-z]{2})?$/.test(low) || /english|french|francais|spanish|espanol|italian|italiano|japanese|korean|russian|dutch|polish|portuguese|turkish|arabic/.test(low)) {
         return 'en';
     }
     return null;
@@ -50,6 +54,7 @@ function setSystemLanguage(raw) {
 const PLURAL_RULES = {
     en: (n) => (n === 1 ? 0 : 1),
     de: (n) => (n === 1 ? 0 : 1),
+    sv: (n) => (n === 1 ? 0 : 1),
     ru: (n) => { // one | few | many
         const mod100 = Math.abs(n) % 100, mod10 = mod100 % 10;
         if (mod100 >= 11 && mod100 <= 14) return 2;

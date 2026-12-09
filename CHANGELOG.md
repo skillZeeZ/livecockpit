@@ -1,5 +1,11 @@
 # Changelog
 
+## LiveCockpit 0.1.16
+
+- **Schwedisch als neue Anzeigesprache:** Alle Menü- und Tacho-Texte gibt es jetzt auch auf Schwedisch
+  (`locales/sv.json`, komplette Übersetzung). Wählbar unter Allgemein → Sprache → „Swedish"/„Svenska",
+  und „Auto" erkennt ein schwedisches Fahrzeug jetzt korrekt (statt auf Englisch zu fallen).
+
 ## LiveCockpit 0.1.15
 
 - **M-Logo oben in der Mitte wieder sichtbar:** Die FullView-Karte deckte das originale M-Logo zwischen
