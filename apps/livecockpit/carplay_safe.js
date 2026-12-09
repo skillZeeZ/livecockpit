@@ -22,11 +22,16 @@ const REPLY_MS = 10000;
 const RETRY_MS = 20000;
 const MAX_TRIES = 6;
 
-function safeAreaFor(pos, height) {
+function safeAreaFor(pos, height, nx, ny) {
     const p = PRESETS[pos] || PRESETS.left;
     const dy = Object.prototype.hasOwnProperty.call(HEIGHTS, height) ? HEIGHTS[height] : 0;
-    const y = Math.max(0, Math.min(720 - p[1], p[3] + dy));
-    return p[0] + 'x' + p[1] + '+' + p[2] + '+' + y;
+    const ox = Math.round(Number(nx) || 0);
+    const oy = Math.round(Number(ny) || 0);
+    // Free nudge on top of the preset: the phone snaps its card/pill to the leading or trailing
+    // edge of this area, so shifting the area shifts where Apple/Google/Waze draw the turn card.
+    const x = Math.max(0, Math.min(1632 - p[0], p[2] + ox));
+    const y = Math.max(0, Math.min(720 - p[1], p[3] + dy + oy));
+    return p[0] + 'x' + p[1] + '+' + x + '+' + y;
 }
 
 class CarplaySafeArea {
@@ -45,8 +50,8 @@ class CarplaySafeArea {
     }
 
     // value from the settings; immediate: the first sync after start (no settle delay)
-    request(pos, height, immediate) {
-        const v = safeAreaFor(pos, height);
+    request(pos, height, nx, ny, immediate) {
+        const v = safeAreaFor(pos, height, nx, ny);
         if (v === this.wanted && this.state !== 'failed') return v;
         this.wanted = v;
         this._tries = 0;

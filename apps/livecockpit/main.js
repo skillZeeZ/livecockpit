@@ -209,7 +209,7 @@ function createBackgroundRuntime(bg) {
             };
         },
     });
-    const syncCpSafe = () => cpSafe.request(settings.get('cpHintPos') || 'left', settings.get('cpHintHeight') || 'default');
+    const syncCpSafe = () => cpSafe.request(settings.get('cpHintPos') || 'left', settings.get('cpHintHeight') || 'default', Number(settings.get('cpTurnCardNudgeX')) || 0, Number(settings.get('cpTurnCardNudgeY')) || 0);
     syncCpSafe();
     // LiveCockpit vehicle approval: nothing is drawn on a car whose approval code is not on the signed allowlist.
     // LIVECOCKPIT_GATE=off only for the desktop bench and the unit tests (no car, no UDS).
@@ -513,6 +513,7 @@ mgu.run({
             gear_d:         { label: 'Gear display',             xKey: 'gearNudgeX',          yKey: 'gearNudgeY',         minX: -300, maxX: 960, minY: -360, maxY: 220 },
             cluster_all:    { label: 'Cluster outer readouts',   xKey: 'clusterNudgeX',       yKey: 'clusterNudgeY',      minX: -12,  maxX: 12,  minY: -12,  maxY: 12  },
             hud_all:        { label: 'HUD telemetry & nav',      xKey: 'hudNudgeX',           yKey: 'hudNudgeY',          minX: -40,  maxX: 40,  minY: -40,  maxY: 40  },
+            cp_turn_card:   { label: 'CarPlay turn card & ETA',  xKey: 'cpTurnCardNudgeX',    yKey: 'cpTurnCardNudgeY',   minX: -400, maxX: 400, minY: -200, maxY: 200 },
         };
 
         function currentPosTarget() {

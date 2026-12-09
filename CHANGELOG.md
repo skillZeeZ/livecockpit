@@ -1,5 +1,13 @@
 # Changelog
 
+## LiveCockpit 0.1.17
+
+- **Abbiegehinweis von CarPlay (Apple/Google/Waze) frei verschiebbar:** Unter „Anzeigen verschieben"
+  gibt es jetzt das Ziel „Abbiegehinweis & ETA (CarPlay)". Es verschiebt die CarPlay-Safe-Area frei in
+  X/Y, sodass der Abbiegehinweis (und die ETA-Pille) z. B. nach links rücken – praktisch, wenn das
+  M-Logo mittig im Weg ist. Hinweis: Jede Änderung startet CarPlay einmal neu (einige Sekunden
+  entprellt), weil die Fläche neu ausgehandelt wird.
+
 ## LiveCockpit 0.1.16
 
 - **Schwedisch als neue Anzeigesprache:** Alle Menü- und Tacho-Texte gibt es jetzt auch auf Schwedisch

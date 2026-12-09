@@ -2,7 +2,7 @@
   "id": "livecockpit",
   "title": "LiveCockpit",
   "description": "LiveCockpit für BMW iDrive 7 (KOMBI4): große CarPlay-Karte im Kombiinstrument mit Aussparung um die Rundinstrumente, digitale Geschwindigkeit und Trip-Karte. Basiert auf Cockpit+ von Hyperionism (GPL-3.0).",
-  "version": "0.1.16",
+  "version": "0.1.17",
   "autostart": true,
   "internet": true,
   "license": "GPL-3.0-only",
@@ -1421,6 +1421,46 @@
       ]
     },
     {
+      "key": "cpTurnCardNudgeX",
+      "label": "Turn card X offset",
+      "type": "number",
+      "unit": "px",
+      "default": 0,
+      "steps": [
+        -120,
+        -90,
+        -60,
+        -40,
+        -20,
+        0,
+        20,
+        40,
+        60,
+        90,
+        120
+      ]
+    },
+    {
+      "key": "cpTurnCardNudgeY",
+      "label": "Turn card Y offset",
+      "type": "number",
+      "unit": "px",
+      "default": 0,
+      "steps": [
+        -120,
+        -90,
+        -60,
+        -40,
+        -20,
+        0,
+        20,
+        40,
+        60,
+        90,
+        120
+      ]
+    },
+    {
       "key": "nativeMapZoom",
       "label": "Small/native map zoom",
       "type": "choice",
@@ -1985,6 +2025,10 @@
         [
           "hud_all",
           "HUD telemetry & nav"
+        ],
+        [
+          "cp_turn_card",
+          "CarPlay turn card & ETA"
         ]
       ]
     },
