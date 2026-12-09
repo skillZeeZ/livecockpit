@@ -347,8 +347,9 @@ function effDisplayView(e) {
 // "BMW original" palette, sampled from the stock KOMBI4 on-board computer card.
 // remaining time in the arrival capsule: the green of the phone's own CarPlay pill
 const ETA_GREEN = '#34c759';
-// BMW original right cards (range, efficiency): first line, measured against the stock range card (oem2.jpeg)
-const OEM_CARD_TOP = 246;
+// BMW original right cards (range, efficiency): first line. A gentle drop below the original 150 for
+// breathing room under the ETA line; 246 (stock oem2.jpeg range card) sat far too low on the car.
+const OEM_CARD_TOP = 185;
 const OEM = {
     value: '#f4f5f7',
     label: '#c9ced6',
@@ -2084,6 +2085,9 @@ class OverlayRenderer {
                         this.lastRightWidgetKey = rwKey;
                     }
                 }
+                // Media-Fastpath darf nach einem Seitenwechsel nicht mehr greifen: Kontext leeren,
+                // sobald eine andere Seite (Trip/Reichweite, Effizienz, TPMS, Charging) aktiv ist.
+                if (rightWidgetPage !== 'media') this._lastMediaCtx = null;
                 this._setVisible('right_widget', true);
                 this._upload('right_widget');
             } else {
@@ -2760,6 +2764,12 @@ class OverlayRenderer {
         if (!lRw || !lRw.visible) return false;
         const now = typeof nowMs === 'number' && isFinite(nowMs) ? nowMs : Date.now();
         const media = mediaSnap || null;
+        // Beim BC-Umschalten hinkt lastSummary.rightWidgetPage dem Klick bis zum naechsten Full-Render
+        // hinterher; der Snapshot traegt den neuen bcStep aber sofort. Die aktuelle Seite daraus neu
+        // aufloesen und den Media-Fastpath stoppen, sobald sie nicht mehr 'media' ist - sonst bleibt
+        // Media kurz ueber der Trip/Reichweite-Karte stehen (Overlap beim Umschalten).
+        const isChargingNow = Boolean(this.lastSummary && this.lastSummary.isCharging);
+        if (resolveRightWidgetPage(s, media, isChargingNow, this._bcBase) !== 'media') return false;
         const showMediaBackdrop = s.mediaBackdrop !== false;
         const remKey = media && typeof media.remainSec === 'number' ? Math.ceil(media.remainSec) : -1;
         const totKey = media && typeof media.totalSec === 'number' ? Math.floor(media.totalSec) : -1;

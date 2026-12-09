@@ -1,5 +1,15 @@
 # Changelog
 
+## LiveCockpit 0.1.13
+
+- **Rechte Karten (Reichweite, Effizienz) wieder höher:** Sie saßen seit 0.1.10 deutlich zu tief
+  (an der Stock-Reichweitenkarte ausgerichtet). Jetzt nur noch dezent unter der ursprünglichen
+  Position, mit etwas Luft unter der Ankunftszeile.
+- **Media-Widget überlappt nicht mehr die Reichweiten-Karte beim Umschalten:** Beim Wechsel mit dem
+  Bordcomputer-Knopf blieb der Media-Inhalt gelegentlich kurz über der Trip/Reichweiten-Karte stehen,
+  weil der schnelle Media-Pfad noch in die rechte Ebene zeichnete. Er stoppt jetzt sofort, sobald eine
+  andere Seite aktiv ist.
+
 ## LiveCockpit 0.1.12
 
 - **Position von Abbiegehinweis und Pille aus Apple Maps / Google Maps im Menü wählbar**
