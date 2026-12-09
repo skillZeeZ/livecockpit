@@ -349,6 +349,7 @@ DE = {
     '5AU top lane bar': '5AU-Spurleiste oben',
     'Bottom ETA capsule': 'Ankunftszeit unten (ETA)',
     'Digital speed overlay': 'Digitale Geschwindigkeit',
+    'Digital speed (number + line)': 'Digitale Geschwindigkeit (Zahl + Strich)',
     'Cluster outer readouts': 'Randwerte im Kombi',
     'HUD telemetry & nav': 'HUD-Werte & Navi',
     'Move step size': 'Schrittweite',

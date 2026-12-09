@@ -1,5 +1,15 @@
 # Changelog
 
+## LiveCockpit 0.1.15
+
+- **M-Logo oben in der Mitte wieder sichtbar:** Die FullView-Karte deckte das originale M-Logo zwischen
+  den Rundinstrumenten ab. Die obere Maskenkante hat jetzt mittig (um x=960) eine kleine Aussparung, in der
+  das Original durchkommt (erste, am Auto noch feinzujustierende Fassung – Höhe/Breite der Aussparung in
+  `native/fullview-patch.js`, `topY`-Zeile). Bringt cluster-render 2.9.10 mit.
+- **„Anzeigen verschieben": Eintrag klarer benannt** – aus „Digitale Geschwindigkeit" wird „Digitale
+  Geschwindigkeit (Zahl + Strich)". Er verschiebt wie bisher die komplette Tempoanzeige samt zweigeteiltem
+  Strich und Einheit zusammen.
+
 ## LiveCockpit 0.1.14
 
 - **Media-Widget wird endlich wieder sauber allein angezeigt:** Es erschien nie für sich, sondern
