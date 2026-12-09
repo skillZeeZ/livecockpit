@@ -1,5 +1,5 @@
 {
-  "seq": 8,
+  "seq": 9,
   "vehicles": [
     {
       "code": "AB0FBC68E2D8",
@@ -16,6 +16,11 @@
       "code": "E3EB773B214F",
       "label": "5er G31",
       "added": "2026-12-08"
+    },
+    {
+      "code": "02A734839253",
+      "label": "",
+      "added": "2026-12-09"
     },
     {
       "code": "E43AEC5F4C47",
