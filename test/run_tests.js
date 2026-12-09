@@ -887,7 +887,7 @@ function inBox(x, y, box) {
 
             hu.ui.comp('TAB_GENERAL').emit('action', {});
             await wait(15);
-            hu.ui.comp('SET_UILANGUAGE').emit('action', { row: 3 }); // 'zh-TW' (row 1 = 'de' in LiveCockpit)
+            hu.ui.comp('SET_UILANGUAGE').emit('action', { row: 4 }); // 'zh-TW' (row 1 = 'de', row 2 = 'sv' in LiveCockpit)
             await wait(15);
             assert.strictEqual(hu.settings.get('uiLanguage'), 'zh-TW');
             hu.ui.comp('SET_UILANGUAGE').emit('action', { row: 0 }); // 'auto'
