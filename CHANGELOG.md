@@ -1,5 +1,13 @@
 # Changelog
 
+## LiveCockpit 0.1.14
+
+- **Media-Widget wird endlich wieder sauber allein angezeigt:** Es erschien nie für sich, sondern
+  immer über die Effizienz-Karte gelegt. Ursache war der schnelle Zeichen-Cache der Media-Karte, der
+  beim Zurückwechseln nur Titel- und Fortschrittsstreifen auffrischte und den Rest der zuvor
+  gezeichneten Effizienz-Karte stehen ließ. Der Cache wird jetzt verworfen, sobald eine andere Seite
+  gezeichnet wurde, sodass Media komplett neu und sauber aufgebaut wird.
+
 ## LiveCockpit 0.1.13
 
 - **Rechte Karten (Reichweite, Effizienz) wieder höher:** Sie saßen seit 0.1.10 deutlich zu tief

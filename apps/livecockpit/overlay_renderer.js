@@ -2085,9 +2085,13 @@ class OverlayRenderer {
                         this.lastRightWidgetKey = rwKey;
                     }
                 }
-                // Media-Fastpath darf nach einem Seitenwechsel nicht mehr greifen: Kontext leeren,
-                // sobald eine andere Seite (Trip/Reichweite, Effizienz, TPMS, Charging) aktiv ist.
-                if (rightWidgetPage !== 'media') this._lastMediaCtx = null;
+                // Sobald eine andere Seite (Trip/Reichweite, Effizienz, TPMS, Charging) in diese Ebene
+                // gezeichnet hat, Media-Zustand invalidieren:
+                //  - _lastMediaCtx, damit der Media-Fastpath nach einem Wechsel nicht mehr greift;
+                //  - _mediaBase, sonst stellt der Band-Copy-Cache beim Zurück auf Media nur Titel- und
+                //    Fortschritts-Streifen wieder her und laesst den Rest der fremden Seite (z. B.
+                //    Effizienz) stehen -> Media erscheint nie allein, sondern ueber der anderen Karte.
+                if (rightWidgetPage !== 'media') { this._lastMediaCtx = null; this._mediaBase = null; }
                 this._setVisible('right_widget', true);
                 this._upload('right_widget');
             } else {
