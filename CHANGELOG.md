@@ -1,5 +1,17 @@
 # Changelog
 
+## LiveCockpit 0.1.18
+
+- **Performance: deutlich weniger CPU-Last / weniger Ruckeln.** Der Renderer las bei **jedem** Frame
+  die cluster-render-Slot-Konfiguration frisch von der Disk (zwei Dateien parsen) – bei laufender
+  Spur-Animation bis zu 20×/Sekunde. Diese Konfiguration ändert sich zur Laufzeit praktisch nie, wird
+  jetzt gecacht (Refresh max. alle 2 s). Spürt man als flüssigere Wiedergabe (Musik ruckelt weniger)
+  und schnelleres Nachziehen der Maske hinter die Rundinstrumente nach dem Start.
+- **Abbiegehinweis rückt automatisch ein kleines Stück nach links.** Der Default für den CarPlay-
+  Abbiegehinweis-X-Versatz ist jetzt −20 px (≈ 0,3 cm), damit er nicht mittig unter dem M-Logo klebt.
+  Fein justierbar unter „Anzeigen verschieben" → „Abbiegehinweis & ETA (CarPlay)" (jetzt mit
+  −30/−10/+10-Zwischenschritten). Wer ihn mittig lassen will, stellt einfach wieder 0 ein.
+
 ## LiveCockpit 0.1.17
 
 - **Abbiegehinweis von CarPlay (Apple/Google/Waze) frei verschiebbar:** Unter „Anzeigen verschieben"

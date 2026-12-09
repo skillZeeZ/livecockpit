@@ -940,6 +940,7 @@ class OverlayRenderer {
         this.wazeShowing = false;
         this.lastWazeCheck = 0;
         this.lastCrStatusCheck = 0;
+        this.lastSlotCheck = 0;
         this.slotStatus = inspectClusterSlotConfig(this.confDir);
         this.bytesSent = 0;
         this.lastHudNavKey = '';
@@ -1083,6 +1084,17 @@ class OverlayRenderer {
 
     layerCount() {
         return Object.keys(this.layers).length;
+    }
+
+    // The cluster-render slot config is static at runtime (only the companion's
+    // activate/deactivate rewrites it). Re-reading + parsing two files on every
+    // render tick (up to 20x/s while a lane animation runs) is pure disk churn
+    // that starves the HU; cache it and refresh at most every 2s.
+    _inspectSlotThrottled(nowMs) {
+        if (nowMs - this.lastSlotCheck < 2000) return this.slotStatus;
+        this.lastSlotCheck = nowMs;
+        this.slotStatus = inspectClusterSlotConfig(this.confDir);
+        return this.slotStatus;
     }
 
     _readWazeStatus(nowMs) {
@@ -1284,7 +1296,7 @@ class OverlayRenderer {
         this._oemStyle = !settingsObj || settingsObj.clusterStyle !== 'cockpit';
         const now = typeof nowMs === 'number' && isFinite(nowMs) ? nowMs : Date.now();
         const s = settingsObj || {};
-        this.slotStatus = inspectClusterSlotConfig(this.confDir);
+        this._inspectSlotThrottled(now);
         const enabled = s.enabled !== false;
         const targetPref = s.displayTarget || 'both';
         const wantHud = enabled && (targetPref === 'both' || targetPref === 'hud');
