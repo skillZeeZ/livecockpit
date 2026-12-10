@@ -157,10 +157,16 @@ function testSharesBmwFontsReadablyAndRemovesThem() {
   fs.mkdirSync(crDir);
   fs.writeFileSync(path.join(src, 'BMWTARG.ttf'), Buffer.from('regular-font'));
   fs.writeFileSync(path.join(src, 'BMWTALG.ttf'), Buffer.from('light-font'));
+  // The whole HMI font dir is mirrored, not only the Regular/Light pair: any extra BMW face
+  // (bold/medium/drive-mode labels/... under whatever name) must be copied too, and ignored non-fonts.
+  fs.writeFileSync(path.join(src, 'BMWTABG.otf'), Buffer.from('bold-font'));
+  fs.writeFileSync(path.join(src, 'readme.txt'), Buffer.from('not-a-font'));
   const res = activate({ wocDir, crDir, skipSystemctl: true, fontSrcDir: src });
   assert.ok(res.status.includes('shared BMW fonts'), res.status);
   assert.strictEqual(fs.readFileSync(path.join(crDir, 'fonts', 'BMWTARG.ttf'), 'utf8'), 'regular-font');
   assert.strictEqual(fs.readFileSync(path.join(crDir, 'fonts', 'BMWTALG.ttf'), 'utf8'), 'light-font');
+  assert.strictEqual(fs.readFileSync(path.join(crDir, 'fonts', 'BMWTABG.otf'), 'utf8'), 'bold-font');
+  assert.strictEqual(fs.existsSync(path.join(crDir, 'fonts', 'readme.txt')), false, 'non-font not mirrored');
   if (process.platform !== 'win32') {
     assert.strictEqual(fs.statSync(path.join(crDir, 'fonts', 'BMWTARG.ttf')).mode & 0o777, 0o644);
     assert.strictEqual(fs.statSync(path.join(crDir, 'fonts')).mode & 0o777, 0o755);
@@ -191,7 +197,7 @@ function testAppRequiresAndSchema2Catalog() {
   const appJson = JSON.parse(fs.readFileSync(path.join(ROOT, 'apps', 'livecockpit', 'app.json'), 'utf8'));
   assert.strictEqual(appJson.requires['cluster-render'], '2.9.10');
   assert.strictEqual(appJson.requires['waze-on-cluster'], '2.9.11');
-  assert.strictEqual(appJson.requires['cockpit-fullview'], '1.2.0');
+  assert.strictEqual(appJson.requires['cockpit-fullview'], '1.2.1');
 
   const dryRes = childProcess.execFileSync(
     process.execPath,

@@ -1,7 +1,7 @@
 {
   "id": "cockpit-fullview",
   "kind": "tool",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "title": "LiveCockpit FullView",
   "description": "Configures waze-on-cluster for the 1632x720 FullView CarPlay map with LiveCockpit (reversible) and gives LiveCockpit read access to the car's own BMW cluster font",
   "author": "LiveCockpit (based on Hyperionism)",

@@ -1,5 +1,14 @@
 # Changelog
 
+## LiveCockpit 0.1.19
+
+- **Alle BMW-Fonts des Autos werden gespiegelt (FullView-Companion 1.2.1).** Bisher wurden nur
+  `BMWTARG.ttf` (Regular) + `BMWTALG.ttf` (Light) nach `/var/opt/cluster-render/fonts` kopiert. Jetzt
+  spiegelt die Companion **jede** TrueType/OpenType-Datei aus `/mnt/dataro/dataro2/hmi/common/font/`
+  – damit hat die native cluster-render-Textschicht genau die BMW-Faces, die sie für Tempo, Gang,
+  Reichweite und die Erlebniswahlschalter-Labels referenziert, egal wie sie auf dem Fahrzeug heißen.
+  Vollständig reversibel (deactivate entfernt die Kopien wieder).
+
 ## LiveCockpit 0.1.18
 
 - **Performance: deutlich weniger CPU-Last / weniger Ruckeln.** Der Renderer las bei **jedem** Frame

@@ -319,20 +319,38 @@ function restoreWazeFeatures(wocDir) {
 // BMW's stock fonts sit under /mnt/dataro/dataro2 (group mgu_data), which OAP apps cannot enter.
 // LiveCockpit looks in <crDir>/fonts first, so place a readable copy there (same car, no redistribution).
 var BMW_FONT_SRC_DIR = '/mnt/dataro/dataro2/hmi/common/font';
+// Kept for reference; LiveCockpit's own canvas text needs the Regular + Light faces, but the native
+// cluster-render text layer (speed, gear, range, Erlebniswahlschalter labels, ...) may reference any
+// of the HMI faces, so we mirror the whole font directory instead of only these two.
 var BMW_FONT_FILES = ['BMWTARG.ttf', 'BMWTALG.ttf'];
 
+function isFontFile(name) {
+  return /\.(ttf|otf|ttc)$/i.test(name);
+}
+
+// Mirror EVERY TrueType/OpenType face from the car's HMI font dir into <crDir>/fonts so the native
+// cluster-render text layer has the exact BMW faces it asks for by name (Regular/Light/Bold/Medium/
+// condensed/...), whatever they happen to be called on this vehicle. Same-car copy, no redistribution.
 function shareBmwFonts(crDir, opts) {
   var srcDir = (opts && opts.fontSrcDir) || process.env.COCKPIT_FONT_SRC_DIR || BMW_FONT_SRC_DIR;
   var res = { copied: 0, error: null };
   try {
     if (!fs.existsSync(crDir)) return res;
+    var names = [];
+    try {
+      names = fs.readdirSync(srcDir).filter(isFontFile);
+    } catch (e) {
+      // Source font dir absent/unreadable (e.g. bench/test without a car): stay silent.
+      return res;
+    }
     var dst = path.join(crDir, 'fonts');
-    for (var i = 0; i < BMW_FONT_FILES.length; i++) {
-      var from = path.join(srcDir, BMW_FONT_FILES[i]);
-      var to = path.join(dst, BMW_FONT_FILES[i]);
-      if (!fs.existsSync(from)) continue;
-      var size = fs.statSync(from).size;
-      if (fs.existsSync(to) && fs.statSync(to).size === size) continue;
+    for (var i = 0; i < names.length; i++) {
+      var from = path.join(srcDir, names[i]);
+      var to = path.join(dst, names[i]);
+      var st;
+      try { st = fs.statSync(from); } catch (e2) { continue; }
+      if (!st.isFile()) continue;
+      if (fs.existsSync(to) && fs.statSync(to).size === st.size) continue;
       mkdirp(dst);
       fs.chmodSync(dst, 493); // 0755
       fs.writeFileSync(to + '.tmp', fs.readFileSync(from));
@@ -348,7 +366,12 @@ function shareBmwFonts(crDir, opts) {
 
 function unshareBmwFonts(crDir) {
   var dst = path.join(crDir, 'fonts');
-  for (var i = 0; i < BMW_FONT_FILES.length; i++) safeUnlink(path.join(dst, BMW_FONT_FILES[i]));
+  try {
+    var names = fs.readdirSync(dst);
+    for (var i = 0; i < names.length; i++) {
+      if (isFontFile(names[i])) safeUnlink(path.join(dst, names[i]));
+    }
+  } catch (err) { /* dir absent: nothing to remove */ }
   try { if (fs.existsSync(dst) && fs.readdirSync(dst).length === 0) fs.rmdirSync(dst); } catch (err) { /* keep */ }
 }
 
