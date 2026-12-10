@@ -363,6 +363,10 @@ const OEM = {
     icon: [214, 220, 228, 255],
 };
 
+// Native KOMBI4 speed-unit grey (KI_CURSPEED_UNIT from bmw/id7/widget/KI_HUD_colorregistry.pbc).
+// The stock cluster draws the "km/h" unit in a muted grey, not white, next to the white speed digits.
+const KI_SPEED_UNIT = '#66666a';
+
 // --- Drive-mode theming engine -------------------------------------------------
 // The native KOMBI4 recolours its arcs / accents / mode labels per Erlebniswahlschalter
 // (verified from stock photos + bmw/id7/widget/KI_HUD_colorregistry.pbc). Value text and
@@ -3852,7 +3856,8 @@ class OverlayRenderer {
                 drawTextClean(cv, valStr, L.digitRight, L.digitY, sz, OEM.value, { font: fKey, align: 'right' });
             }
             if (unitStr) {
-                drawTextClean(cv, unitStr, L.unitRight, L.unitY, L.unitSz, OEM.value, { font: 'label', align: 'right' });
+                // native cluster draws the km/h unit in a muted grey (KI_CURSPEED_UNIT), digits stay white
+                drawTextClean(cv, unitStr, L.unitRight, L.unitY, L.unitSz, KI_SPEED_UNIT, { font: 'label', align: 'right' });
             }
         } else if (unitStr) {
             const padX = plateOn ? 16 : 10;
