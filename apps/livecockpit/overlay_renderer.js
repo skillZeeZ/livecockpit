@@ -1056,18 +1056,21 @@ class OverlayRenderer {
         this.bezelMaskMode = maskModeNum === 1 ? 'dials' : (maskModeNum === 2 ? 'center' : (maskModeNum === 3 ? 'standby' : 'off'));
         if (!this.cr) return;
 
-        // M-logo cutout pocket is a shader variant of dials mode (mask_mode 1):
-        // the host encodes "pocket on" as +10 (-> 11) so cluster-render keeps the
-        // top-centre stock M-logo visible. Only meaningful in dials mode; default on.
-        const sendMaskMode = (maskModeNum === 1 && mlogoOn !== false) ? 11 : maskModeNum;
-        const key = effectiveMode + '|' + sendMaskMode + '|' + featherPx + '|' + (this.crHostMask ? '1' : '0');
+        // M-logo cutout pocket: the top-centre stock M-logo is kept visible by cutting a
+        // pocket into the dials mask. mask_mode STAYS 1 so any cluster-render shader (incl.
+        // an older one that does not know the pocket) still renders full dials and NEVER the
+        // small centre mask; the pocket flag rides on mask_feather (+200). The 2.9.12+ shader
+        // decodes the +200 and cuts the pocket; older shaders clamp the feather and simply omit
+        // the pocket. Only meaningful in dials mode; default on.
+        const sendFeather = (maskModeNum === 1 && mlogoOn !== false) ? featherPx + 200 : featherPx;
+        const key = effectiveMode + '|' + maskModeNum + '|' + sendFeather + '|' + (this.crHostMask ? '1' : '0');
         if (key === this.hostConfigKey) return;
         this.hostConfigKey = key;
 
         if (wantsHost) {
             if (typeof this.cr.host === 'function') {
                 const hostOpts = maskModeNum > 0
-                    ? Object.assign(this._fullviewHostRect(), { mask_mode: sendMaskMode, mask_feather: featherPx })
+                    ? Object.assign(this._fullviewHostRect(), { mask_mode: maskModeNum, mask_feather: sendFeather })
                     : this._fullviewHostRect();
                 this.cr.host('panel', hostOpts);
             }

@@ -3306,7 +3306,7 @@ function inBox(x, y, box) {
         assert.strictEqual(appSpec.id, 'livecockpit');
         assert.strictEqual(appSpec.title, 'LiveCockpit');
         assert.strictEqual(appSpec.loggingId, 'LVCK');
-        assert.strictEqual(appSpec.requires && appSpec.requires['cluster-render'], '2.9.11');
+        assert.strictEqual(appSpec.requires && appSpec.requires['cluster-render'], '2.9.12');
         assert.strictEqual(appSpec.requires && appSpec.requires['waze-on-cluster'], '2.9.11');
         assert.strictEqual(appSpec.requires && appSpec.requires['cockpit-fullview'], '1.2.1');
         assert(!appSpec.npmFiles, 'jpeg_decoder.js must be bundled directly without npmFiles');
@@ -3455,7 +3455,7 @@ function inBox(x, y, box) {
         r1.connect();
         await wait(50);
 
-        // 1a. Default fullview_dials -> hosts 1632x540 (y=76..616) with mask_mode=11 (M-logo pocket on by default), mask_feather=52, ZERO effect layers, speed ON (auto)
+        // 1a. Default fullview_dials -> hosts 1632x540 (y=76..616) with mask_mode=1, mask_feather=252 (52 + 200 M-logo pocket flag), ZERO effect layers, speed ON (auto)
         r1.render(model, { enabled: true }, 1000);
         await wait(50);
 
@@ -3463,23 +3463,25 @@ function inBox(x, y, box) {
         assert(hostOps1.length >= 1, 'fullview_dials must host map on panel');
         const lastHost1 = hostOps1[hostOps1.length - 1];
         assert.deepStrictEqual({ into: lastHost1.into, x: lastHost1.x, y: lastHost1.y, w: lastHost1.w, h: lastHost1.h, mask_mode: lastHost1.mask_mode, mask_feather: lastHost1.mask_feather }, {
-            into: 'panel', x: 144, y: 76, w: 1632, h: 540, mask_mode: 11, mask_feather: 52,
+            into: 'panel', x: 144, y: 76, w: 1632, h: 540, mask_mode: 1, mask_feather: 252,
         });
-        // 1a2. showMLogo off -> base dials mask without the +10 M-logo-pocket flag
+        // 1a2. showMLogo off -> base dials mask (mask_mode 1) with base feather, no +200 pocket flag
         r1.render(model, { enabled: true, showMLogo: false }, 1050);
         await wait(50);
-        assert.strictEqual(env1.ops.filter((o) => o.op === 'host').pop().mask_mode, 1, 'showMLogo off -> plain dials mask_mode 1');
+        const hostOff = env1.ops.filter((o) => o.op === 'host').pop();
+        assert.strictEqual(hostOff.mask_mode, 1, 'dials mask_mode stays 1 regardless of M-logo');
+        assert.strictEqual(hostOff.mask_feather, 52, 'showMLogo off -> base feather 52 (no +200 pocket flag)');
         assert.strictEqual(env1.ops.some((o) => o.op === 'layer' && o.kind === 'effect'), false, 'must NEVER create separate effect mask layer');
         assert.strictEqual(r1.lastSummary.bezelMaskMode, 'dials');
         assert.strictEqual(r1.lastSummary.showClusterSpeed, true, 'speed overlay auto-enables in calibrated fullview_dials mode');
 
-        // 1b. Legacy fullview normalizes to fullview_dials (mask_mode = 11 with default M-logo pocket, feather tight = 36)
+        // 1b. Legacy fullview normalizes to fullview_dials (mask_mode = 1, feather tight 36 + 200 pocket flag = 236)
         r1.render(model, { enabled: true, mapHostMode: 'fullview', mapBezelFeather: 'tight' }, 1600);
         await wait(50);
         const hostOps2 = env1.ops.filter((o) => o.op === 'host');
         const lastHost2 = hostOps2[hostOps2.length - 1];
-        assert.strictEqual(lastHost2.mask_mode, 11);
-        assert.strictEqual(lastHost2.mask_feather, 36);
+        assert.strictEqual(lastHost2.mask_mode, 1);
+        assert.strictEqual(lastHost2.mask_feather, 236);
         assert.strictEqual(r1.lastSummary.hostModeActive, 'fullview_dials');
         assert.strictEqual(r1.lastSummary.showClusterSpeed, true);
 
@@ -3488,15 +3490,15 @@ function inBox(x, y, box) {
         await wait(50);
         const hostOps3 = env1.ops.filter((o) => o.op === 'host');
         const lastHost3 = hostOps3[hostOps3.length - 1];
-        assert.strictEqual(lastHost3.mask_mode, 11);
-        assert.strictEqual(lastHost3.mask_feather, 84);
+        assert.strictEqual(lastHost3.mask_mode, 1);
+        assert.strictEqual(lastHost3.mask_feather, 284);
 
         // 1c2. Custom feather width ('custom' + mapBezelFeatherCustomPx = 44 -> sends mask_feather: 44)
         r1.render(model, { enabled: true, mapHostMode: 'fullview_dials', mapBezelFeather: 'custom', mapBezelFeatherCustomPx: 44 }, 2000);
         await wait(50);
         const hostCustom = env1.ops.filter((o) => o.op === 'host').pop();
-        assert.strictEqual(hostCustom.mask_mode, 11);
-        assert.strictEqual(hostCustom.mask_feather, 44);
+        assert.strictEqual(hostCustom.mask_mode, 1);
+        assert.strictEqual(hostCustom.mask_feather, 244);
         assert.strictEqual(r1.lastSummary.mapFeatherPx, 44);
 
         // 1d. Center Small Map ('center_panel' / legacy 'center'):

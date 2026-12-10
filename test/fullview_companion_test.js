@@ -195,7 +195,7 @@ function testActivateNoOpWhenWazeAbsent() {
 
 function testAppRequiresAndSchema2Catalog() {
   const appJson = JSON.parse(fs.readFileSync(path.join(ROOT, 'apps', 'livecockpit', 'app.json'), 'utf8'));
-  assert.strictEqual(appJson.requires['cluster-render'], '2.9.11');
+  assert.strictEqual(appJson.requires['cluster-render'], '2.9.12');
   assert.strictEqual(appJson.requires['waze-on-cluster'], '2.9.11');
   assert.strictEqual(appJson.requires['cockpit-fullview'], '1.2.1');
 
@@ -413,7 +413,7 @@ function testFullviewUpstreamPatcherAndExtraCatalog() {
   );
 
   const res = patchIdriveApps(idriveRoot);
-  assert.strictEqual(res.clusterRenderVersion, '2.9.11');
+  assert.strictEqual(res.clusterRenderVersion, '2.9.12');
   assert.strictEqual(res.wazeOnClusterVersion, '2.9.11');
   assert.strictEqual(res.robertnWazeAppVersion, '2.9.11');
   assert.strictEqual(fs.readFileSync(path.join(crDir, 'kit', 'yuv_atlas.cpp'), 'utf8'), origAtlas, 'kit/yuv_atlas.cpp must stay untouched for upstream TraceGpu shader hash parity');
@@ -520,7 +520,7 @@ function testOverlayRendererFullviewMapHost() {
   r.render(model, { enabled: true, clusterSlotMode: 'panel_only', mapHostMode: 'fullview_dials' }, 960);
   assert.strictEqual(r.lastSummary.showClusterSpeed, false, 'cold-boot guard must suppress auto speed before map hosting is live');
 
-  // 1b. Once hosting reports live, default fullview_dials sends cropped 1632x540 (y=76..616) mask_mode: 11
+  // 1b. Once hosting reports live, default fullview_dials sends cropped 1632x540 (y=76..616) mask_mode: 1 (dials) with a +200 M-logo-pocket feather flag
   //     (dials mask + M-logo cutout pocket, on by default) and auto-enables speed overlay
   r.cr.emit('hosting', 'map', { state: 'live' });
   r.render(model, { enabled: true, clusterSlotMode: 'panel_only', mapHostMode: 'fullview_dials' }, 1000);
@@ -528,31 +528,32 @@ function testOverlayRendererFullviewMapHost() {
   const lastHost = calls.hosts[calls.hosts.length - 1];
   assert.strictEqual(lastHost.into, 'panel');
   assert.deepStrictEqual(lastHost.opts, {
-    target: 'map', x: 144, y: 76, w: 1632, h: 540, src_x: 0, src_y: 50, src_w: 1088, src_h: 360, shown: 1, mask_mode: 11, mask_feather: 52
+    target: 'map', x: 144, y: 76, w: 1632, h: 540, src_x: 0, src_y: 50, src_w: 1088, src_h: 360, shown: 1, mask_mode: 1, mask_feather: 252
   });
   assert.strictEqual(calls.effects.length, 0, 'video-shader cutout must NOT create any separate effect layer');
   assert.strictEqual(r.lastSummary.bezelMaskMode, 'dials');
   assert.strictEqual(r.lastSummary.showClusterSpeed, true, 'speed overlay auto-enables in calibrated fullview_dials mode once map is live');
 
-  // 1b2. showMLogo off -> plain dials mask without the +10 M-logo-pocket flag
+  // 1b2. showMLogo off -> plain dials mask (mask_mode 1) with the BASE feather, no +200 pocket flag
   r.render(model, { enabled: true, clusterSlotMode: 'panel_only', mapHostMode: 'fullview_dials', showMLogo: false }, 1020);
-  assert.strictEqual(calls.hosts[calls.hosts.length - 1].opts.mask_mode, 1, 'showMLogo off -> plain dials mask_mode 1');
+  assert.strictEqual(calls.hosts[calls.hosts.length - 1].opts.mask_mode, 1, 'dials mask_mode stays 1 regardless of M-logo');
+  assert.strictEqual(calls.hosts[calls.hosts.length - 1].opts.mask_feather, 52, 'showMLogo off -> base feather 52 (no +200 pocket flag)');
 
-  // 2. Legacy fullview normalizes to fullview_dials (mask_mode: 11 with default M-logo pocket) and adjusts tight/wide feathering
+  // 2. Legacy fullview normalizes to fullview_dials (mask_mode stays 1; M-logo pocket rides on +200 feather) and adjusts tight/wide feathering
   r.render(model, { enabled: true, clusterSlotMode: 'panel_only', mapHostMode: 'fullview', mapBezelFeather: 'tight' }, 1040);
-  assert.strictEqual(calls.hosts[calls.hosts.length - 1].opts.mask_mode, 11);
-  assert.strictEqual(calls.hosts[calls.hosts.length - 1].opts.mask_feather, 36);
+  assert.strictEqual(calls.hosts[calls.hosts.length - 1].opts.mask_mode, 1);
+  assert.strictEqual(calls.hosts[calls.hosts.length - 1].opts.mask_feather, 236);
   assert.strictEqual(r.lastSummary.hostModeActive, 'fullview_dials');
   assert.strictEqual(r.lastSummary.showClusterSpeed, true);
 
   r.render(model, { enabled: true, clusterSlotMode: 'panel_only', mapHostMode: 'fullview_dials', mapBezelFeather: 'wide' }, 1080);
-  assert.strictEqual(calls.hosts[calls.hosts.length - 1].opts.mask_mode, 11);
-  assert.strictEqual(calls.hosts[calls.hosts.length - 1].opts.mask_feather, 84);
+  assert.strictEqual(calls.hosts[calls.hosts.length - 1].opts.mask_mode, 1);
+  assert.strictEqual(calls.hosts[calls.hosts.length - 1].opts.mask_feather, 284);
 
   // 2b. Custom feather width ('custom' + mapBezelFeatherCustomPx = 44 -> sends mask_feather: 44)
   r.render(model, { enabled: true, clusterSlotMode: 'panel_only', mapHostMode: 'fullview_dials', mapBezelFeather: 'custom', mapBezelFeatherCustomPx: 44 }, 1090);
-  assert.strictEqual(calls.hosts[calls.hosts.length - 1].opts.mask_mode, 11);
-  assert.strictEqual(calls.hosts[calls.hosts.length - 1].opts.mask_feather, 44);
+  assert.strictEqual(calls.hosts[calls.hosts.length - 1].opts.mask_mode, 1);
+  assert.strictEqual(calls.hosts[calls.hosts.length - 1].opts.mask_feather, 244);
 
   // 3. Center Small Map ('center_panel' / legacy 'center') unhosts map to native 0x100 (authentic OEM trapezoid cutout)
   // while keeping panel 0x203 active (outer vitals + self-drawn BC right_widget) and NOT auto-enabling redrawn speed!
