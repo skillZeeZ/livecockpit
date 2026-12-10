@@ -420,10 +420,13 @@ function bmwSpeedLayout(sz, ruleAnim) {
     const a = clamp(typeof ruleAnim === 'number' && isFinite(ruleAnim) ? ruleAnim : 0, 0, 1);
     const ruleFrac = G.ruleAbove + (G.ruleBelow - G.ruleAbove) * a;
     const shift = (G.digitShift || 0) * a;   // digit/unit move up a touch as the rule goes below
+    // km/h sits as a superscript (up) in Eco; in the other modes it drops down to the number's
+    // own line level, so it rides from unitBaseline (a=0) to the digit baseline (a=1).
+    const unitFrac = G.unitBaseline + (G.digitBaseline - G.unitBaseline) * a;
     return {
         w: r(G.w), h: r(G.h),
         digitY: r(G.digitBaseline - shift), digitRight: r(G.digitRight),
-        unitRight: r(G.unitRight), unitY: r(G.unitBaseline - shift), unitSz: bmwSpeedUnitSize(sz),
+        unitRight: r(G.unitRight), unitY: r(unitFrac - shift), unitSz: bmwSpeedUnitSize(sz),
         ruleY: r(ruleFrac), ruleX0: r(G.ruleX0), ruleX1: r(G.ruleX1),
     };
 }
@@ -654,6 +657,18 @@ function drawTextClean(cv, str, x, y, size, color, opts) {
     const o = Object.assign({ literal: true }, opts || {});
     cv.text(str, x + 1, y + 2, size, [2, 5, 10, 185], o);
     cv.text(str, x, y + 1, size, [2, 5, 10, 135], o);
+    return cv.text(str, x, y, size, color, o);
+}
+
+// Fatter, slightly rounder text: paint the fill colour a few times at 1px offsets so the strokes
+// thicken and the corners soften (a faux-heavy cut), over a soft drop shadow.
+function drawFatText(cv, str, x, y, size, color, align) {
+    const o = { literal: true, align: align || 'left' };
+    cv.text(str, x + 1, y + 2, size, [0, 2, 6, 120], o);   // soft drop shadow
+    cv.text(str, x - 1, y, size, color, o);
+    cv.text(str, x + 1, y, size, color, o);
+    cv.text(str, x, y - 1, size, color, o);
+    cv.text(str, x, y + 1, size, color, o);
     return cv.text(str, x, y, size, color, o);
 }
 
@@ -2141,7 +2156,9 @@ class OverlayRenderer {
                     this.mediaMarqueeActive = false;
                     const gmLabel = t.driveModeLabel || (this._lastDriveMode ? this._lastDriveMode.toUpperCase() : '');
                     const gmGear = t.stage ? String(t.stage) : '';
-                    const gmAccent = this.driveTheme ? this.driveTheme.accent : OEM.value;
+                    // label colour: blue accent only for the blue-family modes (Eco/Electric); white otherwise (Sport/Comfort)
+                    const gmBlueFamily = (this._lastDriveMode === 'eco' || this._lastDriveMode === 'electric');
+                    const gmAccent = (gmBlueFamily && this.driveTheme) ? this.driveTheme.accent : OEM.value;
                     const gmGearSz = clamp(Math.round(((layoutState.widgets.speed && layoutState.widgets.speed.fontSize) || 84) * speedScale * (speedFontStyle === 'bmw' ? BMW_SPEED_SCALE : 1)), 48, 112);
                     const gmFontKey = speedFontKey(speedFontStyle);
                     // mirror the speed block: same rule length/height + gear baseline, anchored to the speed layer
@@ -2500,18 +2517,18 @@ class OverlayRenderer {
             cv.text(gearStr, gearRightX + 2, gearBaseY + 3, gSz, [0, 1, 4, 150], go);
             drawTextBoldShadow(cv, gearStr, gearRightX, gearBaseY, gSz, OEM.value, { font: gearFontKey || 'num', align: 'right' });
         }
-        // mode label: tight 2 lines (pitch ~ one cap height), heavier cut, drive-theme accent
+        // mode label: tight 2 lines, fat/rounded cut; colour is passed in (blue for Eco/Electric, white else)
         const lblSz = 27;
         const col = accent || OEM.value;
         let l1 = (modeLabel || '').trim(), l2 = '';
         if (/ INDIVIDUAL$/.test(l1)) { l2 = 'INDIVIDUAL'; l1 = l1.replace(/ INDIVIDUAL$/, ''); }
-        const midY = gearBaseY - Math.round(gSz * 0.34);   // vertical centre of the gear
-        if (l1 && l2) {
-            drawTextBoldShadow(cv, l1, x0, midY - 2, lblSz, col, { font: 'heavy', align: 'left' });
-            drawTextBoldShadow(cv, l2, x0, midY + lblSz + 2, lblSz, col, { font: 'heavy', align: 'left' });
-        } else if (l1) {
-            drawTextBoldShadow(cv, l1, x0, midY + Math.round(lblSz / 2), lblSz, col, { font: 'heavy', align: 'left' });
-        }
+        const pitch = lblSz;                               // tight line pitch
+        const gearCenterY = gearBaseY - Math.round(gSz * 0.34);
+        const labelBelow = ruleY < gearCenterY;            // rule above the gear (Eco) -> label hugs under it
+        // first-line baseline: just under the rule when it is above; at the gear's own line when the rule is below
+        const line1 = labelBelow ? (ruleY + lblSz + 4) : ((ruleY - 6) - (l2 ? pitch : 0));
+        if (l1) drawFatText(cv, l1, x0, line1, lblSz, col, 'left');
+        if (l2) drawFatText(cv, l2, x0, line1 + pitch, lblSz, col, 'left');
         // rule: same length as the speed rule, notch mirrored to the left (~0.25 of 0.74)
         paintBmwSpeedRule(cv, ruleY, x0, x0 + ruleW, OEM.rule, 0.25);
     }
