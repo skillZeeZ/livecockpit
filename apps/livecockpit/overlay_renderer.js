@@ -446,6 +446,10 @@ function paintBmwCardRule(cv, x0, y, w, col) {
     }
 }
 
+// The speed/gear rule is grey in every mode except Sport, where it is white (matches the native).
+const OEM_RULE_SPORT = [248, 250, 252, 235];
+function ruleColorFor(mode) { return mode === 'sport' ? OEM_RULE_SPORT : OEM.rule; }
+
 /** OEM speed rule: one line on a single height, slanted notch ("\") at notchAt. */
 function paintBmwSpeedRule(cv, y, x0, x1, col, notchAtOpt) {
     const G = BMW_SPEED_GEOM;
@@ -1852,7 +1856,7 @@ class OverlayRenderer {
                 if (gpuTextOn) {
                     if (speedPlate !== 'none' || showSpdUnit) {
                         const lSpd = this._ensureOrLocal('speed', Object.assign({ target: 'panel', visible: true, z: 11 }, spRect));
-                        const spKey = ['GPU', spdFmt.unit, effFontSz, speedFontStyle, showSpdUnit ? 1 : 0, speedPlate, spRect.w, spRect.h, (bmwSpd ? Math.round(this._speedRuleAnim * 24) : 0)].join('|');
+                        const spKey = ['GPU', spdFmt.unit, effFontSz, speedFontStyle, showSpdUnit ? 1 : 0, speedPlate, spRect.w, spRect.h, (bmwSpd ? Math.round(this._speedRuleAnim * 24) + (this._lastDriveMode === 'sport' ? 's' : '') : 0)].join('|');
                         if (spKey !== lSpd._renderedKey || (this.cr && !lSpd.prevBuf)) {
                             this._paintClusterSpeed(lSpd.cv, spdFmt, showSpdUnit, effFontSz, speedPlate, speedFontStyle, true);
                             lSpd._renderedKey = spKey;
@@ -1865,7 +1869,7 @@ class OverlayRenderer {
                 } else {
                     this._setSpeedGpuVisible(false);
                     const lSpd = this._ensureOrLocal('speed', Object.assign({ target: 'panel', visible: true, z: 12 }, spRect));
-                    const spKey = [spdFmt.value, spdFmt.unit, effFontSz, speedFontStyle, showSpdUnit ? 1 : 0, speedPlate, spRect.w, spRect.h, (bmwSpd ? Math.round(this._speedRuleAnim * 24) : 0)].join('|');
+                    const spKey = [spdFmt.value, spdFmt.unit, effFontSz, speedFontStyle, showSpdUnit ? 1 : 0, speedPlate, spRect.w, spRect.h, (bmwSpd ? Math.round(this._speedRuleAnim * 24) + (this._lastDriveMode === 'sport' ? 's' : '') : 0)].join('|');
                     if (spKey !== lSpd._renderedKey || (this.cr && !lSpd.prevBuf)) {
                         this._paintClusterSpeed(lSpd.cv, spdFmt, showSpdUnit, effFontSz, speedPlate, speedFontStyle, false);
                         lSpd._renderedKey = spKey;
@@ -2165,7 +2169,7 @@ class OverlayRenderer {
                     const gmL = bmwSpeedLayout(gmGearSz, this._speedRuleAnim);
                     const spR = (this._lastSpeedCtx && this._lastSpeedCtx.spRect) || null;
                     const gmYOff = spR ? (spR.y - lRw.rect.y) : Math.round((lRw.rect.h - gmL.h) / 2);
-                    const rwKey = 'G|' + [gmLabel, gmGear, gmAccent, gmGearSz, gmFontKey, gmYOff, Math.round(this._speedRuleAnim * 24)].join('|');
+                    const rwKey = 'G|' + [gmLabel, gmGear, gmAccent, gmGearSz, gmFontKey, gmYOff, this._lastDriveMode, Math.round(this._speedRuleAnim * 24)].join('|');
                     if (rwKey !== this.lastRightWidgetKey || !lRw.prevBuf) {
                         this._paintGearModeBlock(lRw.cv, gmLabel, gmGear, gmAccent, gmGearSz, gmFontKey, gmL, gmYOff);
                         this.lastRightWidgetKey = rwKey;
@@ -2527,10 +2531,11 @@ class OverlayRenderer {
         const labelBelow = ruleY < gearCenterY;            // rule above the gear (Eco) -> label hugs under it
         // first-line baseline: just under the rule when it is above; at the gear's own line when the rule is below
         const line1 = labelBelow ? (ruleY + lblSz + 4) : ((ruleY - 6) - (l2 ? pitch : 0));
-        if (l1) drawFatText(cv, l1, x0, line1, lblSz, col, 'left');
-        if (l2) drawFatText(cv, l2, x0, line1 + pitch, lblSz, col, 'left');
-        // rule: same length as the speed rule, notch mirrored to the left (~0.25 of 0.74)
-        paintBmwSpeedRule(cv, ruleY, x0, x0 + ruleW, OEM.rule, 0.25);
+        const lblOpts = { literal: true, align: 'left' };
+        if (l1) drawTextClean(cv, l1, x0, line1, lblSz, col, lblOpts);
+        if (l2) drawTextClean(cv, l2, x0, line1 + pitch, lblSz, col, lblOpts);
+        // rule: same length as the speed rule, white in Sport / grey otherwise; notch mirrored to the left
+        paintBmwSpeedRule(cv, ruleY, x0, x0 + ruleW, ruleColorFor(this._lastDriveMode), 0.25);
     }
 
     _paintGearNextToD(cv, digitStr) {
@@ -3951,7 +3956,7 @@ class OverlayRenderer {
             // drawn exactly over the stock KOMBI4 speed (see BMW_SPEED_GEOM); the rule slides
             // above the digits in Eco and below them in the other modes (this._speedRuleAnim).
             const L = bmwSpeedLayout(sz, this._speedRuleAnim);
-            paintBmwSpeedRule(cv, L.ruleY, L.ruleX0, Math.min(cv.w, L.ruleX1), OEM.rule);
+            paintBmwSpeedRule(cv, L.ruleY, L.ruleX0, Math.min(cv.w, L.ruleX1), ruleColorFor(this._lastDriveMode));
             if (!skipDigits) {
                 drawTextClean(cv, valStr, L.digitRight, L.digitY, sz, OEM.value, { font: fKey, align: 'right' });
             }
