@@ -245,7 +245,7 @@ const GEAR_D_BASE = { x: 1461, y: 650, w: 26, h: 56 };
 // Native-style drive-mode + gear block (center-right: "COMFORT ... P" with the sliding rule),
 // redrawn by LiveCockpit for FullView map mode where the stock block is hidden. Position estimated
 // from the stock photos; tune on-car (nudge gear_mode / layout). w covers label (left) .. gear (right).
-const GEAR_MODE_BASE = { x: 1216, y: 330, w: 300, h: 80 };
+const GEAR_MODE_BASE = { x: 1232, y: 300, w: 320, h: 150 };
 // Compact stacked OEM 'CABIN' micro-header + HVAC-colored interior temp between gear_d (1461..1487) and stock ambient (+57°F at 1540+)
 const CABIN_TEMP_BASE = { x: 1488, y: 654, w: 51, h: 50 };
 const BRAKE_RAIL_BASE = { x: 1280, y: 609, w: 296, h: 31 };
@@ -1888,9 +1888,12 @@ class OverlayRenderer {
                 const gmLabel = t.driveModeLabel || (this._lastDriveMode ? this._lastDriveMode.toUpperCase() : '');
                 const gmGear = t.stage ? String(t.stage) : '';
                 const gmAccent = this.driveTheme ? this.driveTheme.accent : OEM.value;
-                const gmKey = [gmLabel, gmGear, gmAccent, gmRect.w, gmRect.h, Math.round(this._speedRuleAnim * 24)].join('|');
+                // gear stage as large as the speed digits, in the same font
+                const gmGearSz = clamp(Math.round(((layoutState.widgets.speed && layoutState.widgets.speed.fontSize) || 84) * speedScale * (speedFontStyle === 'bmw' ? BMW_SPEED_SCALE : 1)), 48, 112);
+                const gmFontKey = speedFontKey(speedFontStyle);
+                const gmKey = [gmLabel, gmGear, gmAccent, gmGearSz, gmFontKey, gmRect.w, gmRect.h, Math.round(this._speedRuleAnim * 24)].join('|');
                 if (gmKey !== lGm._renderedKey || (this.cr && !lGm.prevBuf)) {
-                    this._paintGearModeBlock(lGm.cv, gmLabel, gmGear, gmAccent);
+                    this._paintGearModeBlock(lGm.cv, gmLabel, gmGear, gmAccent, gmGearSz, gmFontKey);
                     lGm._renderedKey = gmKey;
                 }
                 this._setVisible('gear_mode', true);
@@ -2485,17 +2488,31 @@ class OverlayRenderer {
         }
     }
 
-    // Native-style drive-mode + gear block ("COMFORT ... P") with the same sliding rule as the speed:
-    // rule above the text in Eco, below it in the other modes, number/label shifting minimally in sync.
-    // Colours/positions are a first pass to tune on-car (GEAR_MODE_BASE, the H-fractions below).
-    _paintGearModeBlock(cv, modeLabel, gearStr, accent) {
+    // Native-style drive-mode + gear block ("ECO PRO / INDIVIDUAL   D") with the same sliding rule as
+    // the speed. The gear stage is drawn as large as the speed digits (gearSz) with a soft shadow; the
+    // mode label splits "... INDIVIDUAL" onto a second line; both shift minimally with the rule.
+    // Positions are fractions of the layer (tune via GEAR_MODE_BASE / the H-fractions).
+    _paintGearModeBlock(cv, modeLabel, gearStr, accent, gearSz, gearFontKey) {
         cv.clear(COL.clear);
         const a = clamp(this._speedRuleAnim, 0, 1);
         const W = cv.w, H = cv.h;
-        const tY = Math.round(H * 0.58) - Math.round(H * 0.05 * a);   // text baseline, shifts up a touch when rule is below
-        const ruleY = Math.round(H * 0.20 + (H * 0.80 - H * 0.20) * a);  // slides above(0) <-> below(1) the text
-        if (modeLabel) drawTextClean(cv, modeLabel, 2, tY, 22, accent || OEM.value, { font: 'bold', align: 'left' });
-        if (gearStr) drawTextClean(cv, gearStr, W - 2, tY, 34, OEM.value, { font: 'num', align: 'right' });
+        const shiftY = Math.round(H * 0.035 * a);   // text nudges up a touch when the rule slides below
+        // large gear stage (as big as the speed), right-aligned, white with a soft shadow
+        const gSz = clamp(Math.round(gearSz || 84), 48, 112);
+        if (gearStr) drawTextBoldShadow(cv, gearStr, W - 2, Math.round(H * 0.66) - shiftY, gSz, OEM.value, { font: gearFontKey || 'num', align: 'right' });
+        // mode label (drive-theme accent, shadowed): split "... INDIVIDUAL" onto a 2nd line
+        const lblSz = 23;
+        const col = accent || OEM.value;
+        let l1 = (modeLabel || '').trim(), l2 = '';
+        if (/ INDIVIDUAL$/.test(l1)) { l2 = 'INDIVIDUAL'; l1 = l1.replace(/ INDIVIDUAL$/, ''); }
+        if (l1 && l2) {
+            drawTextBoldShadow(cv, l1, 2, Math.round(H * 0.44) - shiftY, lblSz, col, { font: 'bold', align: 'left' });
+            drawTextBoldShadow(cv, l2, 2, Math.round(H * 0.70) - shiftY, lblSz, col, { font: 'bold', align: 'left' });
+        } else if (l1) {
+            drawTextBoldShadow(cv, l1, 2, Math.round(H * 0.57) - shiftY, lblSz, col, { font: 'bold', align: 'left' });
+        }
+        // rule slides above(0) <-> below(1) the block, like the speed rule
+        const ruleY = Math.round(H * 0.14 + (H * 0.86 - H * 0.14) * a);
         paintBmwSpeedRule(cv, ruleY, 2, W - 2, OEM.rule);
     }
 
