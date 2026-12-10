@@ -2857,6 +2857,14 @@ class OverlayRenderer {
      * LiveCockpit "BMW original" trip card, modelled on the stock KOMBI4 on-board computer card:
      * white BMW type, no colour tags, no caps; a headline value over a thin rule, then icon rows.
      */
+    // Themed copy of the OEM card palette for the current drive mode: the accent / accentRgba
+    // follow the Erlebniswahlschalter (eco blue, sport red, comfort amber, electric cyan) while
+    // value text stays pure white, matching the native KOMBI4 BC cards.
+    _themedOem() {
+        const th = this.driveTheme || DEFAULT_DRIVE_THEME;
+        return { value: th.value || '#ffffff', label: OEM.label, rule: OEM.rule, accent: th.accent, accentRgba: th.accentRgba, icon: OEM.icon };
+    }
+
     _paintRightTripOem(cv, t, hero, profile, units, eff) {
         cv.clear(COL.clear);
         // sizes measured from the stock card in the car (cap height ~27 px on the 1920x720 cluster)
@@ -2935,35 +2943,37 @@ class OverlayRenderer {
         const putVal = (str, x, y, size, col) => put(str, x, y, size, col, 'value');
         const unitOf = (u) => (u === 'L/100km' ? 'l/100 km' : u);
         const e = eff || {};
+        const oem = this._themedOem();
         const moving = fin(t.speedKmh) && t.speedKmh >= 3;
 
-        // headline (blue like the stock card): current consumption, l/h when standing, "Schubbetrieb" on fuel cut
+        // headline in the drive-mode accent (eco blue / sport red / ...): current consumption,
+        // l/h when standing, "Schubbetrieb" on fuel cut
         let y = OEM_CARD_TOP;
         oemIconDrop(cv, x0 + 14, y - 26);
         if (e.isDfco && moving) {
-            put(tr('Coasting'), xv, y, TXT, OEM.accent);
+            put(tr('Coasting'), xv, y, TXT, oem.accent);
         } else if (!moving && fin(e.lPerHour)) {
-            const w = putVal(e.lPerHour.toFixed(1), xv, y, TXT, OEM.accent);
-            put(' l/h', xv + w, y, UNIT, OEM.accent);
+            const w = putVal(e.lPerHour.toFixed(1), xv, y, TXT, oem.accent);
+            put(' l/h', xv + w, y, UNIT, oem.accent);
         } else {
             const f = formatFuelEff(fin(e.fuelInstLPer100km) ? e.fuelInstLPer100km : null, false, units);
-            const w = putVal(f.value, xv, y, TXT, OEM.accent);
-            put(' ' + unitOf(f.unit), xv + w, y, UNIT, OEM.accent);
+            const w = putVal(f.value, xv, y, TXT, oem.accent);
+            put(' ' + unitOf(f.unit), xv + w, y, UNIT, oem.accent);
         }
         // bar 0..20 l/100 km under the headline
         const barX = xv;
         const barW = 230;
         cv.fillRect(barX, y + 12, barW, 4, [214, 220, 228, 70]);
         const inst = (e.isDfco && moving) ? 0 : (moving && fin(e.fuelInstLPer100km) ? e.fuelInstLPer100km : null);
-        if (inst !== null) cv.fillRect(barX, y + 12, Math.max(2, Math.round(barW * clamp(inst / 20, 0, 1))), 4, OEM.accentRgba);
-        paintBmwCardRule(cv, x0 - 8, y + 32, 316, OEM.rule);
+        if (inst !== null) cv.fillRect(barX, y + 12, Math.max(2, Math.round(barW * clamp(inst / 20, 0, 1))), 4, oem.accentRgba);
+        paintBmwCardRule(cv, x0 - 8, y + 32, 316, oem.rule);
 
         // label line above its value, like the stock card's "Werte ab / Tanken" block
         const avgRow = (yy, label, l100) => {
             const f = formatFuelEff(fin(l100) && l100 > 0 ? l100 : null, false, units);
-            put(label, x0, yy, 26, OEM.label);
-            const w = putVal(f.value, xv, yy + 40, TXT, OEM.value);
-            put(' ' + unitOf(f.unit), xv + w, yy + 40, UNIT, OEM.value);
+            put(label, x0, yy, 26, oem.label);
+            const w = putVal(f.value, xv, yy + 40, TXT, oem.value);
+            put(' ' + unitOf(f.unit), xv + w, yy + 40, UNIT, oem.value);
         };
         // LiveCockpit's own averages: KombiIF's BC fields both follow the trip computer picked in iDrive
         avgRow(y + 76, tr('Avg. since start'), e.tripAvgFuelL100);
