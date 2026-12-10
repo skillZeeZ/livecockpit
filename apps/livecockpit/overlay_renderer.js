@@ -404,6 +404,9 @@ const BMW_SPEED_GEOM = {
     // units); both stay inside the layer height h so the line never clips. Tune on-car if needed.
     ruleAbove: 0.222, ruleBelow: 1.24, ruleX0: 0.364, ruleX1: 3.636, notchAt: 0.74,
     ruleThickness: 3, notchGap: 3,
+    // The digit (and unit) also shift minimally with the rule: a touch lower when the rule is above
+    // (Eco), a touch higher when it is below (other modes). Small; tune on-car.
+    digitShift: 0.06,
 };
 function bmwSpeedUnitSize(sz) { return clamp(Math.round(sz * BMW_SPEED_GEOM.unitSize), 18, 34); }
 
@@ -416,10 +419,11 @@ function bmwSpeedLayout(sz, ruleAnim) {
     const r = (f) => Math.round(sz * f);
     const a = clamp(typeof ruleAnim === 'number' && isFinite(ruleAnim) ? ruleAnim : 0, 0, 1);
     const ruleFrac = G.ruleAbove + (G.ruleBelow - G.ruleAbove) * a;
+    const shift = (G.digitShift || 0) * a;   // digit/unit move up a touch as the rule goes below
     return {
         w: r(G.w), h: r(G.h),
-        digitY: r(G.digitBaseline), digitRight: r(G.digitRight),
-        unitRight: r(G.unitRight), unitY: r(G.unitBaseline), unitSz: bmwSpeedUnitSize(sz),
+        digitY: r(G.digitBaseline - shift), digitRight: r(G.digitRight),
+        unitRight: r(G.unitRight), unitY: r(G.unitBaseline - shift), unitSz: bmwSpeedUnitSize(sz),
         ruleY: r(ruleFrac), ruleX0: r(G.ruleX0), ruleX1: r(G.ruleX1),
     };
 }
@@ -1816,7 +1820,7 @@ class OverlayRenderer {
                 const unitStrSpd = (showSpdUnit && spdFmt.unit) ? String(spdFmt.unit) : '';
                 const bmwSpd = speedFontStyle === 'bmw';
                 // BMW style: own layer size so rule/digits/unit land exactly on the stock readout
-                const spLayout = bmwSpd ? bmwSpeedLayout(clamp(effFontSz, 48, 112)) : null;
+                const spLayout = bmwSpd ? bmwSpeedLayout(clamp(effFontSz, 48, 112), this._speedRuleAnim) : null;
                 const spRect = spLayout ? { x: spRect0.x, y: spRect0.y, w: spLayout.w, h: spLayout.h } : spRect0;
                 const unitSzSpd = bmwSpd ? bmwSpeedUnitSize(effFontSz) : clamp(Math.round(effFontSz * 0.29), 18, 30);
                 const padXSpd = bmwSpd ? 10 : (plateOnSpd ? 16 : 10);
