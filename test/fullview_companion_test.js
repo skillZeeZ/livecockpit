@@ -520,33 +520,38 @@ function testOverlayRendererFullviewMapHost() {
   r.render(model, { enabled: true, clusterSlotMode: 'panel_only', mapHostMode: 'fullview_dials' }, 960);
   assert.strictEqual(r.lastSummary.showClusterSpeed, false, 'cold-boot guard must suppress auto speed before map hosting is live');
 
-  // 1b. Once hosting reports live, default fullview_dials sends cropped 1632x540 (y=76..616) mask_mode: 1 and auto-enables speed overlay
+  // 1b. Once hosting reports live, default fullview_dials sends cropped 1632x540 (y=76..616) mask_mode: 11
+  //     (dials mask + M-logo cutout pocket, on by default) and auto-enables speed overlay
   r.cr.emit('hosting', 'map', { state: 'live' });
   r.render(model, { enabled: true, clusterSlotMode: 'panel_only', mapHostMode: 'fullview_dials' }, 1000);
   assert.ok(calls.hosts.length >= 1);
   const lastHost = calls.hosts[calls.hosts.length - 1];
   assert.strictEqual(lastHost.into, 'panel');
   assert.deepStrictEqual(lastHost.opts, {
-    target: 'map', x: 144, y: 76, w: 1632, h: 540, src_x: 0, src_y: 50, src_w: 1088, src_h: 360, shown: 1, mask_mode: 1, mask_feather: 52
+    target: 'map', x: 144, y: 76, w: 1632, h: 540, src_x: 0, src_y: 50, src_w: 1088, src_h: 360, shown: 1, mask_mode: 11, mask_feather: 52
   });
   assert.strictEqual(calls.effects.length, 0, 'video-shader cutout must NOT create any separate effect layer');
   assert.strictEqual(r.lastSummary.bezelMaskMode, 'dials');
   assert.strictEqual(r.lastSummary.showClusterSpeed, true, 'speed overlay auto-enables in calibrated fullview_dials mode once map is live');
 
-  // 2. Legacy fullview normalizes to fullview_dials (mask_mode: 1) and adjusts tight/wide feathering
+  // 1b2. showMLogo off -> plain dials mask without the +10 M-logo-pocket flag
+  r.render(model, { enabled: true, clusterSlotMode: 'panel_only', mapHostMode: 'fullview_dials', showMLogo: false }, 1020);
+  assert.strictEqual(calls.hosts[calls.hosts.length - 1].opts.mask_mode, 1, 'showMLogo off -> plain dials mask_mode 1');
+
+  // 2. Legacy fullview normalizes to fullview_dials (mask_mode: 11 with default M-logo pocket) and adjusts tight/wide feathering
   r.render(model, { enabled: true, clusterSlotMode: 'panel_only', mapHostMode: 'fullview', mapBezelFeather: 'tight' }, 1040);
-  assert.strictEqual(calls.hosts[calls.hosts.length - 1].opts.mask_mode, 1);
+  assert.strictEqual(calls.hosts[calls.hosts.length - 1].opts.mask_mode, 11);
   assert.strictEqual(calls.hosts[calls.hosts.length - 1].opts.mask_feather, 36);
   assert.strictEqual(r.lastSummary.hostModeActive, 'fullview_dials');
   assert.strictEqual(r.lastSummary.showClusterSpeed, true);
 
   r.render(model, { enabled: true, clusterSlotMode: 'panel_only', mapHostMode: 'fullview_dials', mapBezelFeather: 'wide' }, 1080);
-  assert.strictEqual(calls.hosts[calls.hosts.length - 1].opts.mask_mode, 1);
+  assert.strictEqual(calls.hosts[calls.hosts.length - 1].opts.mask_mode, 11);
   assert.strictEqual(calls.hosts[calls.hosts.length - 1].opts.mask_feather, 84);
 
   // 2b. Custom feather width ('custom' + mapBezelFeatherCustomPx = 44 -> sends mask_feather: 44)
   r.render(model, { enabled: true, clusterSlotMode: 'panel_only', mapHostMode: 'fullview_dials', mapBezelFeather: 'custom', mapBezelFeatherCustomPx: 44 }, 1090);
-  assert.strictEqual(calls.hosts[calls.hosts.length - 1].opts.mask_mode, 1);
+  assert.strictEqual(calls.hosts[calls.hosts.length - 1].opts.mask_mode, 11);
   assert.strictEqual(calls.hosts[calls.hosts.length - 1].opts.mask_feather, 44);
 
   // 3. Center Small Map ('center_panel' / legacy 'center') unhosts map to native 0x100 (authentic OEM trapezoid cutout)
@@ -639,7 +644,8 @@ function testClusterWidgetPlateToggles() {
   }
 
   // 1. Default plate configuration: speed frameless, nav widgets light translucent glass ('glass_light', neutral RGB)
-  r.render(model, { enabled: true, clusterStyle: 'cockpit', mapHostMode: 'fullview_dials', clusterSpeedOverlay: 'on' }, 2000);
+  //    (showMLogo:false keeps the turn card at its 5AU pocket base so this plate test is independent of the M-logo auto-offset)
+  r.render(model, { enabled: true, clusterStyle: 'cockpit', mapHostMode: 'fullview_dials', clusterSpeedOverlay: 'on', showMLogo: false }, 2000);
   assert.strictEqual(r.layers.guidance_turn_card.visible, true, 'turn card must read maneuver from hn.show when hn.guide is provider string');
   assert.strictEqual(r.layers.guidance_turn_card.rect.y, 18, 'turn card relocated into 5AU top-center pocket');
   assert.strictEqual(r.layers.lane_guidance, undefined, 'cluster lane_guidance layer must be removed (stock OEM cluster lanes used)');
