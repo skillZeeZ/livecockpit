@@ -128,6 +128,7 @@
   "Cluster readout X offset": "儀表數據 X 偏移",
   "Cluster readout Y offset": "儀表數據 Y 偏移",
   "Full-screen CarPlay map host": "儀表地圖顯示模式",
+  "Show M logo at top": "頂部顯示 M 標誌",
   "FullView Map (alpha cutout, default)": "全螢幕融合雙錶盤 (透明漸層，預設)",
   "Center Small Map (0x203 with widgets & BC)": "置中標準小地圖 (0x203，保留自繪右卡與外圈)",
   "Center Small Map (OEM 0x100 + widgets & BC)": "置中標準小地圖 (原廠0x100切角 + 自繪右卡與外圈)",

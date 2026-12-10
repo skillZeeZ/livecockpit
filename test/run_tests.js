@@ -3221,7 +3221,7 @@ function inBox(x, y, box) {
         const tc = r.layers.guidance_turn_card;
         const rw = r.layers.right_widget;
         assert.strictEqual(tc.rect.x, 760);
-        assert.strictEqual(tc.rect.y, 18);
+        assert.strictEqual(tc.rect.y, 90);   // M-logo pocket on by default -> card auto-drops 72px below the 5AU base (18)
         assert.strictEqual(tc.rect.w, 400);
         assert.strictEqual(tc.rect.h, 96);
         assert(tc.rect.x > 722 && (tc.rect.x + tc.rect.w) < 1198, '5AU turn card must sit cleanly between left ring (<=722) and right redline (>=1198)');
@@ -3236,6 +3236,15 @@ function inBox(x, y, box) {
             }
         }
         assert(brightTextPx > 120, 'turn card must render bright distance digits (not "--"), got px=' + brightTextPx);
+
+        // 3b. M-logo auto-offset: pocket on by default drops the card clear of the stock M-logo;
+        //     hiding the pocket or a manual turnCardNudgeY opts out (no custom layout yet).
+        r.render(model, Object.assign({}, settings, { showMLogo: false }), 2300);
+        assert.strictEqual(r.layers.guidance_turn_card.rect.y, 18, 'showMLogo off -> turn card at 5AU pocket base (760, 18)');
+        r.render(model, Object.assign({}, settings, { turnCardNudgeY: 10 }), 2320);
+        assert.strictEqual(r.layers.guidance_turn_card.rect.y, 28, 'manual turnCardNudgeY opts out of M-logo auto-drop (18 + 10)');
+        r.render(model, settings, 2340);
+        assert.strictEqual(r.layers.guidance_turn_card.rect.y, 90, 'default (M-logo on) re-applies the 72px auto-drop');
 
         // 4. Hysteresis (2.5s hold) and clean hide on route cancel (never stuck on '--:--'!)
         nt.feedField('guidance', 'nextIntersection', { distance: { distance: '520', unit: 'METER' } }, 2400);
@@ -3297,7 +3306,7 @@ function inBox(x, y, box) {
         assert.strictEqual(appSpec.id, 'livecockpit');
         assert.strictEqual(appSpec.title, 'LiveCockpit');
         assert.strictEqual(appSpec.loggingId, 'LVCK');
-        assert.strictEqual(appSpec.requires && appSpec.requires['cluster-render'], '2.9.10');
+        assert.strictEqual(appSpec.requires && appSpec.requires['cluster-render'], '2.9.11');
         assert.strictEqual(appSpec.requires && appSpec.requires['waze-on-cluster'], '2.9.11');
         assert.strictEqual(appSpec.requires && appSpec.requires['cockpit-fullview'], '1.2.1');
         assert(!appSpec.npmFiles, 'jpeg_decoder.js must be bundled directly without npmFiles');

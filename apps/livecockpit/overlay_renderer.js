@@ -259,6 +259,10 @@ const SPEED_BASE = { x: 334, y: 318, w: 296, h: 108 };
 const GEAR_BADGE_BASE = { x: 460, y: 472, w: 76, h: 40 };
 // Top-center 5AU camera pocket iOS turn card (stock OEM KOMBI4 already renders bottom lane bar)
 const TURN_CARD_BASE = { x: 760, y: 18, w: 400, h: 96 };
+// Auto-drop (px) applied to the top-centre turn card when the M-logo cutout pocket is on,
+// so the card clears the exposed stock M-logo. Tunable; only used when the user has not set
+// their own turnCardNudgeY or a custom guidance_turn_card layout position.
+const MLOGO_TURN_CARD_AUTO_DY = 72;
 // Bottom-center iOS arrival ETA capsule (lifted +20px to clear parked 'Total ... km' odometer row)
 const ETA_PILL_BASE = { x: 760, y: 628, w: 400, h: 46 };
 // BMW original: inside the CarPlay map, above the lower edge of the visible map (panel y ~590), centred
@@ -1030,7 +1034,7 @@ class OverlayRenderer {
         } catch (e) { /* non-fatal on read-only / Windows test paths */ }
     }
 
-    _syncMapHost(mode, featherMode, standbyCenter, panelAllowed, customFeatherPx) {
+    _syncMapHost(mode, featherMode, standbyCenter, panelAllowed, customFeatherPx, mlogoOn) {
         const cleanMode = (mode === 'native' || mode === 'off')
             ? 'native'
             : ((mode === 'center_panel' || mode === 'center') ? 'center_panel' : 'fullview_dials');
@@ -1052,14 +1056,18 @@ class OverlayRenderer {
         this.bezelMaskMode = maskModeNum === 1 ? 'dials' : (maskModeNum === 2 ? 'center' : (maskModeNum === 3 ? 'standby' : 'off'));
         if (!this.cr) return;
 
-        const key = effectiveMode + '|' + maskModeNum + '|' + featherPx + '|' + (this.crHostMask ? '1' : '0');
+        // M-logo cutout pocket is a shader variant of dials mode (mask_mode 1):
+        // the host encodes "pocket on" as +10 (-> 11) so cluster-render keeps the
+        // top-centre stock M-logo visible. Only meaningful in dials mode; default on.
+        const sendMaskMode = (maskModeNum === 1 && mlogoOn !== false) ? 11 : maskModeNum;
+        const key = effectiveMode + '|' + sendMaskMode + '|' + featherPx + '|' + (this.crHostMask ? '1' : '0');
         if (key === this.hostConfigKey) return;
         this.hostConfigKey = key;
 
         if (wantsHost) {
             if (typeof this.cr.host === 'function') {
                 const hostOpts = maskModeNum > 0
-                    ? Object.assign(this._fullviewHostRect(), { mask_mode: maskModeNum, mask_feather: featherPx })
+                    ? Object.assign(this._fullviewHostRect(), { mask_mode: sendMaskMode, mask_feather: featherPx })
                     : this._fullviewHostRect();
                 this.cr.host('panel', hostOpts);
             }
@@ -1365,7 +1373,7 @@ class OverlayRenderer {
             showMapOverlay = !canPanel && s.fallbackMapBar !== false && wazeOn && !phoneCallYield;
         }
         const wantHostMode = (panelAllowed && !isOuterOnlyMode) ? rawMapMode : 'native';
-        this._syncMapHost(wantHostMode, s.mapBezelFeather || 'standard', false, panelAllowed && !isOuterOnlyMode, s.mapBezelFeatherCustomPx);
+        this._syncMapHost(wantHostMode, s.mapBezelFeather || 'standard', false, panelAllowed && !isOuterOnlyMode, s.mapBezelFeatherCustomPx, s.showMLogo !== false);
         this._syncNativeMapZoom(s.nativeMapZoom);
 
         let hudYieldedToNav = false;
@@ -1804,8 +1812,11 @@ class OverlayRenderer {
             // 1a3. Top-Center 5AU Pocket iOS Turn Card (760..1160, 18..114 by default; scalable & alignable above GEAR_WIN)
             if (showPanelTurnCard) {
                 const tcNx = clamp(Number(s.turnCardNudgeX) || 0, -520, 520);
-                const tcNy = clamp(Number(s.turnCardNudgeY) || 0, -18, 500);
+                const tcUserNy = Number(s.turnCardNudgeY) || 0;
                 const tcCustom = Boolean(layoutState && layoutState.customKeys && layoutState.customKeys.guidance_turn_card);
+                // Auto-shift the card clear of the M-logo pocket unless the user positioned it themselves.
+                const tcAutoNy = (s.showMLogo !== false && !tcCustom && tcUserNy === 0) ? MLOGO_TURN_CARD_AUTO_DY : 0;
+                const tcNy = clamp(tcUserNy + tcAutoNy, -18, 500);
                 const tcW = Math.round(TURN_CARD_BASE.w * turnCardScale);
                 const tcH = Math.round(TURN_CARD_BASE.h * turnCardScale);
                 const tcScaledBase = {
