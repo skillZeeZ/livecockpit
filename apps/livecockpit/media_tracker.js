@@ -1233,11 +1233,14 @@ function resolveRightWidgetPage(settingsObj, media, isCharging, bcBase) {
     const allowTpms = Boolean(s.widgetTpms);
     // LiveCockpit: efficiency page (BMW original style only), next to the trip card in the BC cycle
     const allowEff = s.widgetEfficiency === true && s.clusterStyle !== 'cockpit';
+    // Drive-mode + gear block ("ECO PRO / INDIVIDUAL   D"): a switchable page in the BC cycle
+    const allowGearMode = Boolean(s.widgetGearMode);
     const enabled = [];
     if (isCharging) enabled.push('charging');
     if (allowMedia) enabled.push('media');
     if (allowTrip) enabled.push('trip');
     if (allowEff) enabled.push('efficiency');
+    if (allowGearMode) enabled.push('gearmode');
     if (allowTpms) enabled.push('tpms');
     if (!enabled.length) return 'off';
 

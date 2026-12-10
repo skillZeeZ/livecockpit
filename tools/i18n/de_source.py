@@ -440,6 +440,7 @@ DE = {
     'Range': 'Reichweite',
     'Arrival': 'Ankunft',
     'Right widget: Efficiency (BC button)': 'Rechts: Effizienz (BC-Taste)',
+    'Right widget: Drive mode & gear (BC button)': 'Rechts: Fahrmodus & Gang (BC-Taste)',
     'Coasting': 'Schubbetrieb',
     'Avg. since start': 'Ø ab Start',
     'Avg. since refuel': 'Ø ab Tanken',

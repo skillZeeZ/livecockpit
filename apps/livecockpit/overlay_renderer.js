@@ -242,10 +242,6 @@ const BELOW_SPEED_BASE = { x: 392, y: 445, w: 214, h: 84 };
 // Strictly x >= 1461 so we NEVER overlap KOMBI4's GEAR_WIN (1380..1460), which both clips digits
 // and latches BMW's safety BLACK_BOX over the Right Wing (1406..1597, 342..419).
 const GEAR_D_BASE = { x: 1461, y: 650, w: 26, h: 56 };
-// Native-style drive-mode + gear block (center-right: "COMFORT ... P" with the sliding rule),
-// redrawn by LiveCockpit for FullView map mode where the stock block is hidden. Position estimated
-// from the stock photos; tune on-car (nudge gear_mode / layout). w covers label (left) .. gear (right).
-const GEAR_MODE_BASE = { x: 1232, y: 300, w: 320, h: 150 };
 // Compact stacked OEM 'CABIN' micro-header + HVAC-colored interior temp between gear_d (1461..1487) and stock ambient (+57°F at 1540+)
 const CABIN_TEMP_BASE = { x: 1488, y: 654, w: 51, h: 50 };
 const BRAKE_RAIL_BASE = { x: 1280, y: 609, w: 296, h: 31 };
@@ -291,7 +287,7 @@ const MAP_ETA_PILL_BASE = { x: 364, y: 422, w: 360, h: 44 };
 
 const CLUSTER_LAYER_NAMES = ['below_speed', 'gear_d', 'brake_rail', 'corner_left', 'corner_right'];
 const PANEL_ALL_LAYERS = [
-    'below_speed', 'gear_d', 'gear_badge', 'gear_mode', 'cabin_temp', 'brake_rail', 'corner_left', 'corner_right',
+    'below_speed', 'gear_d', 'gear_badge', 'cabin_temp', 'brake_rail', 'corner_left', 'corner_right',
     'hv_soc_gauge', 'right_widget', 'speed', 'guidance_turn_card', 'eta_pill',
 ];
 const MAP_LAYER_NAMES = ['map_speed', 'map_left', 'map_right'];
@@ -1878,30 +1874,6 @@ class OverlayRenderer {
             }
             this.lastSummary.speedGpuText = Boolean(this._speedGpu && this._speedGpu.visible);
 
-            // 1a2b. Drive-mode + gear block ("COMFORT ... P") with the sliding rule, redrawn for FullView
-            // map mode (where the stock block is hidden). Shown together with the redrawn speed.
-            if (showClusterSpeed) {
-                const gmRect = resolveWidgetRect(layoutState, 'gear_mode', GEAR_MODE_BASE, cx, cy, {
-                    minX: 900, maxX: 1760 - GEAR_MODE_BASE.w, minY: 40, maxY: 600,
-                });
-                const lGm = this._ensureOrLocal('gear_mode', Object.assign({ target: 'panel', visible: true, z: 12 }, gmRect));
-                const gmLabel = t.driveModeLabel || (this._lastDriveMode ? this._lastDriveMode.toUpperCase() : '');
-                const gmGear = t.stage ? String(t.stage) : '';
-                const gmAccent = this.driveTheme ? this.driveTheme.accent : OEM.value;
-                // gear stage as large as the speed digits, in the same font
-                const gmGearSz = clamp(Math.round(((layoutState.widgets.speed && layoutState.widgets.speed.fontSize) || 84) * speedScale * (speedFontStyle === 'bmw' ? BMW_SPEED_SCALE : 1)), 48, 112);
-                const gmFontKey = speedFontKey(speedFontStyle);
-                const gmKey = [gmLabel, gmGear, gmAccent, gmGearSz, gmFontKey, gmRect.w, gmRect.h, Math.round(this._speedRuleAnim * 24)].join('|');
-                if (gmKey !== lGm._renderedKey || (this.cr && !lGm.prevBuf)) {
-                    this._paintGearModeBlock(lGm.cv, gmLabel, gmGear, gmAccent, gmGearSz, gmFontKey);
-                    lGm._renderedKey = gmKey;
-                }
-                this._setVisible('gear_mode', true);
-                this._upload('gear_mode');
-            } else {
-                this._setVisible('gear_mode', false);
-            }
-
             // 1a3. Top-Center 5AU Pocket iOS Turn Card (760..1160, 18..114 by default; scalable & alignable above GEAR_WIN)
             if (showPanelTurnCard) {
                 const tcNx = clamp(Number(s.turnCardNudgeX) || 0, -520, 520);
@@ -2162,6 +2134,18 @@ class OverlayRenderer {
                     ].join('|');
                     if (rwKey !== this.lastRightWidgetKey || !lRw.prevBuf) {
                         this._paintRightTpmsAlerts(lRw.cv, t, rawAlert, units);
+                        this.lastRightWidgetKey = rwKey;
+                    }
+                } else if (rightWidgetPage === 'gearmode') {
+                    this.mediaMarqueeActive = false;
+                    const gmLabel = t.driveModeLabel || (this._lastDriveMode ? this._lastDriveMode.toUpperCase() : '');
+                    const gmGear = t.stage ? String(t.stage) : '';
+                    const gmAccent = this.driveTheme ? this.driveTheme.accent : OEM.value;
+                    const gmGearSz = clamp(Math.round(((layoutState.widgets.speed && layoutState.widgets.speed.fontSize) || 84) * speedScale * (speedFontStyle === 'bmw' ? BMW_SPEED_SCALE : 1)), 48, 112);
+                    const gmFontKey = speedFontKey(speedFontStyle);
+                    const rwKey = 'G|' + [gmLabel, gmGear, gmAccent, gmGearSz, gmFontKey, Math.round(this._speedRuleAnim * 24)].join('|');
+                    if (rwKey !== this.lastRightWidgetKey || !lRw.prevBuf) {
+                        this._paintGearModeBlock(lRw.cv, gmLabel, gmGear, gmAccent, gmGearSz, gmFontKey);
                         this.lastRightWidgetKey = rwKey;
                     }
                 } else if (rightWidgetPage === 'efficiency') {
@@ -2495,25 +2479,29 @@ class OverlayRenderer {
     _paintGearModeBlock(cv, modeLabel, gearStr, accent, gearSz, gearFontKey) {
         cv.clear(COL.clear);
         const a = clamp(this._speedRuleAnim, 0, 1);
-        const W = cv.w, H = cv.h;
-        const shiftY = Math.round(H * 0.035 * a);   // text nudges up a touch when the rule slides below
+        const W = cv.w;
+        // Lay a compact ~150px block out, vertically centred in whatever canvas we were handed
+        // (small own layer OR the large right-widget pocket when cycled to).
+        const blockH = 150;
+        const top = Math.max(0, Math.round((cv.h - blockH) / 2));
+        const yy = (f) => top + Math.round(blockH * f);
+        const shiftY = Math.round(blockH * 0.035 * a);   // text nudges up a touch when the rule slides below
         // large gear stage (as big as the speed), right-aligned, white with a soft shadow
         const gSz = clamp(Math.round(gearSz || 84), 48, 112);
-        if (gearStr) drawTextBoldShadow(cv, gearStr, W - 2, Math.round(H * 0.66) - shiftY, gSz, OEM.value, { font: gearFontKey || 'num', align: 'right' });
+        if (gearStr) drawTextBoldShadow(cv, gearStr, W - 2, yy(0.66) - shiftY, gSz, OEM.value, { font: gearFontKey || 'num', align: 'right' });
         // mode label (drive-theme accent, shadowed): split "... INDIVIDUAL" onto a 2nd line
         const lblSz = 23;
         const col = accent || OEM.value;
         let l1 = (modeLabel || '').trim(), l2 = '';
         if (/ INDIVIDUAL$/.test(l1)) { l2 = 'INDIVIDUAL'; l1 = l1.replace(/ INDIVIDUAL$/, ''); }
         if (l1 && l2) {
-            drawTextBoldShadow(cv, l1, 2, Math.round(H * 0.44) - shiftY, lblSz, col, { font: 'bold', align: 'left' });
-            drawTextBoldShadow(cv, l2, 2, Math.round(H * 0.70) - shiftY, lblSz, col, { font: 'bold', align: 'left' });
+            drawTextBoldShadow(cv, l1, 2, yy(0.44) - shiftY, lblSz, col, { font: 'bold', align: 'left' });
+            drawTextBoldShadow(cv, l2, 2, yy(0.70) - shiftY, lblSz, col, { font: 'bold', align: 'left' });
         } else if (l1) {
-            drawTextBoldShadow(cv, l1, 2, Math.round(H * 0.57) - shiftY, lblSz, col, { font: 'bold', align: 'left' });
+            drawTextBoldShadow(cv, l1, 2, yy(0.57) - shiftY, lblSz, col, { font: 'bold', align: 'left' });
         }
         // rule slides above(0) <-> below(1) the block, like the speed rule
-        const ruleY = Math.round(H * 0.14 + (H * 0.86 - H * 0.14) * a);
-        paintBmwSpeedRule(cv, ruleY, 2, W - 2, OEM.rule);
+        paintBmwSpeedRule(cv, yy(0.14 + (0.86 - 0.14) * a), 2, W - 2, OEM.rule);
     }
 
     _paintGearNextToD(cv, digitStr) {
