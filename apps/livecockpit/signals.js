@@ -241,6 +241,28 @@ function driveModeOf(raw) {
     return null;
 }
 
+// Full drive-experience label as the native cluster prints it (COMFORT, ECO PRO INDIVIDUAL,
+// SPORT INDIVIDUAL, ELECTRIC, HYBRID ECO PRO, ...) from FES actualValueModeDrivingExperience.
+const DRIVE_MODE_LABELS = {
+    1: 'SPORT', 2: 'SPORT', 3: 'SPORT INDIVIDUAL',
+    4: 'COMFORT', 5: 'COMFORT', 6: 'COMFORT INDIVIDUAL',
+    7: 'ECO PRO', 8: 'ECO PRO', 9: 'ECO PRO INDIVIDUAL',
+    10: 'ADAPTIVE', 11: 'OFFROAD', 12: 'OFFROAD', 13: 'OFFROAD', 14: 'OFFROAD',
+    15: 'SPORT', 16: 'SPORT INDIVIDUAL', 17: 'HYBRID', 18: 'HYBRID ECO PRO', 19: 'HYBRID COMFORT',
+    20: 'ELECTRIC', 21: 'ELECTRIC INDIVIDUAL', 22: 'BATTERY CONTROL', 23: 'SPORT', 24: 'ECO PRO', 27: 'TRACTION', 28: 'SPORT BOOST',
+};
+function driveModeLabelOf(raw) {
+    let v = raw;
+    if (typeof v === 'string' && /^\d+$/.test(v.trim())) v = Number(v.trim());
+    if (typeof v === 'number') return DRIVE_MODE_LABELS[v] || null;
+    if (typeof v !== 'string') return null;
+    const u = v.trim().toUpperCase();
+    if (/INITIAL|UNBEFUELLT|FEHLER|VERFUEGBAR|RESERV|SIGNAL/.test(u)) return null;
+    // transform enum name -> display: drop PHEV_, _INDIVIDUAL kept, ECO_PRO -> ECO PRO, etc.
+    return u.replace(/^PHEV_/, '').replace(/_EFFICIENT|_STANDARD|_DYNAMIC|_EXPERT|_PLUS/g, '')
+        .replace(/_/g, ' ').replace(/\s+/g, ' ').trim() || null;
+}
+
 function pad2(n) {
     const v = Math.max(0, Math.min(99, Math.round(n)));
     return v < 10 ? ('0' + v) : String(v);
@@ -1760,8 +1782,11 @@ class SignalHub {
 
         watch('de.bmw.infotainment.drivingexcitement.FES', {
             statusFESVehicleDynamicSwitchHMI: (v) => {
-                const m = driveModeOf(v && v.actualValueModeDrivingExperience);
+                const raw = v && v.actualValueModeDrivingExperience;
+                const m = driveModeOf(raw);
                 if (m) { this.live.driveMode = m; markReal(); }
+                const lbl = driveModeLabelOf(raw);
+                if (lbl) this.live.driveModeLabel = lbl;
             },
             statusSwitchDriveDynamicSport2: (v) => {
                 const b = sc('boost', v && v.displayBoostPressure);
@@ -3280,6 +3305,7 @@ class SignalHub {
             probeRemainingSec,
             probeSavedPath: this.probe.savedPath,
             driveMode: l.driveMode || 'comfort',
+            driveModeLabel: l.driveModeLabel || null,
             ambientC: l.ambientC !== undefined ? l.ambientC : null,
             cabinTempC: l.cabinTempC !== undefined ? l.cabinTempC : null,
             cabinHvacMode: resolveHvacMode(this.hvacState, l.cabinTempC),
@@ -3343,5 +3369,5 @@ module.exports = {
     calcCarClockOffsetMin, calcFullLocalDateOffsetMin, calcAutoTimeOffsetMin, calcKombiShowTimeOffsetMin, parseHmiTimeZoneOffsetMin,
     computeFrictionBrake, computeChargingState, computeIceBatteryCharge, decodeIceStartReason,
     decodeDscPressure, decodeDscPedal, decodeDscRegen, bcToL100,
-    flagActive, gearOf, stageOf, selectionOf, programOf, driveModeOf,
+    flagActive, gearOf, stageOf, selectionOf, programOf, driveModeOf, driveModeLabelOf,
 };

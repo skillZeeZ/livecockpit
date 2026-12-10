@@ -242,6 +242,10 @@ const BELOW_SPEED_BASE = { x: 392, y: 445, w: 214, h: 84 };
 // Strictly x >= 1461 so we NEVER overlap KOMBI4's GEAR_WIN (1380..1460), which both clips digits
 // and latches BMW's safety BLACK_BOX over the Right Wing (1406..1597, 342..419).
 const GEAR_D_BASE = { x: 1461, y: 650, w: 26, h: 56 };
+// Native-style drive-mode + gear block (center-right: "COMFORT ... P" with the sliding rule),
+// redrawn by LiveCockpit for FullView map mode where the stock block is hidden. Position estimated
+// from the stock photos; tune on-car (nudge gear_mode / layout). w covers label (left) .. gear (right).
+const GEAR_MODE_BASE = { x: 1216, y: 330, w: 300, h: 80 };
 // Compact stacked OEM 'CABIN' micro-header + HVAC-colored interior temp between gear_d (1461..1487) and stock ambient (+57°F at 1540+)
 const CABIN_TEMP_BASE = { x: 1488, y: 654, w: 51, h: 50 };
 const BRAKE_RAIL_BASE = { x: 1280, y: 609, w: 296, h: 31 };
@@ -287,7 +291,7 @@ const MAP_ETA_PILL_BASE = { x: 364, y: 422, w: 360, h: 44 };
 
 const CLUSTER_LAYER_NAMES = ['below_speed', 'gear_d', 'brake_rail', 'corner_left', 'corner_right'];
 const PANEL_ALL_LAYERS = [
-    'below_speed', 'gear_d', 'gear_badge', 'cabin_temp', 'brake_rail', 'corner_left', 'corner_right',
+    'below_speed', 'gear_d', 'gear_badge', 'gear_mode', 'cabin_temp', 'brake_rail', 'corner_left', 'corner_right',
     'hv_soc_gauge', 'right_widget', 'speed', 'guidance_turn_card', 'eta_pill',
 ];
 const MAP_LAYER_NAMES = ['map_speed', 'map_left', 'map_right'];
@@ -1874,6 +1878,27 @@ class OverlayRenderer {
             }
             this.lastSummary.speedGpuText = Boolean(this._speedGpu && this._speedGpu.visible);
 
+            // 1a2b. Drive-mode + gear block ("COMFORT ... P") with the sliding rule, redrawn for FullView
+            // map mode (where the stock block is hidden). Shown together with the redrawn speed.
+            if (showClusterSpeed) {
+                const gmRect = resolveWidgetRect(layoutState, 'gear_mode', GEAR_MODE_BASE, cx, cy, {
+                    minX: 900, maxX: 1760 - GEAR_MODE_BASE.w, minY: 40, maxY: 600,
+                });
+                const lGm = this._ensureOrLocal('gear_mode', Object.assign({ target: 'panel', visible: true, z: 12 }, gmRect));
+                const gmLabel = t.driveModeLabel || (this._lastDriveMode ? this._lastDriveMode.toUpperCase() : '');
+                const gmGear = t.stage ? String(t.stage) : '';
+                const gmAccent = this.driveTheme ? this.driveTheme.accent : OEM.value;
+                const gmKey = [gmLabel, gmGear, gmAccent, gmRect.w, gmRect.h, Math.round(this._speedRuleAnim * 24)].join('|');
+                if (gmKey !== lGm._renderedKey || (this.cr && !lGm.prevBuf)) {
+                    this._paintGearModeBlock(lGm.cv, gmLabel, gmGear, gmAccent);
+                    lGm._renderedKey = gmKey;
+                }
+                this._setVisible('gear_mode', true);
+                this._upload('gear_mode');
+            } else {
+                this._setVisible('gear_mode', false);
+            }
+
             // 1a3. Top-Center 5AU Pocket iOS Turn Card (760..1160, 18..114 by default; scalable & alignable above GEAR_WIN)
             if (showPanelTurnCard) {
                 const tcNx = clamp(Number(s.turnCardNudgeX) || 0, -520, 520);
@@ -2458,6 +2483,20 @@ class OverlayRenderer {
         } else if (gearStr) {
             drawTextOutline(cv, gearStr, Math.round(cv.w / 2), line2Y, 24, COL.white, { font: 'bold', align: 'center' });
         }
+    }
+
+    // Native-style drive-mode + gear block ("COMFORT ... P") with the same sliding rule as the speed:
+    // rule above the text in Eco, below it in the other modes, number/label shifting minimally in sync.
+    // Colours/positions are a first pass to tune on-car (GEAR_MODE_BASE, the H-fractions below).
+    _paintGearModeBlock(cv, modeLabel, gearStr, accent) {
+        cv.clear(COL.clear);
+        const a = clamp(this._speedRuleAnim, 0, 1);
+        const W = cv.w, H = cv.h;
+        const tY = Math.round(H * 0.58) - Math.round(H * 0.05 * a);   // text baseline, shifts up a touch when rule is below
+        const ruleY = Math.round(H * 0.20 + (H * 0.80 - H * 0.20) * a);  // slides above(0) <-> below(1) the text
+        if (modeLabel) drawTextClean(cv, modeLabel, 2, tY, 22, accent || OEM.value, { font: 'bold', align: 'left' });
+        if (gearStr) drawTextClean(cv, gearStr, W - 2, tY, 34, OEM.value, { font: 'num', align: 'right' });
+        paintBmwSpeedRule(cv, ruleY, 2, W - 2, OEM.rule);
     }
 
     _paintGearNextToD(cv, digitStr) {
