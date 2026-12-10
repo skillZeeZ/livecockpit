@@ -287,7 +287,10 @@ function createBackgroundRuntime(bg) {
             const now = typeof nowMs === 'number' ? nowMs : Date.now();
             const model = state.computeModel(now);
             renderer.render(model, gatedValues(), now);
-            const animating = Boolean(model.telemetry && model.telemetry.hudNav && model.telemetry.hudNav.laneAnimating);
+            const animating = Boolean(
+                (model.telemetry && model.telemetry.hudNav && model.telemetry.hudNav.laneAnimating) ||
+                renderer.ruleAnimating
+            );
             syncLaneAnimTimer(animating);
             syncMediaMarqueeTimer(Boolean(renderer.mediaMarqueeActive));
             if (typeof state.onUiTick === 'function') {

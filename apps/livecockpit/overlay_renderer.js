@@ -399,20 +399,28 @@ const BMW_SPEED_GEOM = {
     w: 3.70, h: 1.30,                         // layer size
     digitBaseline: 1.202, digitRight: 1.947,  // digits right-aligned (advance edge)
     unitRight: 2.747, unitBaseline: 0.677, unitSize: 0.285,
-    ruleTop: 0.222, ruleX0: 0.364, ruleX1: 3.636, notchAt: 0.74,
+    // The native rule sits ABOVE the digits in Eco and BELOW them in the other modes, and
+    // slides between the two on a mode change. ruleAbove/ruleBelow are the two Y targets (in sz
+    // units); both stay inside the layer height h so the line never clips. Tune on-car if needed.
+    ruleAbove: 0.222, ruleBelow: 1.24, ruleX0: 0.364, ruleX1: 3.636, notchAt: 0.74,
     ruleThickness: 3, notchGap: 3,
 };
 function bmwSpeedUnitSize(sz) { return clamp(Math.round(sz * BMW_SPEED_GEOM.unitSize), 18, 34); }
 
-/** Pixel layout of the BMW-style speed layer for digit font size `sz`. */
-function bmwSpeedLayout(sz) {
+/**
+ * Pixel layout of the BMW-style speed layer for digit font size `sz`. `ruleAnim` (0..1) slides the
+ * rule from above the digits (0, Eco) to below them (1, other modes); digits/unit stay put.
+ */
+function bmwSpeedLayout(sz, ruleAnim) {
     const G = BMW_SPEED_GEOM;
     const r = (f) => Math.round(sz * f);
+    const a = clamp(typeof ruleAnim === 'number' && isFinite(ruleAnim) ? ruleAnim : 0, 0, 1);
+    const ruleFrac = G.ruleAbove + (G.ruleBelow - G.ruleAbove) * a;
     return {
         w: r(G.w), h: r(G.h),
         digitY: r(G.digitBaseline), digitRight: r(G.digitRight),
         unitRight: r(G.unitRight), unitY: r(G.unitBaseline), unitSz: bmwSpeedUnitSize(sz),
-        ruleY: r(G.ruleTop), ruleX0: r(G.ruleX0), ruleX1: r(G.ruleX1),
+        ruleY: r(ruleFrac), ruleX0: r(G.ruleX0), ruleX1: r(G.ruleX1),
     };
 }
 
@@ -1007,6 +1015,9 @@ class OverlayRenderer {
         this.bezelMaskMode = 'off';
         this._lastDriveMode = null;
         this.driveTheme = DEFAULT_DRIVE_THEME;
+        this._speedRuleAnim = 0;     // 0 = rule above digits (Eco), 1 = below (other modes)
+        this._speedRuleAnimT = 0;
+        this.ruleAnimating = false;  // main.js keeps the 50ms anim timer running while the rule slides
         this.lastSummary = {};
     }
 
@@ -1352,6 +1363,17 @@ class OverlayRenderer {
         // Keep the last real theme when the mode signal is briefly absent/unfilled.
         if (t.driveMode) this._lastDriveMode = t.driveMode;
         this.driveTheme = driveModeTheme(this._lastDriveMode || t.driveMode);
+
+        // Native speed/gear rule: above the digits in Eco, below them in the other modes, SLIDING
+        // between the two on a mode change. Advance a 0..1 param toward its target each frame;
+        // ruleAnimating keeps main.js' 50 ms anim timer alive so the slide is smooth, not a jump.
+        const ruleTarget = (this._lastDriveMode === 'eco') ? 0 : 1;
+        const ruleDt = this._speedRuleAnimT ? clamp(now - this._speedRuleAnimT, 0, 120) : 16;
+        this._speedRuleAnimT = now;
+        const ruleStep = ruleDt / 320;   // ~320 ms full slide
+        if (this._speedRuleAnim < ruleTarget) this._speedRuleAnim = Math.min(ruleTarget, this._speedRuleAnim + ruleStep);
+        else if (this._speedRuleAnim > ruleTarget) this._speedRuleAnim = Math.max(ruleTarget, this._speedRuleAnim - ruleStep);
+        this.ruleAnimating = this._speedRuleAnim !== ruleTarget;
 
         // Consistent Cluster Map Display Modes:
         //   - 'fullview_dials' (default): FullView Map on 0x203 (mask_mode=1) + all outer vitals, nav cards & right BC widget.
@@ -1810,7 +1832,7 @@ class OverlayRenderer {
                 if (gpuTextOn) {
                     if (speedPlate !== 'none' || showSpdUnit) {
                         const lSpd = this._ensureOrLocal('speed', Object.assign({ target: 'panel', visible: true, z: 11 }, spRect));
-                        const spKey = ['GPU', spdFmt.unit, effFontSz, speedFontStyle, showSpdUnit ? 1 : 0, speedPlate, spRect.w, spRect.h].join('|');
+                        const spKey = ['GPU', spdFmt.unit, effFontSz, speedFontStyle, showSpdUnit ? 1 : 0, speedPlate, spRect.w, spRect.h, (bmwSpd ? Math.round(this._speedRuleAnim * 24) : 0)].join('|');
                         if (spKey !== lSpd._renderedKey || (this.cr && !lSpd.prevBuf)) {
                             this._paintClusterSpeed(lSpd.cv, spdFmt, showSpdUnit, effFontSz, speedPlate, speedFontStyle, true);
                             lSpd._renderedKey = spKey;
@@ -1823,7 +1845,7 @@ class OverlayRenderer {
                 } else {
                     this._setSpeedGpuVisible(false);
                     const lSpd = this._ensureOrLocal('speed', Object.assign({ target: 'panel', visible: true, z: 12 }, spRect));
-                    const spKey = [spdFmt.value, spdFmt.unit, effFontSz, speedFontStyle, showSpdUnit ? 1 : 0, speedPlate, spRect.w, spRect.h].join('|');
+                    const spKey = [spdFmt.value, spdFmt.unit, effFontSz, speedFontStyle, showSpdUnit ? 1 : 0, speedPlate, spRect.w, spRect.h, (bmwSpd ? Math.round(this._speedRuleAnim * 24) : 0)].join('|');
                     if (spKey !== lSpd._renderedKey || (this.cr && !lSpd.prevBuf)) {
                         this._paintClusterSpeed(lSpd.cv, spdFmt, showSpdUnit, effFontSz, speedPlate, speedFontStyle, false);
                         lSpd._renderedKey = spKey;
@@ -3849,8 +3871,9 @@ class OverlayRenderer {
         const digitY = Math.round(cv.h * 0.77);
 
         if (isBmw) {
-            // drawn exactly over the stock KOMBI4 speed (see BMW_SPEED_GEOM)
-            const L = bmwSpeedLayout(sz);
+            // drawn exactly over the stock KOMBI4 speed (see BMW_SPEED_GEOM); the rule slides
+            // above the digits in Eco and below them in the other modes (this._speedRuleAnim).
+            const L = bmwSpeedLayout(sz, this._speedRuleAnim);
             paintBmwSpeedRule(cv, L.ruleY, L.ruleX0, Math.min(cv.w, L.ruleX1), OEM.rule);
             if (!skipDigits) {
                 drawTextClean(cv, valStr, L.digitRight, L.digitY, sz, OEM.value, { font: fKey, align: 'right' });
