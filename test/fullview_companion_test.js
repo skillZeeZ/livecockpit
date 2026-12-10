@@ -195,7 +195,7 @@ function testActivateNoOpWhenWazeAbsent() {
 
 function testAppRequiresAndSchema2Catalog() {
   const appJson = JSON.parse(fs.readFileSync(path.join(ROOT, 'apps', 'livecockpit', 'app.json'), 'utf8'));
-  assert.strictEqual(appJson.requires['cluster-render'], '2.9.12');
+  assert.strictEqual(appJson.requires['cluster-render'], '2.9.13');
   assert.strictEqual(appJson.requires['waze-on-cluster'], '2.9.11');
   assert.strictEqual(appJson.requires['cockpit-fullview'], '1.2.1');
 
@@ -413,7 +413,7 @@ function testFullviewUpstreamPatcherAndExtraCatalog() {
   );
 
   const res = patchIdriveApps(idriveRoot);
-  assert.strictEqual(res.clusterRenderVersion, '2.9.12');
+  assert.strictEqual(res.clusterRenderVersion, '2.9.13');
   assert.strictEqual(res.wazeOnClusterVersion, '2.9.11');
   assert.strictEqual(res.robertnWazeAppVersion, '2.9.11');
   assert.strictEqual(fs.readFileSync(path.join(crDir, 'kit', 'yuv_atlas.cpp'), 'utf8'), origAtlas, 'kit/yuv_atlas.cpp must stay untouched for upstream TraceGpu shader hash parity');
@@ -435,6 +435,10 @@ function testFullviewUpstreamPatcherAndExtraCatalog() {
   assert.ok(fs.readFileSync(path.join(crDir, 'src', 'compositor.cpp'), 'utf8').includes('Compositor::mask_effects()'));
   assert.ok(fs.readFileSync(path.join(crDir, 'src', 'compositor.cpp'), 'utf8').includes('h.edge.any()'));
   assert.ok(fs.readFileSync(path.join(crDir, 'src', 'server.cpp'), 'utf8').includes('"host_mask"'));
+  // mask_feather host-op validation must accept the +200 M-logo-pocket flag (up to 360), else the
+  // "show M logo" host op is refused ("mask_feather must be a number from 0 to 160") and the map shrinks.
+  assert.ok(fs.readFileSync(path.join(crDir, 'src', 'server.cpp'), 'utf8').includes('3, 360}'),
+    'op_host edge_max must allow mask_feather up to 360 for the +200 pocket flag');
   assert.strictEqual(JSON.parse(fs.readFileSync(path.join(crDir, 'component.json'), 'utf8')).uninstallable, true);
   assert.strictEqual(JSON.parse(fs.readFileSync(path.join(wocDir, 'component.json'), 'utf8')).uninstallable, true);
   assert.strictEqual(JSON.parse(fs.readFileSync(path.join(wocAppDir, 'package', 'package.json'), 'utf8')).version, '2.9.11');

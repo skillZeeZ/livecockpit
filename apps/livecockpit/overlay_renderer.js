@@ -1056,12 +1056,14 @@ class OverlayRenderer {
         this.bezelMaskMode = maskModeNum === 1 ? 'dials' : (maskModeNum === 2 ? 'center' : (maskModeNum === 3 ? 'standby' : 'off'));
         if (!this.cr) return;
 
-        // M-logo cutout pocket: the top-centre stock M-logo is kept visible by cutting a
-        // pocket into the dials mask. mask_mode STAYS 1 so any cluster-render shader (incl.
-        // an older one that does not know the pocket) still renders full dials and NEVER the
-        // small centre mask; the pocket flag rides on mask_feather (+200). The 2.9.12+ shader
-        // decodes the +200 and cuts the pocket; older shaders clamp the feather and simply omit
-        // the pocket. Only meaningful in dials mode; default on.
+        // M-logo cutout pocket: the top-centre stock M-logo is kept visible by cutting a pocket
+        // into the dials mask. mask_mode STAYS 1 so the dials mask is always chosen. The pocket flag
+        // rides on mask_feather (+200): cluster-render 2.9.13+ accepts feather up to 360 (op_host
+        // edge_max) and its shader decodes featherRaw = feather - 200 then cuts the pocket. NOTE:
+        // this REQUIRES cluster-render >= 2.9.13 — earlier builds cap mask_feather at 160 and REFUSE
+        // the host op ("mask_feather must be a number from 0 to 160"), which drops the map host and
+        // shrinks the map. app.json requires cluster-render 2.9.13 so the two deploy together.
+        // Only meaningful in dials mode; default on.
         const sendFeather = (maskModeNum === 1 && mlogoOn !== false) ? featherPx + 200 : featherPx;
         const key = effectiveMode + '|' + maskModeNum + '|' + sendFeather + '|' + (this.crHostMask ? '1' : '0');
         if (key === this.hostConfigKey) return;

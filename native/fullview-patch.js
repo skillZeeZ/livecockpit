@@ -18,7 +18,7 @@ const UPSTREAM_PINS = {
   idriveAppsCommit: '9da968c8644ef4f6bcce174b0836f9f24d8db7fb',
   mguStoreRepo: 'robertnisipeanu/mgu-store',
   mguStoreCommit: '37702a880f1ed5fd346f4c944127fb276920be9c',
-  clusterRenderVersion: '2.9.12',
+  clusterRenderVersion: '2.9.13',
   wazeOnClusterVersion: '2.9.11',
   robertnWazeAppVersion: '2.9.11',
   mguRenderVersion: '0.6.26'
@@ -562,7 +562,7 @@ function patchHostVideoMask(crDir) {
       ].join('\n'),
       [
         '    static const char *const edge_keys[] = {"edge_top", "edge_bottom", "edge_fade", "edge_dim", "edge_blur", "mask_mode", "mask_feather"};',
-        '    static const double edge_max[] = {720, 720, 360, 4096, 32, 3, 160};',
+        '    static const double edge_max[] = {720, 720, 360, 4096, 32, 3, 360};',
         '    double ev[7] = {0, 0, 0, 0, 0, 0, 52};',
         '    for (size_t i = 0; i < 7; i++)'
       ].join('\n'),
