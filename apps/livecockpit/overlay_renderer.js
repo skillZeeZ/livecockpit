@@ -363,6 +363,27 @@ const OEM = {
     icon: [214, 220, 228, 255],
 };
 
+// --- Drive-mode theming engine -------------------------------------------------
+// The native KOMBI4 recolours its arcs / accents / mode labels per Erlebniswahlschalter
+// (verified from stock photos + bmw/id7/widget/KI_HUD_colorregistry.pbc). Value text and
+// widget content stay white/grey; only accent/arc/needle/mode-label change.
+//   sport    -> red           (KI_3D_SAIL_NEEDLELIGHT_SPORT_CV / KI_3D_NEEDLE_MSPORT #ff0000)
+//   eco      -> ecopro blue   (KI_ECO_BLUE #5fa2d1, needle KI_3D_SAIL_NEEDLELIGHT_ECOPRO_CV #4bbaf6)
+//   comfort  -> neutral white arcs, amber highlight, orange needle (KI_3D_NEEDLE_COMFORT #ff5d00)
+//   electric -> eDrive cyan   (KI_3D_SAIL_NEEDLELIGHT_HYBRID_PHEV #4bbaf6)
+// `value` is always pure white (KI_3D_DIGITS_BMWAG_ILLUMINATED #ffffff).
+const DRIVE_MODE_THEMES = {
+    sport:    { mode: 'sport',    accent: '#ff0000', accentRgba: [255, 0, 0, 255],    arc: '#ff0000', needle: '#ff0000', value: '#ffffff' },
+    eco:      { mode: 'eco',      accent: '#5fa2d1', accentRgba: [95, 162, 209, 255], arc: '#5fa2d1', needle: '#4bbaf6', value: '#ffffff' },
+    comfort:  { mode: 'comfort',  accent: '#ff9d00', accentRgba: [255, 157, 0, 255],  arc: '#ffffff', needle: '#ff5d00', value: '#ffffff' },
+    electric: { mode: 'electric', accent: '#4bbaf6', accentRgba: [75, 186, 246, 255], arc: '#4bbaf6', needle: '#4bbaf6', value: '#ffffff' },
+};
+const DEFAULT_DRIVE_THEME = DRIVE_MODE_THEMES.comfort;
+
+function driveModeTheme(mode) {
+    return (mode && DRIVE_MODE_THEMES[mode]) || DEFAULT_DRIVE_THEME;
+}
+
 // Digital speed in "bmw" style = drawn exactly on top of the stock KOMBI4 centre
 // speed. Measured from a photo where both readouts overlap (ak.jpeg, 2026-12-08)
 // and cross-checked with BMW's how-to video (rule 0.24 H above the digits,
@@ -980,6 +1001,8 @@ class OverlayRenderer {
         this.standbyRescue = false;
         this.wazeStatus = null;
         this.bezelMaskMode = 'off';
+        this._lastDriveMode = null;
+        this.driveTheme = DEFAULT_DRIVE_THEME;
         this.lastSummary = {};
     }
 
@@ -1320,6 +1343,11 @@ class OverlayRenderer {
         const profile = model.profile;
         const t = model.telemetry || {};
         const eff = effDisplayView(model.efficiency);
+
+        // Drive-mode theme for this frame (Eco/Sport/Comfort/Electric -> native accent colours).
+        // Keep the last real theme when the mode signal is briefly absent/unfilled.
+        if (t.driveMode) this._lastDriveMode = t.driveMode;
+        this.driveTheme = driveModeTheme(this._lastDriveMode || t.driveMode);
 
         // Consistent Cluster Map Display Modes:
         //   - 'fullview_dials' (default): FullView Map on 0x203 (mask_mode=1) + all outer vitals, nav cards & right BC widget.
@@ -1700,6 +1728,8 @@ class OverlayRenderer {
             isCenterPanelMode,
             isOuterOnlyMode,
             nativePanelReleased,
+            driveMode: this.driveTheme ? this.driveTheme.mode : 'comfort',
+            driveThemeAccent: this.driveTheme ? this.driveTheme.accent : DEFAULT_DRIVE_THEME.accent,
             standbyRescue: this.standbyRescue,
             crHostLayers: this.crHostLayers,
             crHostMask: this.crHostMask,
@@ -4035,6 +4065,8 @@ module.exports = {
     resolveCornerRightMode,
     formatLeadHeadwayParts,
     cabinHvacPalette,
+    driveModeTheme,
+    DRIVE_MODE_THEMES,
     BELOW_SPEED_BASE,
     GEAR_D_BASE,
     CABIN_TEMP_BASE,

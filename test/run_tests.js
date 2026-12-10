@@ -43,7 +43,7 @@ const { EfficiencyTracker } = require(path.join(APP_DIR, 'efficiency'));
 const { VehicleProfile, coldRevCeilingRpm, detectAnomaly } = require(path.join(APP_DIR, 'vehicle_profile'));
 const {
     OverlayRenderer, inspectClusterSlotConfig, resolveCornerRightMode, formatLeadHeadwayParts, cabinHvacPalette, CLUSTER_LAYER_NAMES,
-    RIGHT_WIDGET_BASE, SPEED_BASE, TURN_CARD_BASE, ETA_PILL_BASE,
+    RIGHT_WIDGET_BASE, SPEED_BASE, TURN_CARD_BASE, ETA_PILL_BASE, driveModeTheme, DRIVE_MODE_THEMES,
 } = require(path.join(APP_DIR, 'overlay_renderer'));
 const { ClusterRender } = require(VENDOR_FILES['./cluster_render_client']);
 const {
@@ -54,7 +54,7 @@ const {
     createHvacState, feedHvacClimate2, feedHvacClimateMaster, resolveHvacMode,
     calcCarClockOffsetMin,
     computeFrictionBrake, computeChargingState, computeIceBatteryCharge, decodeIceStartReason,
-    decodeDscPressure, decodeDscPedal, decodeDscRegen, flagActive,
+    decodeDscPressure, decodeDscPedal, decodeDscRegen, flagActive, driveModeOf,
 } = require(path.join(APP_DIR, 'signals'));
 const { NavTracker, parseHudStatusText, parseWazeHudShowing, decodeDestinationInfo } = require(path.join(APP_DIR, 'nav_tracker'));
 const {
@@ -4400,6 +4400,49 @@ function inBox(x, y, box) {
         assert.strictEqual(mt6._decodeSeq, seqBefore, 'Rejected orphan/garbage packets must not bump _decodeSeq');
         assert.strictEqual(mt6.cover.id, coverIdBefore, 'Existing cover must remain intact after orphan/garbage packets');
         mt6.stop();
+    });
+
+    await test('Drive-mode theme engine: FES enum -> sport/eco/comfort/electric + native accent colours, value stays white', () => {
+        // 1. driveModeOf covers the full FES actualValueModeDrivingExperience enum incl. PHEV/electric
+        const modeCases = [
+            [1, 'sport'], [2, 'sport'], [3, 'sport'], [15, 'sport'], [16, 'sport'], [23, 'sport'], [28, 'sport'],
+            [7, 'eco'], [8, 'eco'], [9, 'eco'], [18, 'eco'], [22, 'eco'],
+            [4, 'comfort'], [5, 'comfort'], [6, 'comfort'], [10, 'comfort'], [17, 'comfort'], [19, 'comfort'], [24, 'comfort'], [12, 'comfort'],
+            [20, 'electric'], [21, 'electric'],
+            [0, null], [61, null], [62, null], [63, null],
+            ['SPORT_INDIVIDUAL', 'sport'], ['PHEV_ELECTRIC_STANDARD', 'electric'], ['PHEV_HYBRID_ECO', 'eco'],
+            ['PHEV_HYBRID_COMFORT', 'comfort'], ['ECO_PRO_INDIVIDUAL', 'eco'], ['ADAPTIVE', 'comfort'], ['BOOST', 'sport'],
+        ];
+        for (const [raw, exp] of modeCases) {
+            assert.strictEqual(driveModeOf(raw), exp, 'driveModeOf(' + JSON.stringify(raw) + ') must be ' + exp);
+        }
+
+        // 2. driveModeTheme maps each mode to the native accent; value text is always pure white
+        assert.strictEqual(driveModeTheme('sport').accent, '#ff0000');
+        assert.strictEqual(driveModeTheme('eco').accent, '#5fa2d1');
+        assert.strictEqual(driveModeTheme('comfort').accent, '#ff9d00');
+        assert.strictEqual(driveModeTheme('electric').accent, '#4bbaf6');
+        assert.strictEqual(driveModeTheme(null).mode, 'comfort', 'unknown/absent mode falls back to comfort');
+        assert.strictEqual(driveModeTheme('bogus').mode, 'comfort');
+        for (const k of Object.keys(DRIVE_MODE_THEMES)) {
+            assert.strictEqual(DRIVE_MODE_THEMES[k].value, '#ffffff', k + ' value text must stay pure white');
+        }
+
+        // 3. A render surfaces the active theme on lastSummary and holds the last mode when the signal drops
+        const r = new OverlayRenderer({ allowPanel: true });
+        const model = { units: unitsMod.METRIC_PRESET, profile: { vehicleType: 'ice', engineOn: true },
+            efficiency: {}, telemetry: { speedKmh: 40, rpm: 1500, stage: 'D', driveMode: 'sport' } };
+        r.render(model, { enabled: true }, 1000);
+        assert.strictEqual(r.lastSummary.driveMode, 'sport');
+        assert.strictEqual(r.lastSummary.driveThemeAccent, '#ff0000');
+        // mode signal drops to undefined -> keep last known theme (never flicker to default mid-drive)
+        model.telemetry.driveMode = undefined;
+        r.render(model, { enabled: true }, 1050);
+        assert.strictEqual(r.lastSummary.driveMode, 'sport', 'theme holds last known mode when signal is briefly absent');
+        model.telemetry.driveMode = 'electric';
+        r.render(model, { enabled: true }, 1100);
+        assert.strictEqual(r.lastSummary.driveThemeAccent, '#4bbaf6');
+        r.close();
     });
 
     console.log('\nAll ' + passed + ' tests passed.');

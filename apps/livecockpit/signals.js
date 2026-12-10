@@ -211,20 +211,33 @@ function selectionOf(x) {
     return undefined;
 }
 
+// Maps FES actualValueModeDrivingExperience (enum or name) to a canonical cluster
+// theme mode. Enum (de.bmw.infotainment.drivingexcitement.FES):
+//   sport    1 SPORT_DYNAMIC, 2 SPORT_EXPERT, 3 SPORT_INDIVIDUAL,
+//            15 PHEV_SPORT_STANDARD, 16 PHEV_SPORT_INDIVIDUAL, 23 PHEV_SPORT_PLUS, 28 BOOST
+//   eco      7 ECO_PRO_EFFICIENT, 8 ECO_PRO_PLUS, 9 ECO_PRO_INDIVIDUAL,
+//            18 PHEV_HYBRID_ECO, 22 PHEV_BATTERYCONTROL
+//   comfort  4 COMFORT, 5 COMFORT_PLUS, 6 COMFORT_INDIVIDUAL, 10 ADAPTIVE, 24 EASE_MODUS,
+//            17 PHEV_HYBRID_STANDARD, 19 PHEV_HYBRID_COMFORT, 11-14 OFFROAD_*
+//   electric 20 PHEV_ELECTRIC_STANDARD, 21 PHEV_ELECTRIC_INDIVIDUAL
+// 0/61-63 (INITIALISIERUNG / UNBEFUELLT / FEHLER / NICHT_VERFUEGBAR) -> null (keep last known).
 function driveModeOf(raw) {
     let v = raw;
     if (typeof v === 'string' && /^\d+$/.test(v.trim())) v = Number(v.trim());
     if (typeof v === 'number') {
-        if (v >= 1 && v <= 3) return 'sport';
-        if (v >= 7 && v <= 9) return 'eco';
-        if ((v >= 4 && v <= 6) || v === 10) return 'comfort';
+        if (v === 20 || v === 21) return 'electric';
+        if (v === 1 || v === 2 || v === 3 || v === 15 || v === 16 || v === 23 || v === 28) return 'sport';
+        if (v === 7 || v === 8 || v === 9 || v === 18 || v === 22) return 'eco';
+        if ((v >= 4 && v <= 6) || v === 10 || v === 17 || v === 19 || v === 24 || (v >= 11 && v <= 14)) return 'comfort';
         return null;
     }
     if (typeof v !== 'string') return null;
     const u = v.trim().toUpperCase();
-    if (u.indexOf('SPORT') === 0) return 'sport';
-    if (u.indexOf('ECO') === 0) return 'eco';
-    if (u.indexOf('COMFORT') === 0 || u.indexOf('ADAPTIVE') === 0) return 'comfort';
+    if (u.indexOf('ELECTRIC') >= 0) return 'electric';
+    if (u.indexOf('SPORT') >= 0 || u.indexOf('BOOST') >= 0) return 'sport';
+    if (u.indexOf('ECO') >= 0) return 'eco';
+    if (u.indexOf('COMFORT') >= 0 || u.indexOf('ADAPTIVE') >= 0 || u.indexOf('HYBRID') >= 0 ||
+        u.indexOf('OFFROAD') >= 0 || u.indexOf('EASE') >= 0) return 'comfort';
     return null;
 }
 
