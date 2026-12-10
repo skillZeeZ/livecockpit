@@ -254,7 +254,7 @@ const HV_SOC_GAUGE_BASE = { x: 1796, y: 452, w: 92, h: 56 };
 // (including pointed top-left eyebrow handle & full outer-right bezel curve down to y=601) with cover top-left at world (1376, 164)
 const RIGHT_WIDGET_BASE = { x: 1244, y: 88, w: 536, h: 520 };
 // Frameless motorsport speedometer digits + right-aligned OEM-style unit
-const SPEED_BASE = { x: 334, y: 318, w: 296, h: 108 };
+const SPEED_BASE = { x: 334, y: 310, w: 296, h: 108 };
 // Freely movable gear badge when gearDisplay='below_speed' is nudged or lines 1&2 are off
 const GEAR_BADGE_BASE = { x: 460, y: 472, w: 76, h: 40 };
 // Top-center 5AU camera pocket iOS turn card (stock OEM KOMBI4 already renders bottom lane bar)
@@ -357,7 +357,7 @@ const OEM_CARD_TOP = 185;
 const OEM = {
     value: '#f4f5f7',
     label: '#c9ced6',
-    rule: [214, 220, 228, 200],
+    rule: [142, 147, 156, 215],   // native mid-grey (KI_3D_SCALES_SECONDAY #8e939c): greyer than before, lighter than km/h
     accent: '#46b4f5',
     accentRgba: [70, 180, 245, 255],
     icon: [214, 220, 228, 255],
@@ -449,6 +449,18 @@ function paintBmwCardRule(cv, x0, y, w, col) {
 // The speed/gear rule is grey in every mode except Sport, where it is white (matches the native).
 const OEM_RULE_SPORT = [248, 250, 252, 235];
 function ruleColorFor(mode) { return mode === 'sport' ? OEM_RULE_SPORT : OEM.rule; }
+
+// Reference label for the Total/trip card's "Werte ab <X>" line (which BC memory the MGU Fahrdaten
+// menu points at). Enum comes from t.bcTripRef; default is the stock "ab Fahrtbeginn" travel data.
+// TODO i18n: labels hardcoded de for on-car validation.
+function bcTripRefLabel(ref) {
+    switch (ref) {
+        case 'refuel': return 'Tanken';
+        case 'factory': return 'Werk';
+        case 'individual': return 'Individual';
+        case 'start': default: return 'Fahrtbeginn';
+    }
+}
 
 /** OEM speed rule: one line on a single height, slanted notch ("\") at notchAt. */
 function paintBmwSpeedRule(cv, y, x0, x1, col, notchAtOpt) {
@@ -1526,6 +1538,7 @@ class OverlayRenderer {
         const speedScale = scaleFactorOf(s.speedScale);
         const speedFontStyle = this._oemStyle ? 'bmw' : ((s.speedFontStyle === 'oem' || s.speedFontStyle === 'num') ? 'oem' : 'sport');
         const showMediaBackdrop = s.mediaBackdrop !== false;
+        this._tripRef = s.widgetTripRef || 'start';   // "Werte ab" reference for the Total/trip card (HU doesn't expose it)
         const turnCardScale = scaleFactorOf(s.turnCardScale);
         const turnCardAlign = (s.turnCardAlign === 'center' || s.turnCardAlign === 'left') ? s.turnCardAlign : 'auto_fit';
         const turnCardTextOffsetX = clamp(Math.round(Number(s.turnCardTextOffsetX) || 0), -80, 80);
@@ -2514,23 +2527,23 @@ class OverlayRenderer {
         const ruleY = yOff + L.ruleY;                   // same height as the speed rule (slides with it)
         const gearBaseY = yOff + L.digitY;              // gear baseline = speed digit baseline
         const gearRightX = x0 + ruleW;                  // gear ends flush with the rule's right end
-        // large gear stage, white, with an extra-deep shadow (stock "P" sits on a strong shadow)
+        // large gear stage, white: a DEEP downward drop shadow (depth, no sideways spread) + a clean,
+        // narrow glyph (same weight as the speed digit -> not widened by a bold halo).
         if (gearStr) {
-            const go = { literal: true, align: 'right' };
-            cv.text(gearStr, gearRightX + 3, gearBaseY + 5, gSz, [0, 0, 0, 150], go);
-            cv.text(gearStr, gearRightX + 2, gearBaseY + 3, gSz, [0, 1, 4, 150], go);
-            drawTextBoldShadow(cv, gearStr, gearRightX, gearBaseY, gSz, OEM.value, { font: gearFontKey || 'num', align: 'right' });
+            const go = { literal: true, align: 'right', font: gearFontKey || 'num' };
+            cv.text(gearStr, gearRightX + 2, gearBaseY + 7, gSz, [0, 0, 0, 180], go);
+            cv.text(gearStr, gearRightX + 2, gearBaseY + 5, gSz, [0, 0, 0, 165], go);
+            cv.text(gearStr, gearRightX + 1, gearBaseY + 3, gSz, [0, 1, 4, 150], go);
+            cv.text(gearStr, gearRightX, gearBaseY, gSz, OEM.value, go);
         }
-        // mode label: tight 2 lines, fat/rounded cut; colour is passed in (blue for Eco/Electric, white else)
+        // mode label: tight lines; sits at the SAME height as the km/h unit (yOff + L.unitY). Colour is
+        // passed in (blue for Eco/Electric, white else).
         const lblSz = 27;
         const col = accent || OEM.value;
         let l1 = (modeLabel || '').trim(), l2 = '';
         if (/ INDIVIDUAL$/.test(l1)) { l2 = 'INDIVIDUAL'; l1 = l1.replace(/ INDIVIDUAL$/, ''); }
         const pitch = lblSz;                               // tight line pitch
-        const gearCenterY = gearBaseY - Math.round(gSz * 0.34);
-        const labelBelow = ruleY < gearCenterY;            // rule above the gear (Eco) -> label hugs under it
-        // first-line baseline: just under the rule when it is above; at the gear's own line when the rule is below
-        const line1 = labelBelow ? (ruleY + lblSz + 4) : ((ruleY - 6) - (l2 ? pitch : 0));
+        const line1 = yOff + L.unitY;                      // first line on the km/h line
         const lblOpts = { literal: true, align: 'left' };
         if (l1) drawTextClean(cv, l1, x0, line1, lblSz, col, lblOpts);
         if (l2) drawTextClean(cv, l2, x0, line1 + pitch, lblSz, col, lblOpts);
@@ -2989,49 +3002,41 @@ class OverlayRenderer {
         // stock BC cards: numbers in a heavier cut, labels and units regular
         const putVal = (str, x, y, size, col) => put(str, x, y, size, col, 'value');
 
-        const eta = this._tripCardEta || null;
+        // 1:1 stock "Total" BC card: "Total <odometer> km" headline (constant), a thin rule, then the
+        // trip values "Werte ab <reference>" (distance + average speed) for the memory picked in the MGU.
+        // Colours: numbers + the selected reference are white; labels & units ("Total", "Werte ab",
+        // "km", "km/h") are a native mid-grey.
+        const GREY = '#939399';   // KI_COMMON_GREY
         let y = OEM_CARD_TOP;
-        if (eta) {
-            let etaLine = this._oemEtaParts(eta, units, true);
-            if (etaLine && cv.textWidth(etaLine, 30, { font: 'label' }) > cv.w - xv - 8) etaLine = this._oemEtaParts(eta, units, false);
-            if (etaLine) {
-                const fit = fitTextLine(cv, etaLine, cv.w - xv - 8, [TXT - 2, 30, 28, 26, 24], 'label');
-                oemIconFlag(cv, x0 + 14, 74);
-                put(fit.text, xv, 96, fit.size, OEM.value);
-            }
-        }
-
-        // headline: range, like the stock card's "Total 154771 km" line
-        const rangeKm = isBev ? t.erangeKm : t.frangeKm;
-        const rangeVal = fin(rangeKm) ? String(Math.round(rangeKm * dScale)) : '--';
+        const odoVal = fin(t.odoKm) ? String(Math.round(t.odoKm * dScale)) : '--';
         let x = x0;
-        x += put(tr('Range') + ' ', x, y, TXT, OEM.value);
-        x += putVal(rangeVal, x, y, TXT, OEM.value);
-        put(' ' + dUnit, x, y, UNIT, OEM.value);
-        paintBmwCardRule(cv, x0 - 8, y + 14, 316, OEM.rule);
+        x += put('Total ', x, y, TXT, GREY);
+        x += putVal(odoVal, x, y, TXT, OEM.value);
+        put(' ' + dUnit, x, y, UNIT, GREY);
+        paintBmwCardRule(cv, x0 - 8, y + 16, 316, OEM.rule);
+
+        // "Werte ab <reference>" (label grey, reference white). Reference is the user's setting
+        // (widgetTripRef) because the HU exposes the selected memory's DATA but not its name.
+        const ref = this._tripRef || 'start';
+        put('Werte ab', x0, y + 58, UNIT - 2, GREY);
+        put(bcTripRefLabel(ref), x0, y + 90, TXT - 2, OEM.value);
 
         const row = (yy, icon, val, unit) => {
             icon(cv, x0 + 12, yy - 24);
             const w = putVal(val, xv, yy, TXT, OEM.value);
-            if (unit) put(' ' + unit, xv + w, yy, UNIT, OEM.value);
+            if (unit) put(' ' + unit, xv + w, yy, UNIT, GREY);
         };
 
+        // distance since the reference; "Werk" shows the real odometer, not the BC counter
         let tripStr = '--';
-        if (fin(t.tripDistKm)) tripStr = (t.tripDistKm * dScale).toFixed(1);
-        row(y + 64, oemIconDistance, tripStr, dUnit);
+        if (ref === 'factory' && fin(t.odoKm)) tripStr = String(Math.round(t.odoKm * dScale));
+        else if (fin(t.tripDistKm)) tripStr = (t.tripDistKm * dScale).toFixed(1);
+        row(y + 146, oemIconDistance, tripStr, dUnit);
 
-        if (isBev) {
-            row(y + 116, oemIconConsumption, hero.value, String(hero.unit || '').replace(/\/100km$/, '/100 km'));
-        } else {
-            const avgL100 = (fin(t.bcFuelLPer100km) && t.bcFuelLPer100km > 0) ? t.bcFuelLPer100km
-                : (eff && fin(eff.tripAvgFuelL100) && eff.tripAvgFuelL100 > 0 ? eff.tripAvgFuelL100 : null);
-            const avgFmt = formatFuelEff(avgL100, false, units);
-            row(y + 116, oemIconConsumption, avgFmt.value, avgFmt.unit === 'L/100km' ? 'l/100 km' : avgFmt.unit);
-        }
-
+        // average speed since the reference
         if (fin(t.bcAvgSpeedKmh) && t.bcAvgSpeedKmh > 0) {
             const v = isMi ? t.bcAvgSpeedKmh * 0.621371 : t.bcAvgSpeedKmh;
-            row(y + 168, oemIconAvgSpeed, v.toFixed(1), isMi ? 'mph' : 'km/h');
+            row(y + 198, oemIconAvgSpeed, v.toFixed(1), isMi ? 'mph' : 'km/h');
         }
     }
 

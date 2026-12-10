@@ -472,5 +472,10 @@
   "Not sent": "Nicht gesendet",
   "Upload ID": "Upload-ID",
   "Action needed: map tools from another source": "Aktion nötig: Kartenwerkzeuge aus einer anderen Quelle",
-  "MGU Store: remove the source \"idrive-apps\" (apps stay installed), then open LiveCockpit in the Store and update": "MGU Store: Quelle „idrive-apps“ entfernen (Apps bleiben installiert), dann LiveCockpit im Store öffnen und aktualisieren"
+  "MGU Store: remove the source \"idrive-apps\" (apps stay installed), then open LiveCockpit in the Store and update": "MGU Store: Quelle „idrive-apps“ entfernen (Apps bleiben installiert), dann LiveCockpit im Store öffnen und aktualisieren",
+  "Total widget: Values from": "Total-Widget: Werte ab",
+  "Trip start": "Fahrtbeginn",
+  "Refuelling": "Tanken",
+  "Factory (odometer)": "Werk (Kilometerstand)",
+  "Individual": "Individuell"
 }
