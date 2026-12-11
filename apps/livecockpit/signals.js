@@ -258,8 +258,9 @@ function driveModeLabelOf(raw) {
     if (typeof v !== 'string') return null;
     const u = v.trim().toUpperCase();
     if (/INITIAL|UNBEFUELLT|FEHLER|VERFUEGBAR|RESERV|SIGNAL/.test(u)) return null;
-    // transform enum name -> display: drop PHEV_, _INDIVIDUAL kept, ECO_PRO -> ECO PRO, etc.
-    return u.replace(/^PHEV_/, '').replace(/_EFFICIENT|_STANDARD|_DYNAMIC|_EXPERT/g, '')
+    // transform enum name -> display: drop PHEV_, _INDIVIDUAL kept, _EXPERT -> " PLUS" (Sport Plus),
+    // ECO_PRO -> ECO PRO, etc.
+    return u.replace(/^PHEV_/, '').replace(/_EXPERT/g, ' PLUS').replace(/_EFFICIENT|_STANDARD|_DYNAMIC/g, '')
         .replace(/_/g, ' ').replace(/\s+/g, ' ').trim() || null;
 }
 
@@ -1783,7 +1784,6 @@ class SignalHub {
         watch('de.bmw.infotainment.drivingexcitement.FES', {
             statusFESVehicleDynamicSwitchHMI: (v) => {
                 const raw = v && v.actualValueModeDrivingExperience;
-                try { const _s = String(raw); if (_s !== this._dbgFES) { this._dbgFES = _s; this.log && this.log.info('DBGFES mode raw=' + _s + ' -> ' + driveModeOf(raw) + ' / ' + driveModeLabelOf(raw)); } } catch (e) {}
                 const m = driveModeOf(raw);
                 if (m) { this.live.driveMode = m; markReal(); }
                 const lbl = driveModeLabelOf(raw);

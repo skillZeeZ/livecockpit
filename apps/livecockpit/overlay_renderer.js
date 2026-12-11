@@ -255,6 +255,11 @@ const HV_SOC_GAUGE_BASE = { x: 1796, y: 452, w: 92, h: 56 };
 const RIGHT_WIDGET_BASE = { x: 1244, y: 88, w: 536, h: 520 };
 // Frameless motorsport speedometer digits + right-aligned OEM-style unit
 const SPEED_BASE = { x: 334, y: 310, w: 296, h: 108 };
+// Per-drive-mode vertical nudge of the speed block (the gear block rides along, anchored to it). The
+// rule sits above the digits in Eco and below them in the other modes, which shifts the visual centre,
+// so each mode needs its own offset to land on the stock digit line. Tuned on-car by the user.
+const MODE_SPEED_NUDGE_Y = { eco: 20, sport: -10, comfort: -10, electric: -10 };
+function modeSpeedNudgeY(mode) { return (mode && MODE_SPEED_NUDGE_Y[mode] !== undefined) ? MODE_SPEED_NUDGE_Y[mode] : -10; }
 // Freely movable gear badge when gearDisplay='below_speed' is nudged or lines 1&2 are off
 const GEAR_BADGE_BASE = { x: 460, y: 472, w: 76, h: 40 };
 // Top-center 5AU camera pocket iOS turn card (stock OEM KOMBI4 already renders bottom lane bar)
@@ -1831,7 +1836,7 @@ class OverlayRenderer {
             // 1a2. Motorsport Digital Speed Overlay (334..630, 318..426 by default; OEM-style right unit + GPU text layer)
             if (showClusterSpeed) {
                 const spNx = clamp(Number(s.speedOverlayNudgeX) || 0, -300, 960);
-                const spNy = clamp(Number(s.speedOverlayNudgeY) || 0, -300, 220);
+                const spNy = clamp((Number(s.speedOverlayNudgeY) || 0) + (speedFontStyle === 'bmw' ? modeSpeedNudgeY(this._lastDriveMode) : 0), -300, 220);
                 const spCustom = Boolean(layoutState && layoutState.customKeys && layoutState.customKeys.speed);
                 const spW = Math.round(SPEED_BASE.w * speedScale);
                 const spH = Math.round(SPEED_BASE.h * speedScale);
@@ -2522,7 +2527,7 @@ class OverlayRenderer {
     _paintGearModeBlock(cv, modeLabel, gearStr, accent, gearSz, gearFontKey, L, yOff) {
         cv.clear(COL.clear);
         const gSz = clamp(Math.round(gearSz || 84), 48, 112);
-        const x0 = 8;                                   // left margin inside the pocket (tunable)
+        const x0 = -2;                                  // whole gear block shifted 10px left (user request)
         const ruleW = (L.ruleX1 - L.ruleX0);            // same length as the speed rule
         const ruleY = yOff + L.ruleY;                   // same height as the speed rule (slides with it)
         const gearBaseY = yOff + L.digitY;              // gear baseline = speed digit baseline
@@ -2549,7 +2554,9 @@ class OverlayRenderer {
         // it in the other modes (rule below) so a 2-line label never collides with the line.
         const gearCenterY = gearBaseY - Math.round(gSz * 0.34);
         const labelBelow = ruleY < gearCenterY;
-        const line1 = labelBelow ? (ruleY + lblSz + 6) : ((ruleY - 8) - (l2 ? pitch : 0));
+        // Eco (rule above): drop the label so its cap-top lines up with the gear's cap-top (both ~0.726 em).
+        // Other modes (rule below): stack it up from the rule so a 2-line label never hits the line.
+        const line1 = labelBelow ? (gearBaseY - Math.round(0.726 * (gSz - lblSz))) : ((ruleY - 8) - (l2 ? pitch : 0));
         const lblOpts = { literal: true, align: 'left', font: 'heavy' };   // drive-mode labels bolder than regular
         if (l1) drawTextClean(cv, l1, x0, line1, lblSz, col, lblOpts);
         if (l2) drawTextClean(cv, l2, x0, line1 + pitch, lblSz, col, lblOpts);
