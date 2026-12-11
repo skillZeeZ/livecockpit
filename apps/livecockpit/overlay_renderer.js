@@ -2550,7 +2550,7 @@ class OverlayRenderer {
         const gearCenterY = gearBaseY - Math.round(gSz * 0.34);
         const labelBelow = ruleY < gearCenterY;
         const line1 = labelBelow ? (ruleY + lblSz + 6) : ((ruleY - 8) - (l2 ? pitch : 0));
-        const lblOpts = { literal: true, align: 'left' };
+        const lblOpts = { literal: true, align: 'left', font: 'heavy' };   // drive-mode labels bolder than regular
         if (l1) drawTextClean(cv, l1, x0, line1, lblSz, col, lblOpts);
         if (l2) drawTextClean(cv, l2, x0, line1 + pitch, lblSz, col, lblOpts);
         // rule: same length as the speed rule, white in Sport / grey otherwise; notch mirrored to the left

@@ -1783,6 +1783,7 @@ class SignalHub {
         watch('de.bmw.infotainment.drivingexcitement.FES', {
             statusFESVehicleDynamicSwitchHMI: (v) => {
                 const raw = v && v.actualValueModeDrivingExperience;
+                try { const _s = String(raw); if (_s !== this._dbgFES) { this._dbgFES = _s; this.log && this.log.info('DBGFES mode raw=' + _s + ' -> ' + driveModeOf(raw) + ' / ' + driveModeLabelOf(raw)); } } catch (e) {}
                 const m = driveModeOf(raw);
                 if (m) { this.live.driveMode = m; markReal(); }
                 const lbl = driveModeLabelOf(raw);

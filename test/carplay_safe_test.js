@@ -66,7 +66,7 @@ test('no patchd: retries, then failed', async () => {
 test('install check: upstream (0.x) tools are flagged, LiveCockpit builds (2.x) and missing ones are not', () => {
     const mk = (files) => new InstallCheck({ tools: [{ id: 'cluster-render', file: 'cr' }, { id: 'waze-on-cluster', file: 'woc' }],
         readFile: (f) => { if (!(f in files)) throw new Error('ENOENT'); return JSON.stringify({ version: files[f] }); } });
-    assert.deepStrictEqual(mk({ cr: '2.9.13', woc: '2.9.11' }).status(0), { ok: true, foreign: [], missing: [] });
+    assert.deepStrictEqual(mk({ cr: '2.9.14', woc: '2.9.11' }).status(0), { ok: true, foreign: [], missing: [] });
     assert.deepStrictEqual(mk({ cr: '0.9.4', woc: '2.9.11' }).status(0).foreign, [{ id: 'cluster-render', version: '0.9.4' }]);
     assert.strictEqual(mk({}).status(0).ok, true, 'no FullView tools installed: nothing to fix here');
 });
