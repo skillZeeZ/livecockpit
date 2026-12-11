@@ -3306,7 +3306,7 @@ function inBox(x, y, box) {
         assert.strictEqual(appSpec.id, 'livecockpit');
         assert.strictEqual(appSpec.title, 'LiveCockpit');
         assert.strictEqual(appSpec.loggingId, 'LVCK');
-        assert.strictEqual(appSpec.requires && appSpec.requires['cluster-render'], '2.9.16');
+        assert.strictEqual(appSpec.requires && appSpec.requires['cluster-render'], '2.9.17');
         assert.strictEqual(appSpec.requires && appSpec.requires['waze-on-cluster'], '2.9.11');
         assert.strictEqual(appSpec.requires && appSpec.requires['cockpit-fullview'], '1.2.1');
         assert(!appSpec.npmFiles, 'jpeg_decoder.js must be bundled directly without npmFiles');
