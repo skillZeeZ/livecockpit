@@ -16,7 +16,7 @@
       "id": "livecockpit",
       "kind": "app",
       "title": "LiveCockpit",
-      "description": "Große CarPlay-Karte im Kombiinstrument mit Aussparung um die Rundinstrumente, digitale Geschwindigkeit, Trip-Karte und Ankunftszeit. Basiert auf Cockpit+ von Hyperionism (GPL-3.0).",
+      "description": "Große CarPlay-Karte im Kombiinstrument mit Aussparung um die Rundinstrumente, digitale Geschwindigkeit, Trip-Karte und Ankunftszeit.",
       "version": "0.1.36",
       "mguHmi": [
         "ID7"
