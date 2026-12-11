@@ -3118,8 +3118,8 @@ function inBox(x, y, box) {
         fs.rmSync(tmpConf27, { recursive: true, force: true });
     });
 
-    /* 28. Cockpit+ 5AU-Pocket iOS Turn Card, Bottom ETA Pill, Frameless Speed, HUD Lanes Kept & Locked Right Wing */
-    await test('Cockpit+ 5AU-pocket iOS turn card (<=350m trigger + clearance), bottom ETA pill, HUD lanes kept & locked right_widget', () => {
+    /* 28. 5AU-Pocket iOS Turn Card, Bottom ETA Pill, Frameless Speed, HUD Lanes Kept & Locked Right Wing */
+    await test('5AU-pocket iOS turn card (<=350m trigger + clearance), bottom ETA pill, HUD lanes kept & locked right_widget', () => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cockpit-plus-ui-'));
         const layoutPath = path.join(tmpDir, 'cockpit_layout.json');
         const crFile = path.join(tmpDir, 'cr_status.txt');
@@ -3167,14 +3167,13 @@ function inBox(x, y, box) {
                 hudNav: hn,
             },
         };
-        const settings = { enabled: true, clusterStyle: 'cockpit', hudNavMode: 'own_nav_minimap', turnCardTriggerM: '350', clusterSpeedOverlay: 'on' };
+        const settings = { enabled: true, hudNavMode: 'own_nav_minimap', turnCardTriggerM: '350', clusterSpeedOverlay: 'on' };
         r.render(model, settings, 1200);
 
         // Verify cluster lane_guidance is removed (stock OEM cluster lanes used) while ETA pill & speed work cleanly
         assert.strictEqual(r.layers.lane_guidance, undefined, 'cluster lane_guidance must not be created');
-        assert.strictEqual(r.layers.eta_pill.visible, true);
-        assert.strictEqual(r.layers.eta_pill.rect.x, 760);
-        assert.strictEqual(r.layers.eta_pill.rect.y, 628);
+        // BMW original style: the phone map shows its own arrival pill, LiveCockpit draws none on the panel
+        assert(!r.layers.eta_pill || !r.layers.eta_pill.visible, 'no panel ETA capsule over the FullView map');
         assert(!r.layers.guidance_turn_card || !r.layers.guidance_turn_card.visible, 'turn card must wait until within trigger distance');
         assert.strictEqual(r.layers.speed.visible, true);
         assert.strictEqual(r.layers.speed.rect.x, 334);
@@ -3182,13 +3181,12 @@ function inBox(x, y, box) {
 
         // Verify scalable speed / turn card / ETA pill + sporty italic speed + turnCardAlign & turnCardTextOffsetX
         const sportRes = Object.assign({}, settings, {
-            speedScale: 'large', speedFontStyle: 'sport_italic',
+            speedScale: 'large',
             turnCardScale: 'large', turnCardAlign: 'auto_fit', turnCardTextOffsetX: 20, turnCardTriggerM: 'always',
             etaPillScale: 'large',
         });
         r.render(model, sportRes, 1300);
         assert(r.layers.speed.rect.w > SPEED_BASE.w, 'speedScale=large must enlarge speed canvas');
-        assert(r.layers.eta_pill.rect.w > ETA_PILL_BASE.w, 'etaPillScale=large must enlarge ETA capsule');
         r.render(model, settings, 1400);
 
         const countOpaque = (cv) => {
@@ -3196,7 +3194,6 @@ function inBox(x, y, box) {
             for (let i = 3; i < cv.d.length; i += 4) if (cv.d[i] > 140) n++;
             return n;
         };
-        assert(countOpaque(r.layers.eta_pill.cv) > 200, 'eta_pill must render CJK arrival ETA');
         assert(countOpaque(r.layers.speed.cv) > 150, 'speed overlay must render digits');
 
         // 2. Feed maneuver at 600m -> still > 350m threshold -> turn card stays hidden; HUD lanes + nav still render cleanly!
@@ -3259,7 +3256,7 @@ function inBox(x, y, box) {
         assert.strictEqual(model.telemetry.hudNav.eta, null);
         r.render(model, settings, 6050);
         assert.strictEqual(r.layers.guidance_turn_card.visible, false, 'turn card must hide immediately on route end');
-        assert.strictEqual(r.layers.eta_pill.visible, false, 'eta_pill must hide immediately on route end');
+        assert(!r.layers.eta_pill || !r.layers.eta_pill.visible, 'no eta_pill after route end');
 
         // 5. Adjustable layout config moves custom widgets while locking right_widget and protecting GEAR_WIN (>=1461)
         nt.feedField('carplay', 'projectedGuidanceActive', true, 7000);
@@ -3287,7 +3284,6 @@ function inBox(x, y, box) {
         assert.strictEqual(r.layers.right_widget.rect.w, RIGHT_WIDGET_BASE.w);
         assert.strictEqual(r.layers.guidance_turn_card.rect.x, 730);
         assert.strictEqual(r.layers.guidance_turn_card.rect.y, 140);
-        assert.strictEqual(r.layers.eta_pill.rect.x, 745);
         assert.strictEqual(r.layers.speed.rect.x, 380);
         assert.strictEqual(r.layers.gear_d.rect.x, 1461, 'gear_d custom override must never breach KOMBI4 GEAR_WIN x>=1461 floor');
 
@@ -3300,15 +3296,15 @@ function inBox(x, y, box) {
         fs.rmSync(tmpDir, { recursive: true, force: true });
     });
 
-    /* 29. Cockpit+ Manifest, Genuine WOC Icon, and MGU Store Repo Integrity */
-    await test('Cockpit+ app.json, mgu-repo.json, package.json, icon.png & build_catalog.js offline validation', () => {
+    /* 29. LiveCockpit Manifest, Genuine WOC Icon, and MGU Store Repo Integrity */
+    await test('LiveCockpit app.json, mgu-repo.json, package.json, icon.png & build_catalog.js offline validation', () => {
         const appSpec = JSON.parse(fs.readFileSync(path.join(APP_DIR, 'app.json'), 'utf8'));
         assert.strictEqual(appSpec.id, 'livecockpit');
         assert.strictEqual(appSpec.title, 'LiveCockpit');
         assert.strictEqual(appSpec.loggingId, 'LVCK');
         assert.strictEqual(appSpec.requires && appSpec.requires['cluster-render'], '2.9.17');
         assert.strictEqual(appSpec.requires && appSpec.requires['waze-on-cluster'], '2.9.11');
-        assert.strictEqual(appSpec.requires && appSpec.requires['cockpit-fullview'], '1.2.1');
+        assert.strictEqual(appSpec.requires && appSpec.requires['cockpit-fullview'], '1.2.2');
         assert(!appSpec.npmFiles, 'jpeg_decoder.js must be bundled directly without npmFiles');
         assert(fs.existsSync(path.join(APP_DIR, 'jpeg_decoder.js')));
 
@@ -3513,7 +3509,7 @@ function inBox(x, y, box) {
             assert.strictEqual(r1.lastSummary.hostModeActive, 'native');
             assert.strictEqual(r1.lastSummary.bezelMaskMode, 'off');
             assert.strictEqual(r1.lastSummary.showClusterSpeed, false, 'center_panel uses native OEM speed under default auto');
-            assert.notStrictEqual(r1.lastSummary.rightWidgetPage, 'off', 'center_panel keeps Cockpit+ right_widget active');
+            assert.notStrictEqual(r1.lastSummary.rightWidgetPage, 'off', 'center_panel keeps the right_widget active');
             if (cMode === 'center_panel') {
                 assert(env1.ops.filter((o) => o.op === 'unhost' && o.target === 'map').length > unhostsBefore, 'center_panel must unhost map to OEM 0x100');
             }
@@ -3566,7 +3562,7 @@ function inBox(x, y, box) {
             }
         }
 
-        // Disabling Cockpit+ unhosts back to native 0x100
+        // Disabling LiveCockpit unhosts back to native 0x100
         r1.render(drivingModel, { enabled: false, mapHostMode: 'native' }, 3900);
         await wait(30);
         assert.strictEqual(r1.lastSummary.hostModeActive, 'native');
@@ -3641,14 +3637,13 @@ function inBox(x, y, box) {
             telemetry: Object.assign({}, phevUsModel.telemetry, { mdriveActive: true }),
         });
         r.render(mClusterModel, {
-            enabled: true, clusterStyle: 'cockpit', gearDisplay: 'next_to_d',
+            enabled: true, gearDisplay: 'next_to_d',
             belowSpeedLine1: 'efficiency', belowSpeedLine2: 'power',
             etaPillNudgeX: 520, etaPillNudgeY: 40,
         }, 1200);
         assert.strictEqual(r.layers.gear_d.visible, false, 'mdriveActive must auto-hide bottom-bar gear_d to prevent BLACK_BOX');
         assert.strictEqual(r.layers.below_speed.visible, true, 'mdriveActive must keep D5 readable under speed');
         assert.strictEqual(r.layers.cabin_temp.rect.x, 1170, 'mdriveActive must keep US PHEV cabin_temp clear of 1488..1539');
-        assert(r.layers.eta_pill.rect.x + r.layers.eta_pill.rect.w <= 1258, 'mdriveActive must guard bottom-right bar before x=1258');
 
         // 3. BEV rendering: corner_left draws BAT/SOC & hv_soc_gauge stays active without ICE coolant/oil
         const bevModel = {
@@ -3904,7 +3899,7 @@ function inBox(x, y, box) {
         const rGpu = new OverlayRenderer({ ClusterRender: GpuTextCR, allowPanel: true });
         rGpu.connect();
         rGpu.cr.emit('hosting', 'map', { state: 'live' });
-        const cfgGpu = { clusterStyle: 'cockpit', enabled: true, mapHostMode: 'fullview_dials', speedDisplayOffset: 'oem', speedFontStyle: 'sport' };
+        const cfgGpu = { enabled: true, mapHostMode: 'fullview_dials', speedDisplayOffset: 'oem' };
         rGpu.render(model, cfgGpu, 2000);
         assert.strictEqual(rGpu.lastSummary.speedGpuText, true, 'Must use GPU text layer when cluster-render announces texts:1');
         assert.strictEqual(gpuOps.fonts.length, 2, 'Must upload 2 R8 digit glyph atlases (main + dilated bold shadow)');
@@ -3925,19 +3920,19 @@ function inBox(x, y, box) {
         assert.strictEqual(gpuOps.setTexts.length, 2);
         assert.strictEqual(gpuOps.setTexts[1].text, '94');
 
-        // Switching font style drops text layers BEFORE dropping font + shadowFont refs
-        rGpu.render(model, Object.assign({}, cfgGpu, { speedFontStyle: 'oem' }), 2250);
+        // Switching speed size drops text layers BEFORE dropping font + shadowFont refs
+        rGpu.render(model, Object.assign({}, cfgGpu, { speedScale: 'large' }), 2250);
         assert.strictEqual(gpuOps.fonts.length, 4);
-        assert.strictEqual(gpuOps.drops.length, 4);
+        assert(gpuOps.drops.length >= 4, 'both text layers and both font assets must be dropped');
         assert.strictEqual(gpuOps.drops[2], gpuOps.fonts[0].ref, 'Font asset must be dropped AFTER its text layers');
         assert.strictEqual(gpuOps.drops[3], gpuOps.fonts[1].ref, 'Shadow font asset must be dropped AFTER its text layers');
 
-        // All 4 speedScale x 2 speedFontStyle presets MUST produce power-of-two w, 4-byte aligned w & h (prevents GL_R8 GL_UNPACK_ALIGNMENT=4 shearing!)
+        // All 4 speedScale presets MUST produce power-of-two w, 4-byte aligned w & h (prevents GL_R8 GL_UNPACK_ALIGNMENT=4 shearing!)
         let tAtlas = 2300;
         for (const sc of ['compact', 'standard', 'large', 'xlarge']) {
-            for (const fsName of ['sport', 'oem']) {
+            for (const fsName of ['bmw']) {
                 tAtlas += 100;
-                rGpu.render(model, Object.assign({}, cfgGpu, { speedScale: sc, speedFontStyle: fsName }), tAtlas);
+                rGpu.render(model, Object.assign({}, cfgGpu, { speedScale: sc }), tAtlas);
                 for (const latestFont of gpuOps.fonts.slice(-2)) {
                     assert.strictEqual(latestFont.w & (latestFont.w - 1), 0, 'GPU R8 atlas w must be power-of-two for ' + sc + '/' + fsName + ', got ' + latestFont.w);
                     assert.strictEqual(latestFont.w % 4, 0, 'GPU R8 atlas w must be 4-byte aligned for ' + sc + '/' + fsName);

@@ -3,16 +3,14 @@
 Große CarPlay-Karte im Kombiinstrument (KOMBI4), mit Aussparung um die Rundinstrumente,
 dazu digitale Geschwindigkeit, Trip-Karte rechts und Ankunftszeit unten. Sonst nichts.
 
-LiveCockpit ist ein Fork von **[Cockpit+](https://github.com/Hyperionism/idrive7-cockpit-plus)**
-von Hyperionism (Stand v0.9.24) und steht wie dieses unter der **GPL-3.0**.
+LiveCockpit steht unter der **GPL-3.0**.
 
 > **Status:** in Entwicklung, noch **nicht im Auto getestet**. Vor Installation die
 > Konfiguration sichern. **Niemals `mgu-store` oder `mgu-deploy` deinstallieren.**
 
-## Was anders ist als bei Cockpit+
+## Überblick
 
-- **Eigene App:** ID `livecockpit`, Titel „LiveCockpit“. Kann nicht mit Cockpit+ verwechselt werden
-  und überschreibt es nicht.
+- **Eigene App:** ID `livecockpit`, Titel „LiveCockpit“.
 - **Deutsch** als Standardsprache, sowohl im Menü als auch bei den Anzeigen im Kombi.
   Englisch und Chinesisch bleiben wählbar. Auf deutschen Fahrzeugen wird Deutsch automatisch erkannt (`de_DE`).
 - **Reduzierte Standardwerte:** große Karte, Geschwindigkeit (wie BMW-Tacho), Trip-Karte rechts,
@@ -94,7 +92,7 @@ Die deutschen Texte stehen in `tools/i18n/de_source.py` und werden nach
 
 LiveCockpit basiert auf der Arbeit von:
 
-- [`Hyperionism/idrive7-cockpit-plus`](https://github.com/Hyperionism/idrive7-cockpit-plus) (Cockpit+): App, FullView-Patch, Release-Pipeline
+- [`Hyperionism/idrive7-cockpit-plus`](https://github.com/Hyperionism/idrive7-cockpit-plus) (GPL-3.0)
 - [`chyiz/idrive7-cluster-plus`](https://github.com/chyiz/idrive7-cluster-plus)
 - [`cauliflowermossgrape/idrive7-apps`](https://github.com/cauliflowermossgrape/idrive7-apps): App-Kit
 - [`robertnisipeanu/idrive-apps`](https://github.com/robertnisipeanu/idrive-apps): `cluster-render`, `waze-on-cluster`, Maps on cluster
@@ -105,6 +103,3 @@ Lizenzen:
 - `cluster-render`: Client, Protokoll und Kit **MPL-2.0**, Dienst **GPL-3.0-or-later**
 - `mgu-render`: **GPL-3.0 / MIT**
 
-Die vollständige Git-Historie von Cockpit+ ist in diesem Repository erhalten. Die Änderungen von
-LiveCockpit stehen in den Commits ab „LiveCockpit:“. Die Original-README liegt unter
-[`docs/UPSTREAM_README_Cockpit+.md`](docs/UPSTREAM_README_Cockpit+.md).

@@ -6,7 +6,7 @@
       "kind": "tool",
       "title": "LiveCockpit FullView-Begleiter",
       "description": "Richtet cluster-render und waze-on-cluster für die große Karte (1632x720) ein und blendet überlappende Original-Anzeigen umkehrbar aus.",
-      "version": "1.2.1",
+      "version": "1.2.2",
       "mguHmi": [
         "ID7"
       ],
@@ -24,7 +24,7 @@
       "requires": {
         "cluster-render": "2.9.17",
         "waze-on-cluster": "2.9.11",
-        "cockpit-fullview": "1.2.1"
+        "cockpit-fullview": "1.2.2"
       },
       "icon": "apps/livecockpit/icon.png",
       "build": {

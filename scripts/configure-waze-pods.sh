@@ -1,6 +1,6 @@
 #!/bin/sh
 # Optional head-unit helper for MGU SSH users who run waze-on-cluster manually
-# (Note: installing Cockpit+ from MGU Store also automatically installs the
+# (Note: installing LiveCockpit from MGU Store also automatically installs the
 # cockpit-fullview companion tool which applies this profile without SSH).
 #
 # Usage (on MGU shell):

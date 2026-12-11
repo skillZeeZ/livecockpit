@@ -93,7 +93,7 @@ jobs:
 
           node native/fullview-patch.js --idrive-apps /tmp/up/idrive-apps --mgu-store /tmp/up/mgu-store
 
-          git -C /tmp/up/idrive-apps -c user.name="ci" -c user.email="ci@local" commit -q -am "Apply LiveCockpit FullView 1632x720 patch (from Cockpit+)"
+          git -C /tmp/up/idrive-apps -c user.name="ci" -c user.email="ci@local" commit -q -am "Apply LiveCockpit FullView 1632x720 patch "
           git -C /tmp/up/mgu-store -c user.name="ci" -c user.email="ci@local" commit -q --allow-empty -am "Prepare mgu-render release"
 
           # Verify C++ & patch unit tests after applying FullView patches

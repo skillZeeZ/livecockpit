@@ -14,7 +14,7 @@
   },
   "bundleNotices": [
     "LiveCockpit (livecockpit), based on Cockpit+ by Hyperionism - GNU General Public License v3.0 (GPL-3.0, see LICENSE).",
-    "Built upon chyiz/idrive7-cluster-plus (GPL-3.0) with Cockpit+ 5AU lane guidance, iOS turn card, ETA pill, and adjustable layout.",
+    "Built upon chyiz/idrive7-cluster-plus (GPL-3.0).",
     "",
     "Bundled runtime dependencies retain their upstream licenses:",
     "- kit/*, redline_hud_nav.js, redline_nav.js: MIT License (cauliflowermossgrape/idrive7-apps)",
@@ -33,7 +33,7 @@
   "requires": {
     "cluster-render": "2.9.17",
     "waze-on-cluster": "2.9.11",
-    "cockpit-fullview": "1.2.1"
+    "cockpit-fullview": "1.2.2"
   },
   "signals": {
     "de.bmw.infotainment.vehicle.CDS": {
@@ -373,7 +373,6 @@
       "title": "Cluster",
       "repoLink": false,
       "settings": [
-        "clusterStyle",
         "callYield",
         [
           "button",
@@ -472,7 +471,6 @@
       "settings": [
         "clusterSpeedOverlay",
         "speedDisplayOffset",
-        "speedFontStyle",
         "speedScale",
         "speedPlate"
       ]
@@ -773,22 +771,6 @@
         [
           "bmw",
           "Show BMW call card"
-        ]
-      ]
-    },
-    {
-      "key": "clusterStyle",
-      "label": "Cluster style",
-      "type": "choice",
-      "default": "bmw",
-      "options": [
-        [
-          "bmw",
-          "BMW original"
-        ],
-        [
-          "cockpit",
-          "Cockpit+ (colored)"
         ]
       ]
     },
@@ -1830,22 +1812,6 @@
         [
           "-2",
           "-2 units"
-        ]
-      ]
-    },
-    {
-      "key": "speedFontStyle",
-      "label": "Speed font style",
-      "type": "choice",
-      "default": "oem",
-      "options": [
-        [
-          "sport",
-          "Sport (YouSheBiaoTiHei)"
-        ],
-        [
-          "oem",
-          "Classic BMW OEM"
         ]
       ]
     },

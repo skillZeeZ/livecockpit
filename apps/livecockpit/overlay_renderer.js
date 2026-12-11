@@ -1385,7 +1385,7 @@ class OverlayRenderer {
      * Safe to invoke headlessly in unit tests (when connect() hasn't been called).
      */
     render(model, settingsObj, nowMs) {
-        this._oemStyle = !settingsObj || settingsObj.clusterStyle !== 'cockpit';
+        this._oemStyle = true;   // BMW original style is the only cluster style
         const now = typeof nowMs === 'number' && isFinite(nowMs) ? nowMs : Date.now();
         const s = settingsObj || {};
         this._inspectSlotThrottled(now);
@@ -1459,7 +1459,7 @@ class OverlayRenderer {
         this._standbyRescueActive = false;
         this.standbyRescue = false;
         const nativePanelReleased = Boolean(basePanelAvailable && !isOuterOnlyMode && isPureNativeMode);
-        // Cockpit+ released the whole cluster panel during calls so BMW's call card shows; LiveCockpit keeps
+        // The original project released the whole cluster panel during calls so BMW's call card shows; LiveCockpit keeps
         // its widgets by default (callYield 'keep'), 'bmw' restores the old behaviour.
         const phoneCallYield = Boolean(s.callYield === 'bmw' && (t.callHoldActive || t.callActive));
         const hudCallYield = Boolean(

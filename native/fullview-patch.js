@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Applies deterministic FullView (1632x720) & Cockpit+ ecosystem patches to pinned
+ * Applies deterministic FullView (1632x720) & LiveCockpit patches to pinned
  * upstream open-source trees (`robertnisipeanu/idrive-apps` & `robertnisipeanu/mgu-store`)
  * during cloud CI/Release builds so the repository stays compact (<100 files) while
  * compiling authentic GPL-3.0 / MPL-2.0 native MGU binaries.

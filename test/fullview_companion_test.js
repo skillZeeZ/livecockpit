@@ -197,7 +197,7 @@ function testAppRequiresAndSchema2Catalog() {
   const appJson = JSON.parse(fs.readFileSync(path.join(ROOT, 'apps', 'livecockpit', 'app.json'), 'utf8'));
   assert.strictEqual(appJson.requires['cluster-render'], '2.9.17');
   assert.strictEqual(appJson.requires['waze-on-cluster'], '2.9.11');
-  assert.strictEqual(appJson.requires['cockpit-fullview'], '1.2.1');
+  assert.strictEqual(appJson.requires['cockpit-fullview'], '1.2.2');
 
   const dryRes = childProcess.execFileSync(
     process.execPath,
@@ -569,7 +569,7 @@ function testOverlayRendererFullviewMapHost() {
   assert.strictEqual(r.lastSummary.bezelMaskMode, 'off');
   assert.ok(calls.unhosts.length > unhostsBeforeCenter && calls.unhosts[calls.unhosts.length - 1] === 'map', 'center_panel must unhost map to native 0x100');
   assert.strictEqual(r.lastSummary.showClusterSpeed, false, 'Center Small Map must use native OEM speed by default (auto)');
-  assert.notStrictEqual(r.lastSummary.rightWidgetPage, 'off', 'center_panel keeps Cockpit+ BC right_widget active');
+  assert.notStrictEqual(r.lastSummary.rightWidgetPage, 'off', 'center_panel keeps the BC right_widget active');
 
   // 3b. Engine-off in center_panel stays cleanly in native 0x100 + 0x203 right_widget (zero shader standby jump)
   const parkedCenterModel = { units, profile, telemetry: { speedKmh: 0, rpm: 0, stage: null, navRouteActive: true }, efficiency: {} };
@@ -650,13 +650,13 @@ function testClusterWidgetPlateToggles() {
 
   // 1. Default plate configuration: speed frameless, nav widgets light translucent glass ('glass_light', neutral RGB)
   //    (showMLogo:false keeps the turn card at its 5AU pocket base so this plate test is independent of the M-logo auto-offset)
-  r.render(model, { enabled: true, clusterStyle: 'cockpit', mapHostMode: 'fullview_dials', clusterSpeedOverlay: 'on', showMLogo: false }, 2000);
+  r.render(model, { enabled: true, mapHostMode: 'fullview_dials', clusterSpeedOverlay: 'on', showMLogo: false }, 2000);
   assert.strictEqual(r.layers.guidance_turn_card.visible, true, 'turn card must read maneuver from hn.show when hn.guide is provider string');
   assert.strictEqual(r.layers.guidance_turn_card.rect.y, 18, 'turn card relocated into 5AU top-center pocket');
   assert.strictEqual(r.layers.lane_guidance, undefined, 'cluster lane_guidance layer must be removed (stock OEM cluster lanes used)');
   assert.strictEqual(pxAt(r.layers.speed.cv, 24, 10)[3], 0, 'speed default frameless body sample must be transparent');
   assert.strictEqual(pxAt(r.layers.guidance_turn_card.cv, 6, 10)[3], 0, 'auto_fit turn card outer left margin must stay transparent');
-  for (const name of ['guidance_turn_card', 'eta_pill']) {
+  for (const name of ['guidance_turn_card']) {
     const cv = r.layers[name].cv;
     const p = pxAt(cv, Math.round(cv.w / 2), 10);
     assert.ok(p[3] >= 80 && p[3] <= 130, `${name} glass_light plate must be lighter translucent (got alpha=${p[3]})`);
@@ -668,29 +668,22 @@ function testClusterWidgetPlateToggles() {
     enabled: true,
     mapHostMode: 'fullview_dials',
     clusterSpeedOverlay: 'on',
-    clusterStyle: 'cockpit',
     speedPlate: 'glass',
-    turnCardPlate: 'glass_frost',
-    etaPillPlate: 'outline_only'
+    turnCardPlate: 'glass_frost'
   }, 2100);
   const spGlass = pxAt(r.layers.speed.cv, 24, 10);
   assert.ok(spGlass[3] >= 160 && Math.abs(spGlass[2] - spGlass[0]) <= 14, 'speed glass plate must render cleanly with neutral deep fill');
   const tcFrost = pxAt(r.layers.guidance_turn_card.cv, Math.round(r.layers.guidance_turn_card.cv.w / 2), 10);
   assert.ok(tcFrost[3] >= 105 && tcFrost[3] <= 165 && tcFrost[0] >= 20, `turnCardPlate=glass_frost must render smoky lighter plate (got rgba=${tcFrost.join(',')})`);
-  const epOutline = pxAt(r.layers.eta_pill.cv, 40, 10);
-  assert.ok(epOutline[3] <= 28, `etaPillPlate=outline_only interior must stay nearly transparent (got alpha=${epOutline[3]})`);
-  assert.ok(countNonZero(r.layers.eta_pill.cv) > 200, 'etaPillPlate=outline_only must still render outline/glyphs');
 
   r.render(model, {
     enabled: true,
-    clusterStyle: 'cockpit',
     mapHostMode: 'fullview_dials',
     clusterSpeedOverlay: 'on',
     speedPlate: 'none',
-    turnCardPlate: 'none',
-    etaPillPlate: 'none'
+    turnCardPlate: 'none'
   }, 2200);
-  for (const name of ['guidance_turn_card', 'eta_pill']) {
+  for (const name of ['guidance_turn_card']) {
     const cv = r.layers[name].cv;
     assert.strictEqual(pxAt(cv, Math.round(cv.w / 2), 10)[3], 0, `${name} frameless background sample must be transparent`);
     assert.ok(countNonZero(cv) > 200, `${name} frameless mode must still render foreground glyphs`);
@@ -819,11 +812,11 @@ function testSimplifiedChineseLocaleAndPackage() {
 function testBmwOriginalStyleAndMenu() {
   const jsDir = path.join(ROOT, 'dist', 'livecockpit', 'source', 'javascript');
   const { resolveRightWidgetPage } = require(path.join(jsDir, 'media_tracker.js'));
-  // BC cycle: trip -> efficiency -> off in BMW style; no efficiency page in Cockpit+ style
-  const s = { widgetMedia: false, widgetTrip: true, widgetEfficiency: true, clusterStyle: 'bmw' };
+  // BC cycle: trip -> efficiency -> off
+  const s = { widgetMedia: false, widgetTrip: true, widgetEfficiency: true };
   const pages = [0, 1, 2].map((i) => resolveRightWidgetPage(s, { bcStep: i }, false, 0));
   assert.deepStrictEqual(pages, ['trip', 'efficiency', 'off']);
-  assert.deepStrictEqual([0, 1].map((i) => resolveRightWidgetPage(Object.assign({}, s, { clusterStyle: 'cockpit' }), { bcStep: i }, false, 0)), ['trip', 'off']);
+  assert.deepStrictEqual(resolveRightWidgetPage(Object.assign({}, s, { widgetEfficiency: false }), { bcStep: 1 }, false, 0), 'off');
 
   // painters draw something with the bundled font and never throw on missing data
   const { Canvas } = require(path.join(jsDir, 'kit', 'canvas'));
@@ -853,10 +846,10 @@ function testBmwOriginalStyleAndMenu() {
   spec.screens.forEach((sc) => (Array.isArray(sc.settings) ? sc.settings : []).forEach((it) => { if (typeof it === 'string') placed.add(it); }));
   const hidden = new Set(['posTarget', 'posStep']);
   const menuKeys = spec.settings.filter((st) => !st.hidden && st.type !== 'hidden').map((st) => st.key);
-  ['clusterStyle', 'widgetEfficiency', 'speedFontStyle', 'gearDisplay', 'mapHostMode'].forEach((k) => assert.ok(placed.has(k), k + ' is in a menu'));
+  ['widgetEfficiency', 'gearDisplay', 'mapHostMode'].forEach((k) => assert.ok(placed.has(k), k + ' is in a menu'));
   assert.ok(menuKeys.length > 0 && hidden.size === 2);
   const cluster = spec.screens.find((sc) => sc.name === 'CLUSTER');
-  assert.strictEqual(cluster.settings[0], 'clusterStyle', 'cluster style is the first cluster option');
+  assert.ok(!spec.settings.some((st) => ['clusterStyle', 'speedFontStyle'].includes(st.key)), 'removed colored-style settings stay gone');
   const mainJs = fs.readFileSync(path.join(ROOT, 'apps', 'livecockpit', 'main.js'), 'utf8');
   assert.ok(/onClick\('BTN_SPEED_MENU'[\s\S]{0,60}open\('SPEED'\)/.test(mainJs));
   assert.ok(/onClick\('BTN_EXTRAS_MENU'[\s\S]{0,60}open\('EXTRAS'\)/.test(mainJs));

@@ -7,8 +7,6 @@ Run `python tools/i18n/make_de.py` to write kit/runtime/locales/de.json and chec
 
 DE = {
     '(default)': '(Standard)',
-    'Cockpit+': 'LiveCockpit',
-    'Cockpit+ Status': 'LiveCockpit-Status',
     'LiveCockpit': 'LiveCockpit',
     'LiveCockpit Status': 'LiveCockpit-Status',
     'Enable LiveCockpit': 'LiveCockpit aktivieren',
@@ -42,7 +40,6 @@ DE = {
     'Engine & Gearbox Temperatures': 'Motor- & Getriebetemperaturen',
     'Gearbox & Friction Brake': 'Getriebe & Reibbremse',
     'Read-Only UDS & Aux Telemetry': 'UDS (nur lesend) & Zusatzdaten',
-    'Enable Cockpit+': 'LiveCockpit aktivieren',
     'Display target': 'Anzeigeort',
     'Cluster + HUD': 'Kombi + HUD',
     'Cluster only': 'Nur Kombiinstrument',
@@ -434,9 +431,7 @@ DE = {
     'Reading vehicle identification...': 'Fahrzeug wird erkannt...',
     'Approval list offline': 'Freigabeliste offline',
     # LiveCockpit "BMW original" cluster style
-    'Cluster style': 'Kombi-Stil',
     'BMW original': 'BMW-Original',
-    'Cockpit+ (colored)': 'Cockpit+ (farbig)',
     'Range': 'Reichweite',
     'Arrival': 'Ankunft',
     'Right widget: Efficiency (BC button)': 'Rechts: Effizienz (BC-Taste)',

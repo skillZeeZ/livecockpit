@@ -25,7 +25,7 @@ const DIST_DIR = path.join(ROOT, 'dist');
 
 function parseArgs(argv) {
   const opts = {
-    repo: process.env.GITHUB_REPOSITORY || 'Hyperionism/idrive7-cockpit-plus',
+    repo: process.env.GITHUB_REPOSITORY || 'skillZeeZ/livecockpit',
     tag: '',
     language: 'de', // LiveCockpit: German default (auto falls back to it when the HU does not report its language)
     extraCatalogs: [],
