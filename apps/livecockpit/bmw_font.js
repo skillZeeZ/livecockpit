@@ -671,9 +671,11 @@ function getDynamicHandle(familyName, pxSize) {
         : (canonFam === 'value' ? 0.046
         : (canonFam === 'heavy' ? 0.022
             : (canonFam === 'bold' ? 0.011
-                : (canonFam === 'num' ? 0.008 : 0))));
+                : (canonFam === 'num' || canonFam === 'gearnum' ? 0.008 : 0))));
     const skewRatio = 0;
-    const xStretch = 1;
+    // 'gearnum' = the cluster gear letter (P/D/...): same weight/height as 'num' but a touch narrower
+    // so the P's bowl ("belly") is slimmer, matching the stock gear glyph.
+    const xStretch = (canonFam === 'gearnum') ? 0.92 : 1;
     const scale = sz / ttf.unitsPerEm;
     const handle = {
         _vec: canonFam,
@@ -719,7 +721,7 @@ function ensureFontsHooked(fontsMod, log) {
         }
         if ((name === 'heavy' || name === 'value') && !bmwTtfRg) return origGetFn.call(fontsMod, 'bold', size, text);
         if (bmwTtfRg) {
-            const fam = (name === 'bold' || name === 'num' || name === 'light' || name === 'heavy' || name === 'value') ? name : 'label';
+            const fam = (name === 'bold' || name === 'num' || name === 'light' || name === 'heavy' || name === 'value' || name === 'gearnum') ? name : 'label';
             const h = getDynamicHandle(fam, size);
             if (h) return h;
         }

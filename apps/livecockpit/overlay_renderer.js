@@ -2530,12 +2530,13 @@ class OverlayRenderer {
         const x0 = -2;                                  // whole gear block shifted 10px left (user request)
         const ruleW = (L.ruleX1 - L.ruleX0);            // same length as the speed rule
         const ruleY = yOff + L.ruleY;                   // same height as the speed rule (slides with it)
-        const gearBaseY = yOff + L.digitY;              // gear baseline = speed digit baseline
+        const blkDy = (L.ruleY < L.digitY) ? -3 : 0;    // Eco (rule above): nudge label+gear 3px up toward the line
+        const gearBaseY = yOff + L.digitY + blkDy;      // gear baseline = speed digit baseline (Eco: -3)
         const gearRightX = x0 + ruleW;                  // gear ends flush with the rule's right end
         // large gear stage, white: a DEEP downward drop shadow (depth, no sideways spread) + a clean,
         // narrow glyph (same weight as the speed digit -> not widened by a bold halo).
         if (gearStr) {
-            const go = { literal: true, align: 'right', font: gearFontKey || 'num' };
+            const go = { literal: true, align: 'right', font: 'gearnum' };   // narrow gear glyph (slimmer P bowl)
             cv.text(gearStr, gearRightX + 2, gearBaseY + 7, gSz, [0, 0, 0, 180], go);
             cv.text(gearStr, gearRightX + 2, gearBaseY + 5, gSz, [0, 0, 0, 165], go);
             cv.text(gearStr, gearRightX + 1, gearBaseY + 3, gSz, [0, 1, 4, 150], go);
