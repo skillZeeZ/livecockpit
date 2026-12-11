@@ -2541,9 +2541,15 @@ class OverlayRenderer {
         const lblSz = 27;
         const col = accent || OEM.value;
         let l1 = (modeLabel || '').trim(), l2 = '';
-        if (/ INDIVIDUAL$/.test(l1)) { l2 = 'INDIVIDUAL'; l1 = l1.replace(/ INDIVIDUAL$/, ''); }
+        // split a trailing qualifier (INDIVIDUAL / PLUS / BOOST) onto a second line, like the stock cluster
+        const _qm = l1.match(/ (INDIVIDUAL|PLUS|BOOST)$/);
+        if (_qm) { l2 = _qm[1]; l1 = l1.slice(0, -_qm[0].length); }
         const pitch = lblSz;                               // tight line pitch
-        const line1 = yOff + L.unitY;                      // first line on the km/h line
+        // Label hugs the rule on the gear side: just under it in Eco (rule above), and stacked up from
+        // it in the other modes (rule below) so a 2-line label never collides with the line.
+        const gearCenterY = gearBaseY - Math.round(gSz * 0.34);
+        const labelBelow = ruleY < gearCenterY;
+        const line1 = labelBelow ? (ruleY + lblSz + 6) : ((ruleY - 8) - (l2 ? pitch : 0));
         const lblOpts = { literal: true, align: 'left' };
         if (l1) drawTextClean(cv, l1, x0, line1, lblSz, col, lblOpts);
         if (l2) drawTextClean(cv, l2, x0, line1 + pitch, lblSz, col, lblOpts);

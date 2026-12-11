@@ -249,7 +249,7 @@ const DRIVE_MODE_LABELS = {
     7: 'ECO PRO', 8: 'ECO PRO', 9: 'ECO PRO INDIVIDUAL',
     10: 'ADAPTIVE', 11: 'OFFROAD', 12: 'OFFROAD', 13: 'OFFROAD', 14: 'OFFROAD',
     15: 'SPORT', 16: 'SPORT INDIVIDUAL', 17: 'HYBRID', 18: 'HYBRID ECO PRO', 19: 'HYBRID COMFORT',
-    20: 'ELECTRIC', 21: 'ELECTRIC INDIVIDUAL', 22: 'BATTERY CONTROL', 23: 'SPORT', 24: 'ECO PRO', 27: 'TRACTION', 28: 'SPORT BOOST',
+    20: 'ELECTRIC', 21: 'ELECTRIC INDIVIDUAL', 22: 'BATTERY CONTROL', 23: 'SPORT PLUS', 24: 'ECO PRO', 27: 'TRACTION', 28: 'SPORT BOOST',
 };
 function driveModeLabelOf(raw) {
     let v = raw;
@@ -259,7 +259,7 @@ function driveModeLabelOf(raw) {
     const u = v.trim().toUpperCase();
     if (/INITIAL|UNBEFUELLT|FEHLER|VERFUEGBAR|RESERV|SIGNAL/.test(u)) return null;
     // transform enum name -> display: drop PHEV_, _INDIVIDUAL kept, ECO_PRO -> ECO PRO, etc.
-    return u.replace(/^PHEV_/, '').replace(/_EFFICIENT|_STANDARD|_DYNAMIC|_EXPERT|_PLUS/g, '')
+    return u.replace(/^PHEV_/, '').replace(/_EFFICIENT|_STANDARD|_DYNAMIC|_EXPERT/g, '')
         .replace(/_/g, ' ').replace(/\s+/g, ' ').trim() || null;
 }
 
