@@ -675,7 +675,7 @@ function getDynamicHandle(familyName, pxSize) {
     const skewRatio = 0;
     // 'gearnum' = the cluster gear letter (P/D/...): same weight/height as 'num' but a touch narrower
     // so the P's bowl ("belly") is slimmer, matching the stock gear glyph.
-    const xStretch = (canonFam === 'gearnum') ? 0.92 : 1;
+    const xStretch = (canonFam === 'gearnum') ? 0.86 : 1;
     const scale = sz / ttf.unitsPerEm;
     const handle = {
         _vec: canonFam,

@@ -2532,7 +2532,7 @@ class OverlayRenderer {
         const ruleY = yOff + L.ruleY;                   // same height as the speed rule (slides with it)
         const blkDy = (L.ruleY < L.digitY) ? -3 : 0;    // Eco (rule above): nudge label+gear 3px up toward the line
         const gearBaseY = yOff + L.digitY + blkDy;      // gear baseline = speed digit baseline (Eco: -3)
-        const gearRightX = x0 + ruleW;                  // gear ends flush with the rule's right end
+        const gearRightX = x0 + ruleW - 3;              // gear 3px closer to the label; rule's right end trims to match
         // large gear stage, white: a DEEP downward drop shadow (depth, no sideways spread) + a clean,
         // narrow glyph (same weight as the speed digit -> not widened by a bold halo).
         if (gearStr) {
@@ -2561,8 +2561,8 @@ class OverlayRenderer {
         const lblOpts = { literal: true, align: 'left', font: 'heavy' };   // drive-mode labels bolder than regular
         if (l1) drawTextClean(cv, l1, x0, line1, lblSz, col, lblOpts);
         if (l2) drawTextClean(cv, l2, x0, line1 + pitch, lblSz, col, lblOpts);
-        // rule: same length as the speed rule, white in Sport / grey otherwise; notch mirrored to the left
-        paintBmwSpeedRule(cv, ruleY, x0, x0 + ruleW, ruleColorFor(this._lastDriveMode), 0.25);
+        // rule: right end trimmed to the gear (3px shorter than the speed rule), white in Sport / grey else
+        paintBmwSpeedRule(cv, ruleY, x0, gearRightX, ruleColorFor(this._lastDriveMode), 0.25);
     }
 
     _paintGearNextToD(cv, digitStr) {
