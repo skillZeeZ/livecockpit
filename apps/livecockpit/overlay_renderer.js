@@ -1759,10 +1759,7 @@ class OverlayRenderer {
             this._turnCardHold = null;
         }
 
-        // Only draw LiveCockpit's digital speed while the CarPlay map is actually showing on the
-        // panel: without a phone/feed the native KOMBI speed stays visible underneath, so drawing
-        // ours too produced a double speed readout. wazeOn gates it so the native readout stands alone.
-        const showClusterSpeed = Boolean(panelAllowed && clusterSpeedEnabled && wazeOn);
+        const showClusterSpeed = Boolean(panelAllowed && clusterSpeedEnabled);
         const showPanelTurnCard = Boolean(panelAllowed && clusterTurnCardEnabled && turnCardGuide);
         const clusterEtaObj = (routeOn && hn && hn.eta && (hn.eta.text || typeof hn.eta.remainMeters === 'number')) ? hn.eta : null;
         // BMW original: the CarPlay map shows the phone's own arrival pill (Google Maps fits it into FullView's safe
@@ -3930,7 +3927,7 @@ class OverlayRenderer {
 
     renderSpeedFast(speedKmh, units, settingsObj) {
         const ctx = this._lastSpeedCtx;
-        if (!ctx || !ctx.show || !this.lastSummary || !this.lastSummary.panelAllowed || !this.wazeShowing) return false;
+        if (!ctx || !ctx.show || !this.lastSummary || !this.lastSummary.panelAllowed) return false;
         const s = settingsObj || {};
         if (s.enabled === false) return false;
         const spdFmt = formatSpeed(speedKmh, units, s.speedDisplayOffset);
