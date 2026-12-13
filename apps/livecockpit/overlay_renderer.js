@@ -268,6 +268,8 @@ const TURN_CARD_BASE = { x: 760, y: 18, w: 400, h: 96 };
 // so the card clears the exposed stock M-logo. Tunable; only used when the user has not set
 // their own turnCardNudgeY or a custom guidance_turn_card layout position.
 const MLOGO_TURN_CARD_AUTO_DY = 72;
+// No-phone gate: keep the cluster layout this long after the phone's cluster stream was last live.
+const PHONE_GATE_HOLD_MS = 8000;
 // Bottom-center iOS arrival ETA capsule (lifted +20px to clear parked 'Total ... km' odometer row)
 const ETA_PILL_BASE = { x: 760, y: 628, w: 400, h: 46 };
 // BMW original: inside the CarPlay map, above the lower edge of the visible map (panel y ~590), centred
@@ -1017,6 +1019,11 @@ class OverlayRenderer {
         this.refused = [];
         this.wazeShowing = false;
         this.lastWazeCheck = 0;
+        // No-phone gate: the cluster layout only runs while the phone's (CarPlay/AA) cluster stream is live.
+        this.phoneGateEnabled = o.phoneGate !== false;
+        this.phoneLive = false;
+        this._phoneLastSeen = -Infinity;
+        this._phoneGateLogged = null;
         this.lastCrStatusCheck = 0;
         this.lastSlotCheck = 0;
         this.slotStatus = inspectClusterSlotConfig(this.confDir);
@@ -1466,10 +1473,26 @@ class OverlayRenderer {
             t.callRinging ||
             (typeof t.callEndedAt === 'number' && t.callEndedAt > 0 && now >= t.callEndedAt && (now - t.callEndedAt) < 2000)
         );
+        // No phone (CarPlay/Android Auto) connected -> no LiveCockpit cluster layout at all: release the panel so the
+        // stock KOMBI shows untouched. waze-on-cluster reports state 'showing' only while the phone's cluster stream
+        // is drawn ('frozen' = phone still there, stream stalled). Re-acquire at once, release only after
+        // PHONE_GATE_HOLD_MS without a live stream so short CarPlay stalls/alerts don't flicker the layout.
+        // Skipped when no waze status exists (waze-on-cluster absent) or the user turned the cluster map off.
+        const phoneGateActive = this.phoneGateEnabled && Boolean(this.wazeStatus) && s.clusterMapDisable !== true && s.hideWithoutPhone !== false;
+        const wazeLiveNow = Boolean(wazeOn || (this.wazeStatus && this.wazeStatus.state === 'frozen'));
+        if (wazeLiveNow) this._phoneLastSeen = now;
+        this.phoneLive = !phoneGateActive || wazeLiveNow || (now - this._phoneLastSeen) < PHONE_GATE_HOLD_MS;
+        if (this._phoneGateLogged !== this.phoneLive) {
+            this._phoneGateLogged = this.phoneLive;
+            const ws = this.wazeStatus || {};
+            this.log.info('phone gate: ' + (this.phoneLive ? 'layout ON' : 'layout OFF (no phone stream)') +
+                ' waze=' + (ws.state || 'none') + '/' + (ws.target || '-') + (ws.reason ? ' (' + ws.reason + ')' : '') +
+                ' host=' + this.hostingState + ' gate=' + (phoneGateActive ? 'on' : 'off'));
+        }
         let panelAllowed = false;
         let showMapOverlay = false;
         if (wantCluster) {
-            panelAllowed = canPanel && !nativePanelReleased && !phoneCallYield;
+            panelAllowed = canPanel && !nativePanelReleased && !phoneCallYield && this.phoneLive;
             showMapOverlay = !canPanel && s.fallbackMapBar !== false && wazeOn && !phoneCallYield;
         }
         const wantHostMode = (panelAllowed && !isOuterOnlyMode) ? rawMapMode : 'native';
@@ -1809,6 +1832,7 @@ class OverlayRenderer {
             hostingReason: this.hostingReason,
             mapHostedInto: this.mapHostedInto,
             wazeStatus: this.wazeStatus,
+            phoneLive: this.phoneLive,
             wocHudOverlay, hudYieldedToNav, hudYieldReason,
             showFallbackMap: showMapOverlay, showMapOverlay, clusterSlotMode,
             rightWidgetMode, rightWidgetPage,

@@ -734,7 +734,7 @@ function inBox(x, y, box) {
         // Phase A1: Default 'panel_only' activates all 5 outer zones + right_widget (6 panel layers) + 3-line HUD!
         assert.strictEqual(inspectClusterSlotConfig(confDir).safe, true);
         assert.strictEqual(inspectClusterSlotConfig(confDir).conflictSlot, false);
-        const rDefault = new OverlayRenderer({ ClusterRender: CustomCR, socketPath: sockPath, confDir, wazeStatusPath: wazeFile, allowPanel: false });
+        const rDefault = new OverlayRenderer({ ClusterRender: CustomCR, socketPath: sockPath, confDir, wazeStatusPath: wazeFile, allowPanel: false, phoneGate: false });
         rDefault.connect();
         await wait(60);
         const fullCfg = {
@@ -795,7 +795,7 @@ function inBox(x, y, box) {
         assert.strictEqual(stConflict.safe, false);
         assert.strictEqual(stConflict.conflictSlot, true);
 
-        const rConflict = new OverlayRenderer({ ClusterRender: CustomCR, socketPath: sockPath, confDir, wazeStatusPath: wazeFile, allowPanel: false });
+        const rConflict = new OverlayRenderer({ ClusterRender: CustomCR, socketPath: sockPath, confDir, wazeStatusPath: wazeFile, allowPanel: false, phoneGate: false });
         rConflict.connect();
         await wait(60);
         rConflict.render(modelA, Object.assign({}, fullCfg, { clusterSlotMode: 'panel_only' }), 7000);
@@ -3118,6 +3118,55 @@ function inBox(x, y, box) {
         fs.rmSync(tmpConf27, { recursive: true, force: true });
     });
 
+    /* 27b. No phone (CarPlay/AA) -> no LiveCockpit cluster layout; hold through short stalls */
+    await test('no-phone gate: cluster layout only while the phone cluster stream is live', () => {
+        const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lc-phonegate-'));
+        const crFile = path.join(tmpDir, 'cr_status.txt');
+        const wazeFile = path.join(tmpDir, 'waze_status.json');
+        fs.writeFileSync(crFile, '');
+        const setWaze = (st) => fs.writeFileSync(wazeFile, JSON.stringify(st));
+        const model = {
+            units: unitsMod.METRIC_PRESET,
+            profile: { vehicleType: 'ice', engineOn: true, mode: 'gas_warm', isEv: false, isCold: false, coldCeilingRpm: null, alert: null },
+            efficiency: { evKmPerKwh: null, fuelLPer100km: 7.4, isDfco: false },
+            telemetry: { speedKmh: 72, rpm: 1850, stage: 'D', program: 'D', gear: 6 },
+        };
+        const settings = { enabled: true, clusterSpeedOverlay: 'on' };
+        const panelLayersVisible = (r) => Object.keys(r.layers).filter((k) => r.layers[k].target === 'panel' && r.layers[k].visible);
+
+        setWaze({ state: 'idle', target: 'map', reason: "Waiting for the phone's map" });
+        const r = new OverlayRenderer({ allowPanel: true, crStatusPath: crFile, wazeStatusPath: wazeFile });
+        r.render(model, settings, 10000);
+        assert.strictEqual(r.lastSummary.panelAllowed, false, 'cold start without phone: no panel layout');
+        assert.strictEqual(r.lastSummary.phoneLive, false);
+        assert.deepStrictEqual(panelLayersVisible(r), [], 'no LiveCockpit panel layer may be visible without a phone');
+
+        setWaze({ state: 'showing', target: 'map' });
+        r.render(model, settings, 11000);
+        assert.strictEqual(r.lastSummary.panelAllowed, true, 'phone stream live: layout comes back at once');
+        assert.strictEqual(r.layers.speed && r.layers.speed.visible, true);
+
+        setWaze({ state: 'frozen', target: 'map' });
+        r.render(model, settings, 30000);
+        assert.strictEqual(r.lastSummary.panelAllowed, true, 'frozen stream = phone still connected');
+
+        setWaze({ state: 'idle', target: 'map' });
+        r.render(model, settings, 33000);
+        assert.strictEqual(r.lastSummary.panelAllowed, true, 'short stall: layout held');
+        r.render(model, settings, 39000);
+        assert.strictEqual(r.lastSummary.panelAllowed, false, 'phone gone > hold: layout released');
+        assert.deepStrictEqual(panelLayersVisible(r), [], 'all panel layers hidden after the phone left');
+
+        r.render(model, Object.assign({}, settings, { clusterMapDisable: true }), 40000);
+        assert.strictEqual(r.lastSummary.panelAllowed, true, 'cluster map turned off by the user: widgets stay without a stream');
+
+        fs.unlinkSync(wazeFile);
+        const rNoWaze = new OverlayRenderer({ allowPanel: true, crStatusPath: crFile, wazeStatusPath: wazeFile });
+        rNoWaze.render(model, settings, 41000);
+        assert.strictEqual(rNoWaze.lastSummary.panelAllowed, true, 'no waze-on-cluster status at all: gate stays out of the way');
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+    });
+
     /* 28. 5AU-Pocket iOS Turn Card, Bottom ETA Pill, Frameless Speed, HUD Lanes Kept & Locked Right Wing */
     await test('5AU-pocket iOS turn card (<=350m trigger + clearance), bottom ETA pill, HUD lanes kept & locked right_widget', () => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cockpit-plus-ui-'));
@@ -3156,7 +3205,7 @@ function inBox(x, y, box) {
         assert.strictEqual(hn.eta && hn.eta.remainSec, 720);
         assert.strictEqual(hn.eta && hn.eta.remainMeters, 4200);
 
-        const r = new OverlayRenderer({ allowPanel: true, layoutPath, crStatusPath: crFile, wazeStatusPath: wazeFile });
+        const r = new OverlayRenderer({ allowPanel: true, layoutPath, crStatusPath: crFile, wazeStatusPath: wazeFile, phoneGate: false });
         const model = {
             units: unitsMod.METRIC_PRESET,
             profile: { vehicleType: 'ice', engineOn: true, mode: 'gas_warm', isEv: false, isCold: false, coldCeilingRpm: null, alert: null },
@@ -4157,7 +4206,7 @@ function inBox(x, y, box) {
             host() {}
             unhost() {}
         }
-        const rGuard = new OverlayRenderer({ ClusterRender: GuardCR, allowPanel: true, wazeStatusPath: wazeFile, crStatusPath: crFile, nativeZoomPath: zoomFile });
+        const rGuard = new OverlayRenderer({ ClusterRender: GuardCR, allowPanel: true, wazeStatusPath: wazeFile, crStatusPath: crFile, nativeZoomPath: zoomFile, phoneGate: false });
         rGuard.connect();
         rGuard.cr.emit('host', 'map', { into: 'panel' });
         rGuard.cr.emit('hosting', 'map', { state: 'live' });
