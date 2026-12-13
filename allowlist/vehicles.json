@@ -1,5 +1,5 @@
 {
-  "seq": 16,
+  "seq": 17,
   "vehicles": [
     {
       "code": "AB0FBC68E2D8",
@@ -60,6 +60,11 @@
     {
       "code": "63410B17DD0F",
       "label": "Manuell 13.12.2026 Giuliano",
+      "added": "2026-12-13"
+    },
+    {
+      "code": "AC5B9EBDE878",
+      "label": "Buchung 36B06CBE",
       "added": "2026-12-13"
     }
   ]
