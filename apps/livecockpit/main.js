@@ -17,6 +17,7 @@ const { SignalHub } = require('./signals');
 const { EfficiencyTracker } = require('./efficiency');
 const { RefuelAverage } = require('./refuel_avg');
 const { CarplaySafeArea } = require('./carplay_safe');
+const { ClusterMap } = require('./cluster_map');
 const path = require('path');
 const { VehicleProfile } = require('./vehicle_profile');
 const { OverlayRenderer } = require('./overlay_renderer');
@@ -184,6 +185,8 @@ function createBackgroundRuntime(bg) {
     const renderer = new OverlayRenderer({ log, dataDir });
     // where Apple / Google Maps draw their turn card and ETA pill in FullView (waze-on-cluster patchd)
     const cpSafe = new CarplaySafeArea({ log });
+    // Fully turn the small CarPlay cluster map off/on (waze-on-cluster patchd revert/apply)
+    const clusterMap = new ClusterMap({ log, dataDir });
     // Send logs (DIAG menu): patchd collects the tools' and apps' logs, this encrypts and uploads them
     const logSender = new LogSender({
         log, dataDir,
@@ -312,6 +315,7 @@ function createBackgroundRuntime(bg) {
             }
             syncLaneAnimTimer(false);
             syncMediaMarqueeTimer(false);
+            clusterMap.stop();
             gate.stop();
             hub.stop();
             renderer.close();
@@ -412,6 +416,7 @@ function createBackgroundRuntime(bg) {
     settings.onChange(() => {
         setLanguage(settings.get('uiLanguage') || 'auto');
         syncCpSafe();
+        clusterMap.request(settings.get('clusterMapDisable') === true);
         hub.syncDemand(settings.values, { diagVisible: state.diagVisible });
         const nowEnabled = settings.get('enabled') !== false;
         if (!prevEnabled && nowEnabled) {
@@ -433,6 +438,7 @@ function createBackgroundRuntime(bg) {
         try { state.tick(Date.now(), true); } catch (e) { log.warn('gate tick: ' + (e.message || e)); }
     };
     gate.start();
+    clusterMap.request(settings.get('clusterMapDisable') === true, true);
 
     return state;
 }

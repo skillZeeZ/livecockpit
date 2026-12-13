@@ -29,6 +29,10 @@ const VIN_RE = /^[A-HJ-NPR-Z0-9]{17}$/;
 const VIN_ECUS = [0x40, 0x10, 0x12, 0x63, 0x07];
 const VIN_RETRY_MS = 10000;
 const FETCH_FIRST_MS = 15000;
+// When the car is not yet approved (fresh install, nothing cached or bundled), fetch the allowlist
+// almost at once instead of after FETCH_FIRST_MS, so the first approval - and the first frame - is
+// not held back by ~15 s. An already-approved car keeps the relaxed first delay (it draws from cache).
+const FETCH_FIRST_UNAPPROVED_MS = 1200;
 const FETCH_EVERY_MS = 6 * 3600 * 1000;
 const FETCH_RETRY_MS = 15 * 60 * 1000;
 const FETCH_TIMEOUT_MS = 15000;
@@ -195,7 +199,7 @@ class VehicleGate {
     start() {
         if (this.bypass) { this.log.info('vehicle gate: bypassed (development)'); return; }
         this._readVinLoop();
-        this._schedule(() => this.refresh(), FETCH_FIRST_MS);
+        this._schedule(() => this.refresh(), this.isApproved() ? FETCH_FIRST_MS : FETCH_FIRST_UNAPPROVED_MS);
     }
 
     stop() {
