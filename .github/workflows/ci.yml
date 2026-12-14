@@ -63,14 +63,16 @@ jobs:
           IDRIVE_SHA=$(node -e "console.log(require('./native/fullview-patch.js').UPSTREAM_PINS.idriveAppsCommit)")
           rm -rf /tmp/up && mkdir -p /tmp/up
           git clone -q https://github.com/robertnisipeanu/idrive-apps.git /tmp/up/idrive-apps
-          git -C /tmp/up/idrive-apps checkout -q "$IDRIVE_SHA"
+          git -C /tmp/up/idrive-apps checkout -q -B main "$IDRIVE_SHA"
+          git -C /tmp/up/idrive-apps tag --no-merged HEAD | xargs -r git -C /tmp/up/idrive-apps tag -d
           node native/fullview-patch.js --idrive-apps /tmp/up/idrive-apps
+          git -C /tmp/up/idrive-apps -c user.name="ci" -c user.email="ci@local" commit -q -am "Apply LiveCockpit FullView 1632x720 patch"
           make -C /tmp/up/idrive-apps/native/cluster-render test
           make -C /tmp/up/idrive-apps/native/waze-on-cluster test
 
       - name: Validate mask fragment shaders (GLSL ES 1.0)
         run: |
-          sudo apt-get install -y -qq glslang-tools >/dev/null
+          sudo apt-get update -qq && sudo apt-get install -y -qq glslang-tools >/dev/null
           node -e "
             const { MASK_VIDEO_SHADERS_CPP } = require('./native/fullview-patch.js');
             const re = /const char \*const (kMask\w+) = R\"\(([\s\S]*?)\)\";/g; let m, n = 0;

@@ -78,6 +78,8 @@ const MASK_VIDEO_SHADERS_CPP = [
   'uniform vec4 u_cut1;',
   'uniform vec4 u_cut2;',
   'uniform vec4 u_cut3;',
+  'uniform vec4 u_cut4;',
+  'uniform vec4 u_cut5;',
   'uniform float u_cut_soft;',
   'varying vec2 v_uv;',
   'float smin_m(float a, float b, float k) {',
@@ -156,7 +158,8 @@ const MASK_VIDEO_SHADERS_CPP = [
   '            ma = 1.0 - smoothstep(-fC, 0.0, sd);',
   '        }',
   '        vec2 wp = vec2(wx, wy);',
-  '        ma *= cut_a(u_cut0, wp) * cut_a(u_cut1, wp) * cut_a(u_cut2, wp) * cut_a(u_cut3, wp);',
+  '        ma *= cut_a(u_cut0, wp) * cut_a(u_cut1, wp) * cut_a(u_cut2, wp) * cut_a(u_cut3, wp) *',
+  '              cut_a(u_cut4, wp) * cut_a(u_cut5, wp);',
   '        if (ma <= 0.002) discard;',
   '    }',
   '    gl_FragColor = vec4(clamp(rgb, 0.0, 1.0), u_opacity * ma);',
@@ -173,6 +176,8 @@ const MASK_VIDEO_SHADERS_CPP = [
   'uniform vec4 u_cut1;',
   'uniform vec4 u_cut2;',
   'uniform vec4 u_cut3;',
+  'uniform vec4 u_cut4;',
+  'uniform vec4 u_cut5;',
   'uniform float u_cut_soft;',
   'varying vec2 v_uv;',
   'float byte_of(float s) { return floor(s * 255.0 + 0.5); }',
@@ -264,7 +269,8 @@ const MASK_VIDEO_SHADERS_CPP = [
   '            ma = 1.0 - smoothstep(-fC, 0.0, sd);',
   '        }',
   '        vec2 wp = vec2(wx, wy);',
-  '        ma *= cut_a(u_cut0, wp) * cut_a(u_cut1, wp) * cut_a(u_cut2, wp) * cut_a(u_cut3, wp);',
+  '        ma *= cut_a(u_cut0, wp) * cut_a(u_cut1, wp) * cut_a(u_cut2, wp) * cut_a(u_cut3, wp) *',
+  '              cut_a(u_cut4, wp) * cut_a(u_cut5, wp);',
   '        if (ma <= 0.002) discard;',
   '    }',
   '    gl_FragColor = vec4(c, u_opacity * ma);',
@@ -297,14 +303,14 @@ function patchHostVideoMask(crDir) {
       [
         'struct VideoEdge {',
         '    uint32_t top = 0, bottom = 0, fade = 0, dim = 0, blur = 0, mask_mode = 0, mask_feather = 52;',
-        '    uint32_t cut[16] = {};   /* mask_cuts: up to 4 x, y, w, h in target pixels (w 0: none) */',
+        '    uint32_t cut[24] = {};   /* mask_cuts: up to 6 x, y, w, h in target pixels (w 0: none) */',
         '    uint32_t cut_soft = 12;   /* mask_cut_soft: px the cuts soften outwards */',
         '    bool on() const { return top || bottom; }',
         '    bool has_mask() const { return mask_mode > 0; }',
         '    bool any() const { return on() || has_mask(); }',
         '    bool same_cuts(const VideoEdge &o) const',
         '    {',
-        '        for (int i = 0; i < 16; i++)',
+        '        for (int i = 0; i < 24; i++)',
         '            if (cut[i] != o.cut[i])',
         '                return false;',
         '        return cut_soft == o.cut_soft;',
@@ -438,10 +444,10 @@ function patchHostVideoMask(crDir) {
         '',
         'bool VideoLayer::cut_uniforms(Graph *g, int quad)',
         '{',
-        '    static const char *const names[4] = {"u_cut0", "u_cut1", "u_cut2", "u_cut3"};',
+        '    static const char *const names[6] = {"u_cut0", "u_cut1", "u_cut2", "u_cut3", "u_cut4", "u_cut5"};',
         '    const float soft = (float)edge_.cut_soft;',
         '    bool ok = g->uniform(quad, "u_cut_soft", &soft, 1);',
-        '    for (int i = 0; i < 4; i++) {',
+        '    for (int i = 0; i < 6; i++) {',
         '        const uint32_t *c = edge_.cut + i * 4;',
         '        const float v[4] = {(float)c[0], (float)c[1], (float)(c[0] + c[2]), (float)(c[1] + c[3])};',
         '        ok = g->uniform(quad, names[i], v, 4) && ok;',
@@ -609,7 +615,7 @@ function patchHostVideoMask(crDir) {
     srv = replaceExactOrThrow(
       srv,
       '{"host_edge", "1"},',
-      '{"host_edge", "1"},\n                                 {"host_mask", "1"},\n                                 {"host_cuts", "4"},',
+      '{"host_edge", "1"},\n                                 {"host_mask", "1"},\n                                 {"host_cuts", "6"},',
       'src/server.cpp hello'
     );
     srv = replaceExactOrThrow(
@@ -632,12 +638,12 @@ function patchHostVideoMask(crDir) {
       srv,
       '    h.edge.dim = (uint32_t)ev[3];\n    h.edge.blur = (uint32_t)ev[4];',
       '    h.edge.dim = (uint32_t)ev[3];\n    h.edge.blur = (uint32_t)ev[4];\n    h.edge.mask_mode = (uint32_t)ev[5];\n    h.edge.mask_feather = (uint32_t)ev[6];\n    h.edge.cut_soft = (uint32_t)ev[7];\n' +
-      '    /* mask_cuts: up to 4 rects "x y w h ..." in target pixels cut out of a masked host */\n' +
+      '    /* mask_cuts: up to 6 rects "x y w h ..." in target pixels cut out of a masked host */\n' +
       '    {\n' +
       '        std::vector<float> cuts;\n' +
       '        const std::string mc = str(j, "mask_cuts");\n' +
-      '        if (!mc.empty() && (!numbers(mc, 16, &cuts) || cuts.size() % 4)) {\n' +
-      '            refuse("mask_cuts must be up to 4 rects of x y w h");\n' +
+      '        if (!mc.empty() && (!numbers(mc, 24, &cuts) || cuts.size() % 4)) {\n' +
+      '            refuse("mask_cuts must be up to 6 rects of x y w h");\n' +
       '            return;\n' +
       '        }\n' +
       '        for (size_t i = 0; i < cuts.size(); i++) {\n' +

@@ -126,7 +126,7 @@ const $ = (id) => document.getElementById(id);
 
 const state = {
   cfg: { version: 1, soft: 12, cutouts: [] },
-  maxCuts: 4,
+  maxCuts: 6,
   sel: -1,
   photos: [],          // { id, name, img, tex, opacity, visible, pins:[{px,py,x,y}], H, Hinv }
   alignId: null,
@@ -254,7 +254,7 @@ function buildMapShader(atlasSrc) {
   const block = atlasSrc.slice(a, close + 1);
   return `precision highp float;
 uniform float u_opacity; uniform vec4 u_mask; uniform vec2 u_mask_sz;
-uniform vec4 u_cut0; uniform vec4 u_cut1; uniform vec4 u_cut2; uniform vec4 u_cut3; uniform float u_cut_soft;
+uniform vec4 u_cut0; uniform vec4 u_cut1; uniform vec4 u_cut2; uniform vec4 u_cut3; uniform vec4 u_cut4; uniform vec4 u_cut5; uniform float u_cut_soft;
 uniform vec4 u_view; uniform vec2 u_res; uniform float u_luma; uniform float u_grid;
 vec2 v_uv;
 ${helpers}
@@ -347,7 +347,7 @@ function draw() {
     gl.uniform1f(u.u_opacity, Number($('mapOpacity').value) / 100);
     gl.uniform4f(u.u_mask, 1, Number($('feather').value), HOST.x, HOST.y);
     gl.uniform2f(u.u_mask_sz, HOST.w, HOST.h);
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < 6; i++) {
       const k = cuts[i];
       const loc = u['u_cut' + i];
       if (loc) gl.uniform4f(loc, k ? k.x : 0, k ? k.y : 0, k ? k.x + k.w : 0, k ? k.y + k.h : 0);
@@ -673,7 +673,7 @@ window.addEventListener('beforeunload', (e) => { if (dirty) { e.preventDefault()
   sizeCanvases(); resetView();
   window.addEventListener('resize', () => { const k = state.view.w; sizeCanvases(); state.view.w = k; draw(); });
   const info = await fetch('/api/info').then((r) => r.json());
-  state.maxCuts = info.maxCuts || 4;
+  state.maxCuts = info.maxCuts || 6;
   $('carInfo').textContent = 'root@' + info.host + (info.key ? ' · Key ' + info.key : ' · kein SSH-Key gefunden');
   initGL(info.shaders);
   state.cfg = await fetch('/api/config').then((r) => r.json());

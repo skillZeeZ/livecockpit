@@ -439,12 +439,12 @@ function testFullviewUpstreamPatcherAndExtraCatalog() {
   // "show M logo" host op is refused ("mask_feather must be a number from 0 to 160") and the map shrinks.
   assert.ok(fs.readFileSync(path.join(crDir, 'src', 'server.cpp'), 'utf8').includes('3, 360, 64}'),
     'op_host edge_max must allow mask_feather up to 360 for the +200 pocket flag (and mask_cut_soft up to 64)');
-  // mask_cuts (2.9.18): up to 4 rects cut out of the masked host, advertised as hello host_cuts=4
+  // mask_cuts (2.9.18): up to 6 rects cut out of the masked host, advertised as hello host_cuts=6
   const srvOut = fs.readFileSync(path.join(crDir, 'src', 'server.cpp'), 'utf8');
-  assert.ok(srvOut.includes('{"host_cuts", "4"}') && srvOut.includes('numbers(mc, 16, &cuts)') && srvOut.includes('h.edge.cut[i]'), 'op_host parses mask_cuts');
+  assert.ok(srvOut.includes('{"host_cuts", "6"}') && srvOut.includes('numbers(mc, 24, &cuts)') && srvOut.includes('h.edge.cut[i]'), 'op_host parses mask_cuts');
   const vlHOut = fs.readFileSync(path.join(crDir, 'src', 'video_layer.h'), 'utf8');
-  assert.ok(vlHOut.includes('uint32_t cut[16]') && vlHOut.includes('same_cuts(o)'), 'VideoEdge compares its cuts, else set_edge() skips a moved cut');
-  assert.ok(vlCppOut.includes('float cut_a(vec4 c, vec2 p)') && vlCppOut.includes('cut_a(u_cut3, wp)') && vlCppOut.includes('VideoLayer::cut_uniforms'), 'mask shaders cut the rects');
+  assert.ok(vlHOut.includes('uint32_t cut[24]') && vlHOut.includes('same_cuts(o)'), 'VideoEdge compares its cuts, else set_edge() skips a moved cut');
+  assert.ok(vlCppOut.includes('float cut_a(vec4 c, vec2 p)') && vlCppOut.includes('cut_a(u_cut5, wp)') && vlCppOut.includes('VideoLayer::cut_uniforms'), 'mask shaders cut the rects');
   assert.ok(!vlCppOut.includes('mPocket * 60.0'), 'the fixed M-logo pocket is replaced by a cut rect');
   assert.strictEqual(JSON.parse(fs.readFileSync(path.join(crDir, 'component.json'), 'utf8')).uninstallable, true);
   assert.strictEqual(JSON.parse(fs.readFileSync(path.join(wocDir, 'component.json'), 'utf8')).uninstallable, true);
@@ -912,7 +912,7 @@ function testOverlayRendererMaskCuts() {
   const { parseConfig } = require(path.join(builtJsDir, 'mask_cutouts.js'));
   const hosts = [];
   class CutsCR extends EventEmitter {
-    constructor() { super(); this._next = 1; this.targets = 'map:1088x480,panel:1920x720,hud:800x480'; this.hostLayers = true; this.hostMask = true; this.hostCuts = 4; this.renderState = true; }
+    constructor() { super(); this._next = 1; this.targets = 'map:1088x480,panel:1920x720,hud:800x480'; this.hostLayers = true; this.hostMask = true; this.hostCuts = 6; this.renderState = true; }
     connect() { this.emit('ready'); }
     close() {}
     image() { return this._next++; }
@@ -935,7 +935,7 @@ function testOverlayRendererMaskCuts() {
   let h = hosts[hosts.length - 1].opts;
   assert.strictEqual(h.mask_mode, 1);
   assert.strictEqual(h.mask_feather, 52, 'with host_cuts the +200 pocket flag is gone');
-  assert.strictEqual(h.mask_cuts, '860 64 200 88', 'default M-logo cut');
+  assert.strictEqual(h.mask_cuts, '810 60 300 100', 'default M-logo cut');
   assert.strictEqual(h.mask_cut_soft, 12);
 
   // 2. showMLogo off drops the mlogo cut
@@ -944,7 +944,7 @@ function testOverlayRendererMaskCuts() {
   assert.strictEqual(h.mask_feather, 52);
   assert.ok(!h.mask_cuts, 'no cut text when the only cut is the switched-off M logo');
 
-  // 3. cutouts.json is picked up live (tuner), max 4 switched-on rects, sanitized
+  // 3. cutouts.json is picked up live (tuner), max 6 switched-on rects, sanitized
   const file = path.join(dataDir, 'cutouts.json');
   fs.writeFileSync(file, JSON.stringify({ version: 1, soft: 20, cutouts: [
     { id: 'mlogo', x: 850, y: 60, w: 220, h: 90 },
@@ -953,12 +953,14 @@ function testOverlayRendererMaskCuts() {
     { id: 'lane', x: 300, y: 150, w: 80, h: 80 },
     { id: 'tl', x: 700, y: 500, w: 60, h: 100 },
     { id: 'fifth', x: 1, y: 1, w: 9, h: 9 },
+    { id: 'sixth', x: 20, y: 20, w: 9, h: 9 },
+    { id: 'seventh', x: 40, y: 40, w: 9, h: 9 },
     { id: 'bad', x: 'x', y: 2, w: 3, h: 4 }
   ] }));
   r.maskCutouts._lastPoll = -Infinity;
   r.render(model, s, 1040);
   h = hosts[hosts.length - 1].opts;
-  assert.strictEqual(h.mask_cuts, '850 60 220 90 600 200 120 60 300 150 80 80 700 500 60 100');
+  assert.strictEqual(h.mask_cuts, '850 60 220 90 600 200 120 60 300 150 80 80 700 500 60 100 1 1 9 9 20 20 9 9');
   assert.strictEqual(h.mask_cut_soft, 20);
   const n = hosts.length;
   r.render(model, s, 1060);
@@ -973,7 +975,7 @@ function testOverlayRendererMaskCuts() {
   fs.unlinkSync(file);
   r.maskCutouts._lastPoll = -Infinity;
   r.render(model, s, 1100);
-  assert.strictEqual(hosts[hosts.length - 1].opts.mask_cuts, '860 64 200 88');
+  assert.strictEqual(hosts[hosts.length - 1].opts.mask_cuts, '810 60 300 100');
 
   // 5. parseConfig clamps into the 1920x720 target
   const cfg = parseConfig(JSON.stringify({ soft: 999, cutouts: [{ id: 'edge', x: 1900, y: 700, w: 500, h: 500 }] }));

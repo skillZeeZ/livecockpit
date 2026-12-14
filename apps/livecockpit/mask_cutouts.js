@@ -4,30 +4,31 @@
  * KOMBI draws underneath (M logo, driving-assistant symbols, ...) shows through.
  *
  * cluster-render 2.9.18+ takes them in the host op as
- *   mask_cuts     "x y w h x y w h ..."   (up to 4 rects, 1920x720 target pixels)
+ *   mask_cuts     "x y w h x y w h ..."   (up to 6 rects, 1920x720 target pixels)
  *   mask_cut_soft 0..64                   (px each cut softens outwards)
- * and advertises that with hello host_cuts=4.
+ * and advertises that with hello host_cuts=6.
  *
  * The rects live in <dataDir>/cutouts.json so they can be tuned live from a PC
  * (tools/cutout-tuner) without a release: the file is re-read when its mtime
  * changes (checked at most every POLL_MS).
  *
  *   { "version": 1, "soft": 12,
- *     "cutouts": [ { "id": "mlogo", "label": "M-Logo", "x": 860, "y": 64, "w": 200, "h": 88, "on": true } ] }
+ *     "cutouts": [ { "id": "mlogo", "label": "M-Logo", "x": 810, "y": 60, "w": 300, "h": 100, "on": true } ] }
  */
 const fs = require('fs');
 const path = require('path');
 
 const FILE = 'cutouts.json';
-const MAX_CUTS = 4;
+const MAX_CUTS = 6;
 const POLL_MS = 1000;
 const TARGET_W = 1920;
 const TARGET_H = 720;
 
-/* The stock M logo at the top centre (replaces the old shader "pocket", which
- * cut |x-960| < 90..150 down to y ~146). */
+/* The stock M logo at the top centre. Replaces the old shader "pocket" (fully
+ * open |x-960| < 90, faded out by |x-960| = 150, down to y ~146) with at least
+ * its footprint. */
 const DEFAULT_CUTOUTS = [
-    { id: 'mlogo', label: 'M-Logo', x: 860, y: 64, w: 200, h: 88, on: true }
+    { id: 'mlogo', label: 'M-Logo', x: 810, y: 60, w: 300, h: 100, on: true }
 ];
 const DEFAULT_SOFT = 12;
 
