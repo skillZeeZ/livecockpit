@@ -1,0 +1,688 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cutout Tuner</title>
+<style>
+  :root {
+    --bg: #0b0f14; --panel: #131a22; --panel2: #1a232e; --line: #2a3644; --text: #e6edf3; --muted: #8b9bab;
+    --accent: #ff9d00; --ok: #50d500; --bad: #ff4d4d; --sel: #4bbaf6;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 13px/1.4 system-ui, "Segoe UI", sans-serif; }
+  body { display: grid; grid-template-columns: 1fr 340px; grid-template-rows: auto 1fr auto; height: 100vh; }
+  header { grid-column: 1 / 3; display: flex; gap: 16px; align-items: center; padding: 8px 14px; border-bottom: 1px solid var(--line); background: var(--panel); }
+  header h1 { font-size: 15px; margin: 0; font-weight: 600; }
+  .pill { padding: 2px 8px; border-radius: 10px; background: var(--panel2); color: var(--muted); font-size: 12px; }
+  .pill.ok { color: var(--ok); } .pill.bad { color: var(--bad); }
+  #stage { position: relative; overflow: hidden; background: #05080b; }
+  #stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  #overlay { cursor: crosshair; }
+  aside { overflow-y: auto; border-left: 1px solid var(--line); background: var(--panel); padding: 10px 12px 24px; }
+  aside h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 16px 0 6px; }
+  footer { grid-column: 1 / 3; padding: 4px 14px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; display: flex; gap: 18px; background: var(--panel); }
+  button { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 5px 10px; cursor: pointer; font: inherit; }
+  button:hover { border-color: var(--muted); }
+  button.primary { border-color: var(--accent); color: var(--accent); }
+  input[type=number], input[type=text], select { background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 4px; padding: 3px 5px; font: inherit; }
+  input[type=number] { width: 62px; }
+  .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: 4px 0; }
+  .cut { border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; margin: 6px 0; background: var(--panel2); }
+  .cut.sel { border-color: var(--sel); }
+  .cut .name { flex: 1; min-width: 0; }
+  .muted { color: var(--muted); }
+  .warn { color: var(--accent); }
+  .photo { border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; margin: 6px 0; background: var(--panel2); }
+  .photo.align { border-color: var(--accent); }
+  #log { white-space: pre-wrap; font: 11px/1.35 ui-monospace, Consolas, monospace; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 6px; max-height: 180px; overflow: auto; display: none; }
+  label { user-select: none; }
+  kbd { background: var(--panel2); border: 1px solid var(--line); border-radius: 3px; padding: 0 4px; font-size: 11px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>LiveCockpit · Cutout Tuner</h1>
+  <span id="shaderState" class="pill">Shader …</span>
+  <span id="carState" class="pill">Auto: offline</span>
+  <span class="muted" id="hint"></span>
+</header>
+
+<div id="stage">
+  <canvas id="gl"></canvas>
+  <canvas id="overlay"></canvas>
+</div>
+
+<aside>
+  <h2>Ausschnitte</h2>
+  <div id="cuts"></div>
+  <div class="row">
+    <button id="addCut">+ Ausschnitt</button>
+    <span class="muted" id="cutCount"></span>
+  </div>
+  <div class="row">
+    <label>Weiche Kante <input type="range" id="soft" min="0" max="64" step="1"></label>
+    <span id="softVal" class="muted"></span>
+  </div>
+
+  <h2>Vorschau</h2>
+  <div class="row">
+    <label>Karten-Deckkraft <input type="range" id="mapOpacity" min="0" max="100" value="55"></label>
+  </div>
+  <div class="row">
+    <label>Rand <select id="feather">
+      <option value="36">eng (36)</option>
+      <option value="52" selected>normal (52)</option>
+      <option value="84">weit (84)</option>
+    </select></label>
+    <label><input type="checkbox" id="day"> Tag-Karte</label>
+  </div>
+  <div class="row">
+    <label><input type="checkbox" id="showGrid" checked> Raster</label>
+    <button id="resetView">Ansicht zurücksetzen</button>
+  </div>
+
+  <h2>Fotos</h2>
+  <div class="row">
+    <button id="addPhoto">Foto laden …</button>
+    <input type="file" id="photoFile" accept="image/*" multiple hidden>
+  </div>
+  <div id="photos"></div>
+  <p class="muted">Ausrichten: Zieh die 4 Punkte. Mit <kbd>Alt</kbd> + Ziehen setzt du einen Punkt erst auf ein Merkmal im Foto, ohne es zu verzerren. Beim Fullscreen-Foto ist der Kartenrand die Referenz, er muss auf der Vorschau-Kontur liegen.</p>
+
+  <h2>Datei</h2>
+  <div class="row">
+    <button id="save" class="primary">Speichern</button>
+    <button id="export">Export</button>
+    <button id="import">Import</button>
+    <input type="file" id="importFile" accept="application/json,.json" hidden>
+  </div>
+
+  <h2>Auto</h2>
+  <div class="row muted" id="carInfo"></div>
+  <div class="row">
+    <label><input type="checkbox" id="live"> Live senden</label>
+    <button id="push">Jetzt senden</button>
+  </div>
+  <div class="row">
+    <button id="pull">Vom Auto laden</button>
+    <button id="showLog">App-Log</button>
+  </div>
+  <div id="log"></div>
+  <p class="muted">Live braucht am Auto LiveCockpit 0.1.40 mit cluster-render 2.9.18. Die App übernimmt Änderungen nach ungefähr 1 Sekunde.</p>
+</aside>
+
+<footer>
+  <span id="pos">x –, y –</span>
+  <span id="selInfo"></span>
+  <span><kbd>Pfeile</kbd> 1 px · <kbd>Shift</kbd>+Pfeile 10 px · <kbd>Entf</kbd> löschen · Rad: Zoom · Rechte Maustaste: verschieben</span>
+</footer>
+
+<script>
+'use strict';
+const TW = 1920, TH = 720;                  // cluster target
+const HOST = { x: 144, y: 76, w: 1632, h: 540 };   // LiveCockpit's FullView host rect (_fullviewHostRect)
+const $ = (id) => document.getElementById(id);
+
+const state = {
+  cfg: { version: 1, soft: 12, cutouts: [] },
+  maxCuts: 4,
+  sel: -1,
+  photos: [],          // { id, name, img, tex, opacity, visible, pins:[{px,py,x,y}], H, Hinv }
+  alignId: null,
+  view: { x: -240, y: -180, w: 2400 },
+  live: false,
+};
+
+// ---------- persistence of photos (per viewer; optional) ----------
+const idb = {
+  db: null,
+  async open() {
+    try {
+      this.db = await new Promise((res, rej) => {
+        const r = indexedDB.open('cutout-tuner', 1);
+        r.onupgradeneeded = () => r.result.createObjectStore('photos', { keyPath: 'id' });
+        r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+      });
+    } catch (e) { this.db = null; }
+  },
+  async all() {
+    if (!this.db) return [];
+    try { return await new Promise((res, rej) => { const q = this.db.transaction('photos').objectStore('photos').getAll(); q.onsuccess = () => res(q.result || []); q.onerror = () => rej(q.error); }); }
+    catch (e) { return []; }
+  },
+  put(rec) { try { if (this.db) this.db.transaction('photos', 'readwrite').objectStore('photos').put(rec); } catch (e) {} },
+  del(id) { try { if (this.db) this.db.transaction('photos', 'readwrite').objectStore('photos').delete(id); } catch (e) {} },
+};
+
+// ---------- homography ----------
+function solve(A, b) {   // Gaussian elimination, n x n
+  const n = b.length;
+  for (let i = 0; i < n; i++) {
+    let p = i;
+    for (let r = i + 1; r < n; r++) if (Math.abs(A[r][i]) > Math.abs(A[p][i])) p = r;
+    if (Math.abs(A[p][i]) < 1e-12) return null;
+    [A[i], A[p]] = [A[p], A[i]]; [b[i], b[p]] = [b[p], b[i]];
+    for (let r = i + 1; r < n; r++) {
+      const f = A[r][i] / A[i][i];
+      for (let c = i; c < n; c++) A[r][c] -= f * A[i][c];
+      b[r] -= f * b[i];
+    }
+  }
+  const x = new Array(n);
+  for (let i = n - 1; i >= 0; i--) {
+    let s = b[i];
+    for (let c = i + 1; c < n; c++) s -= A[i][c] * x[c];
+    x[i] = s / A[i][i];
+  }
+  return x;
+}
+function homography(src, dst) {   // src[i] -> dst[i], 4 points; returns 3x3 row-major
+  const A = [], b = [];
+  for (let i = 0; i < 4; i++) {
+    const [x, y] = src[i], [X, Y] = dst[i];
+    A.push([x, y, 1, 0, 0, 0, -X * x, -X * y]); b.push(X);
+    A.push([0, 0, 0, x, y, 1, -Y * x, -Y * y]); b.push(Y);
+  }
+  const h = solve(A, b);
+  return h ? [h[0], h[1], h[2], h[3], h[4], h[5], h[6], h[7], 1] : null;
+}
+function inv3(m) {
+  const [a, b, c, d, e, f, g, h, i] = m;
+  const A = e * i - f * h, B = -(d * i - f * g), C = d * h - e * g;
+  const det = a * A + b * B + c * C;
+  if (Math.abs(det) < 1e-12) return null;
+  const k = 1 / det;
+  return [A * k, -(b * i - c * h) * k, (b * f - c * e) * k,
+          B * k, (a * i - c * g) * k, -(a * f - c * d) * k,
+          C * k, -(a * h - b * g) * k, (a * e - b * d) * k];
+}
+function apply3(m, x, y) {
+  const w = m[6] * x + m[7] * y + m[8];
+  return [(m[0] * x + m[1] * y + m[2]) / w, (m[3] * x + m[4] * y + m[5]) / w];
+}
+function photoUpdate(p) {
+  const H = homography(p.pins.map((q) => [q.px, q.py]), p.pins.map((q) => [q.x, q.y]));
+  const Hi = H && inv3(H);
+  if (!H || !Hi) return false;
+  p.H = H; p.Hinv = Hi;
+  return true;
+}
+
+// ---------- WebGL ----------
+const gl = $('gl').getContext('webgl', { premultipliedAlpha: false, antialias: false });
+const ov = $('overlay').getContext('2d');
+const VS = 'attribute vec2 a_pos; void main() { gl_Position = vec4(a_pos, 0.0, 1.0); }';
+let progPhoto = null, progMap = null, quadBuf = null;
+
+function compile(type, src) {
+  const s = gl.createShader(type);
+  gl.shaderSource(s, src); gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) { const log = gl.getShaderInfoLog(s); gl.deleteShader(s); throw new Error(log); }
+  return s;
+}
+function program(fs) {
+  const p = gl.createProgram();
+  gl.attachShader(p, compile(gl.VERTEX_SHADER, VS));
+  gl.attachShader(p, compile(gl.FRAGMENT_SHADER, fs));
+  gl.bindAttribLocation(p, 0, 'a_pos');
+  gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+  p.u = {};
+  const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+  for (let i = 0; i < n; i++) { const a = gl.getActiveUniform(p, i); p.u[a.name] = gl.getUniformLocation(p, a.name); }
+  return p;
+}
+
+const FS_PHOTO = `precision highp float;
+uniform sampler2D u_img; uniform vec2 u_img_sz; uniform mat3 u_hinv; uniform vec4 u_view; uniform vec2 u_res; uniform float u_alpha;
+void main() {
+  vec2 w = u_view.xy + vec2(gl_FragCoord.x, u_res.y - gl_FragCoord.y) * (u_view.z / u_res.x);
+  vec3 p = u_hinv * vec3(w, 1.0);
+  vec2 uv = p.xy / p.z / u_img_sz;
+  if (p.z <= 0.0 || uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) discard;
+  gl_FragColor = vec4(texture2D(u_img, uv).rgb, u_alpha);
+}`;
+
+/* The car's mask (atlas shader): helper functions + the block from "float ma" to its discard. */
+function buildMapShader(atlasSrc) {
+  const helpers = atlasSrc.slice(atlasSrc.indexOf('varying vec2 v_uv;') + 'varying vec2 v_uv;'.length, atlasSrc.indexOf('void main() {'));
+  const a = atlasSrc.indexOf('    float ma = 1.0;');
+  const dIdx = atlasSrc.indexOf('if (ma <= 0.002) discard;', a);
+  const close = atlasSrc.indexOf('}', dIdx);
+  if (a < 0 || dIdx < 0 || close < 0 || helpers.indexOf('cut_a') < 0) throw new Error('Masken-Block im Shader nicht gefunden');
+  const block = atlasSrc.slice(a, close + 1);
+  return `precision highp float;
+uniform float u_opacity; uniform vec4 u_mask; uniform vec2 u_mask_sz;
+uniform vec4 u_cut0; uniform vec4 u_cut1; uniform vec4 u_cut2; uniform vec4 u_cut3; uniform float u_cut_soft;
+uniform vec4 u_view; uniform vec2 u_res; uniform float u_luma; uniform float u_grid;
+vec2 v_uv;
+${helpers}
+void main() {
+  vec2 world = u_view.xy + vec2(gl_FragCoord.x, u_res.y - gl_FragCoord.y) * (u_view.z / u_res.x);
+  v_uv = (world - u_mask.zw) / u_mask_sz;
+  if (v_uv.x < 0.0 || v_uv.y < 0.0 || v_uv.x > 1.0 || v_uv.y > 1.0) discard;
+  vec3 rgb = vec3(u_luma * 0.55, u_luma * 0.78, u_luma);
+  vec2 g = abs(fract(world / 40.0) - 0.5);
+  rgb = mix(rgb, rgb * 1.35, u_grid * step(0.47, max(g.x, g.y)));
+${block}
+  gl_FragColor = vec4(clamp(rgb, 0.0, 1.0), u_opacity * ma);
+}`;
+}
+
+function initGL(shaders) {
+  quadBuf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+  progPhoto = program(FS_PHOTO);
+  // 1. the car's two fragment shaders, compiled as they are (GLSL ES 1.0 = WebGL 1)
+  const errs = [];
+  for (const name of ['kMaskAtlasFragmentShader', 'kMaskBlockFragmentShader']) {
+    try { compile(gl.FRAGMENT_SHADER, shaders[name]); } catch (e) { errs.push(name + ': ' + e.message); }
+  }
+  // 2. the preview built from the atlas shader's mask block
+  try { progMap = program(buildMapShader(shaders.kMaskAtlasFragmentShader)); } catch (e) { errs.push('Vorschau: ' + e.message); }
+  const el = $('shaderState');
+  if (errs.length) { el.textContent = 'Shader-Fehler'; el.className = 'pill bad'; el.title = errs.join('\n'); console.error(errs.join('\n')); }
+  else { el.textContent = 'Shader kompiliert ✓'; el.className = 'pill ok'; el.title = 'Beide Fahrzeug-Shader kompilieren als GLSL ES 1.0 (WebGL 1)'; }
+}
+
+function makeTexture(img) {
+  const t = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, t);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+  return t;
+}
+
+// ---------- view ----------
+function sizeCanvases() {
+  const st = $('stage'), dpr = window.devicePixelRatio || 1;
+  for (const c of [$('gl'), $('overlay')]) {
+    c.width = Math.max(1, Math.round(st.clientWidth * dpr));
+    c.height = Math.max(1, Math.round(st.clientHeight * dpr));
+  }
+}
+function viewH() { const c = $('gl'); return state.view.w * c.height / c.width; }
+function resetView() {
+  const c = $('gl'), aspect = c.height / c.width;
+  const w = Math.max(TW * 1.12, (TH * 1.25) / aspect);
+  state.view = { w, x: TW / 2 - w / 2, y: TH / 2 - (w * aspect) / 2 };
+}
+function toWorld(ev) {
+  const r = $('overlay').getBoundingClientRect();
+  return [state.view.x + (ev.clientX - r.left) / r.width * state.view.w, state.view.y + (ev.clientY - r.top) / r.height * viewH()];
+}
+function wscale() { return $('overlay').width / state.view.w; }   // world px -> canvas px
+
+// ---------- drawing ----------
+function draw() {
+  const c = $('gl');
+  gl.viewport(0, 0, c.width, c.height);
+  gl.clearColor(0.02, 0.03, 0.045, 1); gl.clear(gl.COLOR_BUFFER_BIT);
+  gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+  gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf);
+  gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+  const view = [state.view.x, state.view.y, state.view.w, 0], res = [c.width, c.height];
+
+  for (const p of state.photos) {
+    if (!p.visible || !p.Hinv) continue;
+    gl.useProgram(progPhoto);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, p.tex);
+    gl.uniform1i(progPhoto.u.u_img, 0);
+    gl.uniform2f(progPhoto.u.u_img_sz, p.img.naturalWidth, p.img.naturalHeight);
+    const m = p.Hinv;   // row-major -> GLSL column-major
+    gl.uniformMatrix3fv(progPhoto.u.u_hinv, false, [m[0], m[3], m[6], m[1], m[4], m[7], m[2], m[5], m[8]]);
+    gl.uniform4fv(progPhoto.u.u_view, view); gl.uniform2fv(progPhoto.u.u_res, res);
+    gl.uniform1f(progPhoto.u.u_alpha, p.opacity);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  }
+
+  if (progMap) {
+    gl.useProgram(progMap);
+    const u = progMap.u, cuts = activeCuts();
+    gl.uniform1f(u.u_opacity, Number($('mapOpacity').value) / 100);
+    gl.uniform4f(u.u_mask, 1, Number($('feather').value), HOST.x, HOST.y);
+    gl.uniform2f(u.u_mask_sz, HOST.w, HOST.h);
+    for (let i = 0; i < 4; i++) {
+      const k = cuts[i];
+      const loc = u['u_cut' + i];
+      if (loc) gl.uniform4f(loc, k ? k.x : 0, k ? k.y : 0, k ? k.x + k.w : 0, k ? k.y + k.h : 0);
+    }
+    if (u.u_cut_soft) gl.uniform1f(u.u_cut_soft, state.cfg.soft);
+    gl.uniform4fv(u.u_view, view); gl.uniform2fv(u.u_res, res);
+    gl.uniform1f(u.u_luma, $('day').checked ? 0.95 : 0.42);
+    gl.uniform1f(u.u_grid, $('showGrid').checked ? 1 : 0);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  }
+  drawOverlay();
+}
+
+function activeCuts() { return state.cfg.cutouts.filter((c) => c.on !== false).slice(0, state.maxCuts); }
+
+function drawOverlay() {
+  const o = $('overlay'), s = wscale(), vx = state.view.x, vy = state.view.y;
+  const X = (x) => (x - vx) * s, Y = (y) => (y - vy) * s;
+  ov.clearRect(0, 0, o.width, o.height);
+  ov.lineWidth = 1;
+  // display + host outlines
+  ov.strokeStyle = 'rgba(230,237,243,0.35)'; ov.setLineDash([]);
+  ov.strokeRect(X(0), Y(0), TW * s, TH * s);
+  ov.strokeStyle = 'rgba(139,155,171,0.45)'; ov.setLineDash([6, 5]);
+  ov.strokeRect(X(HOST.x), Y(HOST.y), HOST.w * s, HOST.h * s);
+  ov.setLineDash([]);
+  // cuts
+  const act = new Set(activeCuts());
+  const dpr = window.devicePixelRatio || 1;
+  ov.font = (12 * dpr) + 'px system-ui, sans-serif';
+  state.cfg.cutouts.forEach((c, i) => {
+    const sel = i === state.sel, on = act.has(c);
+    ov.strokeStyle = sel ? '#4bbaf6' : (on ? '#ff9d00' : 'rgba(139,155,171,0.6)');
+    ov.lineWidth = sel ? 2 * dpr : 1.2 * dpr;
+    ov.setLineDash(on ? [] : [4 * dpr, 4 * dpr]);
+    ov.strokeRect(X(c.x), Y(c.y), c.w * s, c.h * s);
+    ov.setLineDash([]);
+    ov.fillStyle = ov.strokeStyle;
+    ov.fillText((c.label || c.id || 'Ausschnitt') + (on ? '' : ' (aus)'), X(c.x) + 3 * dpr, Y(c.y) - 4 * dpr);
+    if (sel) for (const [hx, hy] of handles(c)) ov.fillRect(X(hx) - 4 * dpr, Y(hy) - 4 * dpr, 8 * dpr, 8 * dpr);
+  });
+  // alignment pins
+  const p = state.photos.find((q) => q.id === state.alignId);
+  if (p) {
+    ov.strokeStyle = '#ff9d00'; ov.lineWidth = 1.5 * dpr;
+    ov.beginPath();
+    p.pins.forEach((q, i) => { i ? ov.lineTo(X(q.x), Y(q.y)) : ov.moveTo(X(q.x), Y(q.y)); });
+    ov.closePath(); ov.stroke();
+    p.pins.forEach((q, i) => {
+      ov.beginPath(); ov.arc(X(q.x), Y(q.y), 7 * dpr, 0, Math.PI * 2);
+      ov.fillStyle = 'rgba(255,157,0,0.25)'; ov.fill(); ov.stroke();
+      ov.beginPath(); ov.moveTo(X(q.x) - 11 * dpr, Y(q.y)); ov.lineTo(X(q.x) + 11 * dpr, Y(q.y));
+      ov.moveTo(X(q.x), Y(q.y) - 11 * dpr); ov.lineTo(X(q.x), Y(q.y) + 11 * dpr); ov.stroke();
+      ov.fillStyle = '#ff9d00'; ov.fillText(String(i + 1), X(q.x) + 9 * dpr, Y(q.y) - 9 * dpr);
+    });
+  }
+}
+
+function handles(c) {
+  const x0 = c.x, y0 = c.y, x1 = c.x + c.w, y1 = c.y + c.h, xm = (x0 + x1) / 2, ym = (y0 + y1) / 2;
+  return [[x0, y0], [xm, y0], [x1, y0], [x1, ym], [x1, y1], [xm, y1], [x0, y1], [x0, ym]];
+}
+const HANDLE_EDGES = [['l', 't'], ['t'], ['r', 't'], ['r'], ['r', 'b'], ['b'], ['l', 'b'], ['l']];
+
+// ---------- interaction ----------
+let drag = null;
+function hitTest(w) {
+  const tol = 9 / wscale() * (window.devicePixelRatio || 1);
+  const p = state.photos.find((q) => q.id === state.alignId);
+  if (p) {
+    const i = p.pins.findIndex((q) => Math.hypot(q.x - w[0], q.y - w[1]) < tol * 1.4);
+    if (i >= 0) return { kind: 'pin', photo: p, i };
+  }
+  if (state.sel >= 0) {
+    const c = state.cfg.cutouts[state.sel];
+    const hs = handles(c);
+    for (let i = 0; i < hs.length; i++) if (Math.abs(hs[i][0] - w[0]) < tol && Math.abs(hs[i][1] - w[1]) < tol) return { kind: 'resize', i: state.sel, edges: HANDLE_EDGES[i] };
+  }
+  for (let i = state.cfg.cutouts.length - 1; i >= 0; i--) {
+    const c = state.cfg.cutouts[i];
+    if (w[0] >= c.x && w[0] <= c.x + c.w && w[1] >= c.y && w[1] <= c.y + c.h) return { kind: 'move', i };
+  }
+  return null;
+}
+
+const ovEl = $('overlay');
+ovEl.addEventListener('contextmenu', (e) => e.preventDefault());
+ovEl.addEventListener('pointerdown', (e) => {
+  ovEl.setPointerCapture(e.pointerId);
+  const w = toWorld(e);
+  if (e.button === 1 || e.button === 2) { drag = { kind: 'pan', sx: e.clientX, sy: e.clientY, v: Object.assign({}, state.view) }; return; }
+  const h = hitTest(w);
+  if (!h) { state.sel = -1; renderList(); draw(); return; }
+  if (h.kind === 'pin') {
+    drag = { kind: e.altKey ? 'anchor' : 'pin', photo: h.photo, i: h.i };
+  } else {
+    state.sel = h.i; renderList();
+    const c = state.cfg.cutouts[h.i];
+    drag = { kind: h.kind, i: h.i, edges: h.edges, w0: w, c0: Object.assign({}, c) };
+  }
+  draw();
+});
+ovEl.addEventListener('pointermove', (e) => {
+  const w = toWorld(e);
+  $('pos').textContent = 'x ' + Math.round(w[0]) + ', y ' + Math.round(w[1]);
+  if (!drag) {
+    const h = hitTest(w);
+    ovEl.style.cursor = !h ? 'crosshair' : h.kind === 'pin' ? 'grab' : h.kind === 'move' ? 'move' : 'nwse-resize';
+    return;
+  }
+  if (drag.kind === 'pan') {
+    const r = ovEl.getBoundingClientRect(), k = state.view.w / r.width;
+    state.view.x = drag.v.x - (e.clientX - drag.sx) * k;
+    state.view.y = drag.v.y - (e.clientY - drag.sy) * k;
+  } else if (drag.kind === 'pin') {
+    const q = drag.photo.pins[drag.i], old = [q.x, q.y];
+    q.x = w[0]; q.y = w[1];
+    if (!photoUpdate(drag.photo)) { q.x = old[0]; q.y = old[1]; }
+  } else if (drag.kind === 'anchor') {
+    const q = drag.photo.pins[drag.i], P = apply3(drag.photo.Hinv, w[0], w[1]);
+    q.px = P[0]; q.py = P[1]; q.x = w[0]; q.y = w[1];
+    photoUpdate(drag.photo);
+  } else {
+    const c = state.cfg.cutouts[drag.i], c0 = drag.c0;
+    const dx = Math.round(w[0] - drag.w0[0]), dy = Math.round(w[1] - drag.w0[1]);
+    if (drag.kind === 'move') { c.x = c0.x + dx; c.y = c0.y + dy; }
+    else {
+      let x0 = c0.x, y0 = c0.y, x1 = c0.x + c0.w, y1 = c0.y + c0.h;
+      if (drag.edges.includes('l')) x0 = Math.min(x1 - 4, c0.x + dx);
+      if (drag.edges.includes('r')) x1 = Math.max(x0 + 4, c0.x + c0.w + dx);
+      if (drag.edges.includes('t')) y0 = Math.min(y1 - 4, c0.y + dy);
+      if (drag.edges.includes('b')) y1 = Math.max(y0 + 4, c0.y + c0.h + dy);
+      c.x = x0; c.y = y0; c.w = x1 - x0; c.h = y1 - y0;
+    }
+    clampCut(c); syncFields(drag.i); changed(false);
+  }
+  draw();
+});
+ovEl.addEventListener('pointerup', () => {
+  if (drag && (drag.kind === 'pin' || drag.kind === 'anchor')) storePhoto(drag.photo);
+  if (drag && (drag.kind === 'move' || drag.kind === 'resize')) changed(true);
+  drag = null;
+});
+ovEl.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  const w = toWorld(e), f = Math.exp(e.deltaY * 0.0015);
+  const nw = Math.min(8000, Math.max(120, state.view.w * f)), k = nw / state.view.w;
+  state.view.x = w[0] - (w[0] - state.view.x) * k;
+  state.view.y = w[1] - (w[1] - state.view.y) * k;
+  state.view.w = nw;
+  draw();
+}, { passive: false });
+window.addEventListener('keydown', (e) => {
+  if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+  if (state.sel < 0) return;
+  const c = state.cfg.cutouts[state.sel], step = e.shiftKey ? 10 : 1;
+  const k = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[e.key];
+  if (k) { e.preventDefault(); c.x += k[0]; c.y += k[1]; clampCut(c); syncFields(state.sel); changed(true); draw(); }
+  else if (e.key === 'Delete') { state.cfg.cutouts.splice(state.sel, 1); state.sel = -1; renderList(); changed(true); draw(); }
+});
+
+function clampCut(c) {
+  c.w = Math.max(4, Math.min(TW, Math.round(c.w))); c.h = Math.max(4, Math.min(TH, Math.round(c.h)));
+  c.x = Math.max(0, Math.min(TW - c.w, Math.round(c.x))); c.y = Math.max(0, Math.min(TH - c.h, Math.round(c.y)));
+}
+
+// ---------- side panel ----------
+function renderList() {
+  const box = $('cuts');
+  box.innerHTML = '';
+  const act = new Set(activeCuts());
+  state.cfg.cutouts.forEach((c, i) => {
+    const d = document.createElement('div');
+    d.className = 'cut' + (i === state.sel ? ' sel' : '');
+    d.innerHTML = `<div class="row"><input type="checkbox" data-k="on"><input type="text" class="name" data-k="label" placeholder="Name"><button data-act="del" title="Löschen">✕</button></div>
+      <div class="row"><label>x <input type="number" data-k="x"></label><label>y <input type="number" data-k="y"></label>
+      <label>b <input type="number" data-k="w"></label><label>h <input type="number" data-k="h"></label></div>
+      <div class="row muted">${c.id ? 'id: ' + escapeHtml(c.id) : ''}${c.on !== false && !act.has(c) ? ' · <span class="warn">über Limit, wird nicht gesendet</span>' : ''}</div>`;
+    d.querySelector('[data-k=on]').checked = c.on !== false;
+    d.querySelector('[data-k=label]').value = c.label || '';
+    for (const k of ['x', 'y', 'w', 'h']) d.querySelector(`[data-k=${k}]`).value = c[k];
+    d.addEventListener('click', () => { if (state.sel !== i) { state.sel = i; renderList(); draw(); } });
+    d.querySelector('[data-k=on]').addEventListener('change', (e) => { c.on = e.target.checked; renderList(); changed(true); draw(); });
+    d.querySelector('[data-k=label]').addEventListener('input', (e) => { c.label = e.target.value; changed(true); draw(); });
+    for (const k of ['x', 'y', 'w', 'h']) d.querySelector(`[data-k=${k}]`).addEventListener('input', (e) => {
+      const v = Number(e.target.value); if (!Number.isFinite(v)) return;
+      c[k] = v; clampCut(c); changed(true); draw();
+    });
+    d.querySelector('[data-act=del]').addEventListener('click', (e) => { e.stopPropagation(); state.cfg.cutouts.splice(i, 1); state.sel = -1; renderList(); changed(true); draw(); });
+    box.appendChild(d);
+  });
+  const n = state.cfg.cutouts.filter((c) => c.on !== false).length;
+  $('cutCount').innerHTML = n > state.maxCuts ? `<span class="warn">${n} an, max. ${state.maxCuts}</span>` : `${n} von max. ${state.maxCuts} aktiv`;
+  $('soft').value = state.cfg.soft; $('softVal').textContent = state.cfg.soft + ' px';
+  $('selInfo').textContent = state.sel >= 0 ? (state.cfg.cutouts[state.sel].label || 'Ausschnitt') : '';
+}
+function syncFields(i) {
+  const d = $('cuts').children[i]; if (!d) return;
+  const c = state.cfg.cutouts[i];
+  for (const k of ['x', 'y', 'w', 'h']) { const el = d.querySelector(`[data-k=${k}]`); if (el && document.activeElement !== el) el.value = c[k]; }
+}
+function escapeHtml(s) { return String(s).replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m])); }
+
+$('addCut').addEventListener('click', () => {
+  const n = state.cfg.cutouts.length + 1;
+  state.cfg.cutouts.push({ id: 'cut' + Date.now().toString(36), label: 'Ausschnitt ' + n, x: 900, y: 300, w: 120, h: 80, on: true });
+  state.sel = state.cfg.cutouts.length - 1; renderList(); changed(true); draw();
+});
+$('soft').addEventListener('input', (e) => { state.cfg.soft = Number(e.target.value); $('softVal').textContent = state.cfg.soft + ' px'; changed(true); draw(); });
+for (const id of ['mapOpacity', 'feather', 'day', 'showGrid']) $(id).addEventListener('input', draw);
+$('resetView').addEventListener('click', () => { resetView(); draw(); });
+
+// ---------- photos ----------
+function newPins(img) {
+  const s = TW / (0.8 * img.naturalWidth), cx = img.naturalWidth / 2, cy = img.naturalHeight / 2;
+  return [[0.25, 0.3], [0.75, 0.3], [0.75, 0.7], [0.25, 0.7]].map(([fx, fy]) => {
+    const px = fx * img.naturalWidth, py = fy * img.naturalHeight;
+    return { px, py, x: TW / 2 + (px - cx) * s, y: TH / 2 + (py - cy) * s };
+  });
+}
+function loadImage(src) { return new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = src; }); }
+async function addPhoto(rec) {
+  const img = await loadImage(rec.data);
+  const p = { id: rec.id, name: rec.name, data: rec.data, img, tex: makeTexture(img), opacity: rec.opacity ?? 1, visible: rec.visible !== false, pins: rec.pins || newPins(img) };
+  if (!photoUpdate(p)) { p.pins = newPins(img); photoUpdate(p); }
+  state.photos.push(p);
+  storePhoto(p);
+  renderPhotos(); draw();
+}
+function storePhoto(p) { idb.put({ id: p.id, name: p.name, data: p.data, opacity: p.opacity, visible: p.visible, pins: p.pins }); }
+function renderPhotos() {
+  const box = $('photos'); box.innerHTML = '';
+  state.photos.forEach((p, i) => {
+    const d = document.createElement('div');
+    d.className = 'photo' + (state.alignId === p.id ? ' align' : '');
+    d.innerHTML = `<div class="row"><input type="checkbox" data-k="vis" title="anzeigen"><span class="name" style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHtml(p.name)}</span>
+      <button data-act="up" title="nach oben">↑</button><button data-act="del" title="entfernen">✕</button></div>
+      <div class="row"><label>Deckkraft <input type="range" data-k="op" min="0" max="100"></label>
+      <button data-act="align">${state.alignId === p.id ? 'Fertig' : 'Ausrichten'}</button><button data-act="reset" title="Ausrichtung zurücksetzen">↺</button></div>`;
+    d.querySelector('[data-k=vis]').checked = p.visible;
+    d.querySelector('[data-k=op]').value = Math.round(p.opacity * 100);
+    d.querySelector('[data-k=vis]').addEventListener('change', (e) => { p.visible = e.target.checked; storePhoto(p); draw(); });
+    d.querySelector('[data-k=op]').addEventListener('input', (e) => { p.opacity = e.target.value / 100; storePhoto(p); draw(); });
+    d.querySelector('[data-act=align]').addEventListener('click', () => { state.alignId = state.alignId === p.id ? null : p.id; renderPhotos(); draw(); });
+    d.querySelector('[data-act=reset]').addEventListener('click', () => { p.pins = newPins(p.img); photoUpdate(p); storePhoto(p); draw(); });
+    d.querySelector('[data-act=up]').addEventListener('click', () => { if (i > 0) { state.photos.splice(i, 1); state.photos.splice(i - 1, 0, p); renderPhotos(); draw(); } });
+    d.querySelector('[data-act=del]').addEventListener('click', () => { state.photos.splice(i, 1); if (state.alignId === p.id) state.alignId = null; idb.del(p.id); renderPhotos(); draw(); });
+    box.appendChild(d);
+  });
+}
+$('addPhoto').addEventListener('click', () => $('photoFile').click());
+$('photoFile').addEventListener('change', async (e) => {
+  for (const f of e.target.files) {
+    const data = await new Promise((res) => { const r = new FileReader(); r.onload = () => res(r.result); r.readAsDataURL(f); });
+    await addPhoto({ id: 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name: f.name, data });
+  }
+  e.target.value = '';
+});
+
+// ---------- config: save / import / export / car ----------
+function cfgText() { return JSON.stringify({ version: 1, soft: state.cfg.soft, cutouts: state.cfg.cutouts }, null, 2); }
+let pushTimer = null, dirty = false;
+function changed(final) {
+  dirty = true;
+  if (!state.live) return;
+  clearTimeout(pushTimer);
+  pushTimer = setTimeout(push, final ? 120 : 300);
+}
+function setCar(text, cls) { const el = $('carState'); el.textContent = 'Auto: ' + text; el.className = 'pill ' + (cls || ''); }
+async function push() {
+  setCar('sende …');
+  try {
+    const r = await fetch('/api/car/push', { method: 'POST', body: cfgText() }).then((x) => x.json());
+    if (r.superseded) return;
+    r.ok ? setCar('übernommen ' + new Date().toLocaleTimeString(), 'ok') : setCar('Fehler', 'bad');
+    if (!r.ok) $('carState').title = r.err || '';
+  } catch (e) { setCar('Fehler', 'bad'); $('carState').title = e.message; }
+}
+$('live').addEventListener('change', (e) => { state.live = e.target.checked; if (state.live) push(); else setCar('offline'); });
+$('push').addEventListener('click', push);
+$('pull').addEventListener('click', async () => {
+  setCar('lade …');
+  try {
+    const r = await fetch('/api/car/pull').then((x) => x.json());
+    if (!r.ok) throw new Error(r.err || 'Fehler');
+    if (!r.config.cutouts.length && !confirm('Am Auto ist keine cutouts.json (App nutzt die Standardwerte). Trotzdem übernehmen?')) { setCar('geladen (nicht übernommen)'); return; }
+    state.cfg = r.config; state.sel = -1; renderList(); draw(); setCar('geladen', 'ok');
+  } catch (e) { setCar('Fehler', 'bad'); $('carState').title = e.message; }
+});
+$('showLog').addEventListener('click', async () => {
+  const el = $('log'); el.style.display = 'block'; el.textContent = 'lade …';
+  try { const r = await fetch('/api/car/log').then((x) => x.json()); el.textContent = (r.out || '').trim() || (r.err || 'keine passenden Log-Zeilen'); }
+  catch (e) { el.textContent = e.message; }
+});
+$('save').addEventListener('click', async () => {
+  try {
+    const r = await fetch('/api/config', { method: 'POST', body: cfgText() }).then((x) => x.json());
+    $('hint').textContent = r.ok ? 'gespeichert: ' + r.file : (r.err || 'Fehler');
+    dirty = !r.ok;
+  } catch (e) { $('hint').textContent = e.message; }
+});
+$('export').addEventListener('click', () => {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([cfgText() + '\n'], { type: 'application/json' }));
+  a.download = 'cutouts.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+});
+$('import').addEventListener('click', () => $('importFile').click());
+$('importFile').addEventListener('change', async (e) => {
+  const f = e.target.files[0]; if (!f) return;
+  try {
+    const j = JSON.parse(await f.text());
+    if (!Array.isArray(j.cutouts)) throw new Error('keine "cutouts"-Liste');
+    state.cfg = { version: 1, soft: Number.isFinite(j.soft) ? j.soft : 12, cutouts: j.cutouts.map((c) => Object.assign({ on: true }, c)) };
+    state.cfg.cutouts.forEach(clampCut);
+    state.sel = -1; renderList(); changed(true); draw();
+  } catch (err) { $('hint').textContent = 'Import: ' + err.message; }
+  e.target.value = '';
+});
+window.addEventListener('beforeunload', (e) => { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
+
+// ---------- boot ----------
+(async function boot() {
+  sizeCanvases(); resetView();
+  window.addEventListener('resize', () => { const k = state.view.w; sizeCanvases(); state.view.w = k; draw(); });
+  const info = await fetch('/api/info').then((r) => r.json());
+  state.maxCuts = info.maxCuts || 4;
+  $('carInfo').textContent = 'root@' + info.host + (info.key ? ' · Key ' + info.key : ' · kein SSH-Key gefunden');
+  initGL(info.shaders);
+  state.cfg = await fetch('/api/config').then((r) => r.json());
+  state.cfg.cutouts.forEach((c) => { if (c.on === undefined) c.on = true; });
+  renderList();
+  await idb.open();
+  for (const rec of await idb.all()) { try { await addPhoto(rec); } catch (e) {} }
+  draw();
+})().catch((e) => { $('hint').textContent = 'Start fehlgeschlagen: ' + e.message; console.error(e); });
+</script>
+</body>
+</html>

@@ -40,6 +40,7 @@ const {
 const { drawArrow } = require('./redline_hud_nav');
 const { metres } = require('./redline_nav');
 const { buildStockBackdrop } = require('./image_decode');
+const { MaskCutouts } = require('./mask_cutouts');
 const { COVER_SIDE, computeTitleMarquee, resolveRightWidgetPage } = require('./media_tracker');
 const { computeIceBatteryCharge } = require('./signals');
 const { LayoutStore, resolveWidgetRect } = require('./layout_config');
@@ -998,6 +999,7 @@ class OverlayRenderer {
         const o = opts || {};
         this.log = o.log || { info: () => {}, warn: () => {}, error: () => {} };
         installStockBmwFonts(fontsMod, { cacheDir: o.dataDir, fontDir: o.fontDir, log: this.log });
+        this.maskCutouts = new MaskCutouts({ dataDir: o.dataDir, file: o.cutoutsFile, log: this.log });
         this.socketPath = o.socketPath || process.env.COCKPIT_PLUS_SOCKET || process.env.CLUSTER_METRICS_SOCKET || process.env.HUD_CLUSTER_SOCKET || DEFAULT_PATH;
         this.confDir = o.confDir || process.env.CLUSTER_RENDER_CONF_DIR || DEFAULT_CONF_DIR;
         this.crStatusPath = o.crStatusPath || process.env.CLUSTER_RENDER_STATUS_PATH || DEFAULT_CR_STATUS;
@@ -1047,6 +1049,7 @@ class OverlayRenderer {
         this.hostModeActive = 'native';
         this.crHostLayers = false;
         this.crHostMask = false;
+        this.crHostCuts = 0;
         this.crRenderState = false;
         this.crTexts = false;
         this._speedGpu = null;
@@ -1150,15 +1153,22 @@ class OverlayRenderer {
         // the host op ("mask_feather must be a number from 0 to 160"), which drops the map host and
         // shrinks the map. app.json requires cluster-render 2.9.13 so the two deploy together.
         // Only meaningful in dials mode; default on.
-        const sendFeather = (maskModeNum === 1 && mlogoOn !== false) ? featherPx + 200 : featherPx;
-        const key = effectiveMode + '|' + maskModeNum + '|' + sendFeather + '|' + (this.crHostMask ? '1' : '0');
+        // cluster-render 2.9.18+ (hello host_cuts) takes real cutout rects instead: the M logo is
+        // then just one rect of mask_cutouts.js (tunable live via <dataDir>/cutouts.json), no +200 flag.
+        const useCuts = this.crHostCuts > 0 && maskModeNum > 0;
+        if (useCuts) this.maskCutouts.poll(Date.now());
+        const cutsText = useCuts ? this.maskCutouts.text(mlogoOn !== false) : '';
+        const cutSoft = useCuts ? this.maskCutouts.soft : 0;
+        const sendFeather = (!useCuts && maskModeNum === 1 && mlogoOn !== false) ? featherPx + 200 : featherPx;
+        const key = effectiveMode + '|' + maskModeNum + '|' + sendFeather + '|' + (this.crHostMask ? '1' : '0') + '|' + cutsText + '|' + cutSoft;
         if (key === this.hostConfigKey) return;
         this.hostConfigKey = key;
 
         if (wantsHost) {
             if (typeof this.cr.host === 'function') {
                 const hostOpts = maskModeNum > 0
-                    ? Object.assign(this._fullviewHostRect(), { mask_mode: maskModeNum, mask_feather: sendFeather })
+                    ? Object.assign(this._fullviewHostRect(), { mask_mode: maskModeNum, mask_feather: sendFeather },
+                        useCuts ? { mask_cuts: cutsText, mask_cut_soft: cutSoft } : {})
                     : this._fullviewHostRect();
                 this.cr.host('panel', hostOpts);
             }
@@ -1321,6 +1331,7 @@ class OverlayRenderer {
             this.targets = cr.targets || '';
             this.crHostLayers = Boolean(cr.hostLayers);
             this.crHostMask = Boolean(cr.hostMask);
+            this.crHostCuts = Number(cr.hostCuts) || 0;
             this.crRenderState = Boolean(cr.renderState);
             this.crTexts = Boolean(cr.texts);
             if (!this.crTexts && this._speedGpu) {
@@ -1331,7 +1342,7 @@ class OverlayRenderer {
             for (let i = 0; i < keys.length; i++) {
                 this.layers[keys[i]].prevBuf = null;
             }
-            this.log.info('cluster-render ready (panelSlot=' + this.slotStatus.panelSlot + ', canPanel=' + this.canUsePanel() + ', hostLayers=' + this.crHostLayers + ', hostMask=' + this.crHostMask + ', texts=' + this.crTexts + ')');
+            this.log.info('cluster-render ready (panelSlot=' + this.slotStatus.panelSlot + ', canPanel=' + this.canUsePanel() + ', hostLayers=' + this.crHostLayers + ', hostMask=' + this.crHostMask + ', hostCuts=' + this.crHostCuts + ', texts=' + this.crTexts + ')');
         });
         cr.on('hosting', (target, ev) => {
             if (target !== 'map') return;
@@ -1367,6 +1378,7 @@ class OverlayRenderer {
             this.connected = false;
             this.crHostLayers = false;
             this.crHostMask = false;
+            this.crHostCuts = 0;
             this.crRenderState = false;
             this.crTexts = false;
             this.hostingState = '';
@@ -4194,6 +4206,7 @@ class OverlayRenderer {
         this.hostModeActive = 'native';
         this.crHostLayers = false;
         this.crHostMask = false;
+        this.crHostCuts = 0;
         this.crRenderState = false;
         this.crTexts = false;
         this._speedGpu = null;

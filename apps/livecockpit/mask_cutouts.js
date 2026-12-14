@@ -1,0 +1,124 @@
+'use strict';
+/*
+ * Mask cutouts: rectangles cut out of the hosted FullView map so whatever the
+ * KOMBI draws underneath (M logo, driving-assistant symbols, ...) shows through.
+ *
+ * cluster-render 2.9.18+ takes them in the host op as
+ *   mask_cuts     "x y w h x y w h ..."   (up to 4 rects, 1920x720 target pixels)
+ *   mask_cut_soft 0..64                   (px each cut softens outwards)
+ * and advertises that with hello host_cuts=4.
+ *
+ * The rects live in <dataDir>/cutouts.json so they can be tuned live from a PC
+ * (tools/cutout-tuner) without a release: the file is re-read when its mtime
+ * changes (checked at most every POLL_MS).
+ *
+ *   { "version": 1, "soft": 12,
+ *     "cutouts": [ { "id": "mlogo", "label": "M-Logo", "x": 860, "y": 64, "w": 200, "h": 88, "on": true } ] }
+ */
+const fs = require('fs');
+const path = require('path');
+
+const FILE = 'cutouts.json';
+const MAX_CUTS = 4;
+const POLL_MS = 1000;
+const TARGET_W = 1920;
+const TARGET_H = 720;
+
+/* The stock M logo at the top centre (replaces the old shader "pocket", which
+ * cut |x-960| < 90..150 down to y ~146). */
+const DEFAULT_CUTOUTS = [
+    { id: 'mlogo', label: 'M-Logo', x: 860, y: 64, w: 200, h: 88, on: true }
+];
+const DEFAULT_SOFT = 12;
+
+function clampInt(v, lo, hi, def) {
+    const n = Math.round(Number(v));
+    if (!Number.isFinite(n)) return def;
+    return Math.min(hi, Math.max(lo, n));
+}
+
+function sanitizeCut(c) {
+    if (!c || typeof c !== 'object') return null;
+    const x = clampInt(c.x, 0, TARGET_W - 1, -1);
+    const y = clampInt(c.y, 0, TARGET_H - 1, -1);
+    if (x < 0 || y < 0) return null;
+    const w = clampInt(c.w, 0, TARGET_W - x, 0);
+    const h = clampInt(c.h, 0, TARGET_H - y, 0);
+    if (w < 2 || h < 2) return null;
+    return {
+        id: String(c.id || '').slice(0, 32),
+        label: String(c.label || c.id || '').slice(0, 64),
+        x, y, w, h,
+        on: c.on !== false
+    };
+}
+
+function parseConfig(text) {
+    const j = JSON.parse(text);
+    const list = Array.isArray(j && j.cutouts) ? j.cutouts : [];
+    const cuts = [];
+    for (let i = 0; i < list.length; i++) {
+        const c = sanitizeCut(list[i]);
+        if (c) cuts.push(c);
+    }
+    return { cutouts: cuts, soft: clampInt(j && j.soft, 0, 64, DEFAULT_SOFT) };
+}
+
+class MaskCutouts {
+    constructor(o) {
+        o = o || {};
+        this.log = o.log || null;
+        this.file = o.file || (o.dataDir ? path.join(o.dataDir, FILE) : null);
+        this.cutouts = DEFAULT_CUTOUTS.map((c) => Object.assign({}, c));
+        this.soft = DEFAULT_SOFT;
+        this.source = 'default';
+        this._mtime = -1;
+        this._lastPoll = -Infinity;
+    }
+
+    /* Re-reads the file when it changed (at most every POLL_MS). */
+    poll(nowMs) {
+        if (!this.file || nowMs - this._lastPoll < POLL_MS) return;
+        this._lastPoll = nowMs;
+        let st;
+        try { st = fs.statSync(this.file); } catch (e) { st = null; }
+        const mtime = st ? st.mtimeMs : 0;
+        if (mtime === this._mtime) return;
+        this._mtime = mtime;
+        if (!st) {
+            if (this.source !== 'default') this._log('cutouts: ' + this.file + ' gone, back to defaults');
+            this.cutouts = DEFAULT_CUTOUTS.map((c) => Object.assign({}, c));
+            this.soft = DEFAULT_SOFT;
+            this.source = 'default';
+            return;
+        }
+        try {
+            const cfg = parseConfig(fs.readFileSync(this.file, 'utf8'));
+            this.cutouts = cfg.cutouts;
+            this.soft = cfg.soft;
+            this.source = 'file';
+            this._log('cutouts: loaded ' + cfg.cutouts.length + ' from ' + this.file + ' (' + this.text(true) + ', soft ' + cfg.soft + ')');
+        } catch (e) {
+            this._log('cutouts: ignoring ' + this.file + ': ' + e.message);
+        }
+    }
+
+    /* The host op's mask_cuts text: the first MAX_CUTS switched-on rects.
+     * mlogoOn false drops the "mlogo" cut (the app's showMLogo setting). */
+    text(mlogoOn) {
+        const parts = [];
+        for (let i = 0; i < this.cutouts.length && parts.length < MAX_CUTS; i++) {
+            const c = this.cutouts[i];
+            if (!c.on) continue;
+            if (c.id === 'mlogo' && mlogoOn === false) continue;
+            parts.push(c.x + ' ' + c.y + ' ' + c.w + ' ' + c.h);
+        }
+        return parts.join(' ');
+    }
+
+    _log(msg) {
+        if (this.log && typeof this.log.info === 'function') this.log.info(msg);
+    }
+}
+
+module.exports = { MaskCutouts, parseConfig, DEFAULT_CUTOUTS, DEFAULT_SOFT, MAX_CUTS, FILE };

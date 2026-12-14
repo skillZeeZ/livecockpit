@@ -24,3 +24,6 @@ pkgs/
 
 # Send logs private key (kept in ../livecockpit-private)
 *-private.pem
+
+# Cutout tuner: locally saved cutouts
+tools/cutout-tuner/cutouts.local.json

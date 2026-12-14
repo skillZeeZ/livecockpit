@@ -17,12 +17,12 @@
       "kind": "app",
       "title": "LiveCockpit",
       "description": "Große CarPlay-Karte im Kombiinstrument mit Aussparung um die Rundinstrumente, digitale Geschwindigkeit, Trip-Karte und Ankunftszeit.",
-      "version": "0.1.39",
+      "version": "0.1.40",
       "mguHmi": [
         "ID7"
       ],
       "requires": {
-        "cluster-render": "2.9.17",
+        "cluster-render": "2.9.18",
         "waze-on-cluster": "2.9.11",
         "cockpit-fullview": "1.2.2"
       },

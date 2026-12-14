@@ -195,7 +195,7 @@ function testActivateNoOpWhenWazeAbsent() {
 
 function testAppRequiresAndSchema2Catalog() {
   const appJson = JSON.parse(fs.readFileSync(path.join(ROOT, 'apps', 'livecockpit', 'app.json'), 'utf8'));
-  assert.strictEqual(appJson.requires['cluster-render'], '2.9.17');
+  assert.strictEqual(appJson.requires['cluster-render'], '2.9.18');
   assert.strictEqual(appJson.requires['waze-on-cluster'], '2.9.11');
   assert.strictEqual(appJson.requires['cockpit-fullview'], '1.2.2');
 
@@ -413,7 +413,7 @@ function testFullviewUpstreamPatcherAndExtraCatalog() {
   );
 
   const res = patchIdriveApps(idriveRoot);
-  assert.strictEqual(res.clusterRenderVersion, '2.9.17');
+  assert.strictEqual(res.clusterRenderVersion, '2.9.18');
   assert.strictEqual(res.wazeOnClusterVersion, '2.9.11');
   assert.strictEqual(res.robertnWazeAppVersion, '2.9.11');
   assert.strictEqual(fs.readFileSync(path.join(crDir, 'kit', 'yuv_atlas.cpp'), 'utf8'), origAtlas, 'kit/yuv_atlas.cpp must stay untouched for upstream TraceGpu shader hash parity');
@@ -437,8 +437,15 @@ function testFullviewUpstreamPatcherAndExtraCatalog() {
   assert.ok(fs.readFileSync(path.join(crDir, 'src', 'server.cpp'), 'utf8').includes('"host_mask"'));
   // mask_feather host-op validation must accept the +200 M-logo-pocket flag (up to 360), else the
   // "show M logo" host op is refused ("mask_feather must be a number from 0 to 160") and the map shrinks.
-  assert.ok(fs.readFileSync(path.join(crDir, 'src', 'server.cpp'), 'utf8').includes('3, 360}'),
-    'op_host edge_max must allow mask_feather up to 360 for the +200 pocket flag');
+  assert.ok(fs.readFileSync(path.join(crDir, 'src', 'server.cpp'), 'utf8').includes('3, 360, 64}'),
+    'op_host edge_max must allow mask_feather up to 360 for the +200 pocket flag (and mask_cut_soft up to 64)');
+  // mask_cuts (2.9.18): up to 4 rects cut out of the masked host, advertised as hello host_cuts=4
+  const srvOut = fs.readFileSync(path.join(crDir, 'src', 'server.cpp'), 'utf8');
+  assert.ok(srvOut.includes('{"host_cuts", "4"}') && srvOut.includes('numbers(mc, 16, &cuts)') && srvOut.includes('h.edge.cut[i]'), 'op_host parses mask_cuts');
+  const vlHOut = fs.readFileSync(path.join(crDir, 'src', 'video_layer.h'), 'utf8');
+  assert.ok(vlHOut.includes('uint32_t cut[16]') && vlHOut.includes('same_cuts(o)'), 'VideoEdge compares its cuts, else set_edge() skips a moved cut');
+  assert.ok(vlCppOut.includes('float cut_a(vec4 c, vec2 p)') && vlCppOut.includes('cut_a(u_cut3, wp)') && vlCppOut.includes('VideoLayer::cut_uniforms'), 'mask shaders cut the rects');
+  assert.ok(!vlCppOut.includes('mPocket * 60.0'), 'the fixed M-logo pocket is replaced by a cut rect');
   assert.strictEqual(JSON.parse(fs.readFileSync(path.join(crDir, 'component.json'), 'utf8')).uninstallable, true);
   assert.strictEqual(JSON.parse(fs.readFileSync(path.join(wocDir, 'component.json'), 'utf8')).uninstallable, true);
   assert.strictEqual(JSON.parse(fs.readFileSync(path.join(wocAppDir, 'package', 'package.json'), 'utf8')).version, '2.9.11');
@@ -898,6 +905,82 @@ function testCockpitSafeCmd(src) {
   assert.strictEqual(h({ cmd: 'reboot' }), undefined);
 }
 
+function testOverlayRendererMaskCuts() {
+  const builtJsDir = path.join(ROOT, 'dist', 'livecockpit', 'source', 'javascript');
+  const { OverlayRenderer } = require(path.join(builtJsDir, 'overlay_renderer.js'));
+  const { resolveUnits } = require(path.join(builtJsDir, 'units.js'));
+  const { parseConfig } = require(path.join(builtJsDir, 'mask_cutouts.js'));
+  const hosts = [];
+  class CutsCR extends EventEmitter {
+    constructor() { super(); this._next = 1; this.targets = 'map:1088x480,panel:1920x720,hud:800x480'; this.hostLayers = true; this.hostMask = true; this.hostCuts = 4; this.renderState = true; }
+    connect() { this.emit('ready'); }
+    close() {}
+    image() { return this._next++; }
+    effect() { return this._next++; }
+    pixels() { return true; }
+    set() {}
+    uniform() {}
+    host(into, opts) { hosts.push({ into, opts }); }
+    unhost() {}
+  }
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lc-cuts-'));
+  const r = new OverlayRenderer({ ClusterRender: CutsCR, allowPanel: true, dataDir });
+  r.connect();
+  const model = { units: resolveUnits({ unitSystem: 'metric' }, {}), profile: { kind: 'ice', isPhev: false, isCold: false }, telemetry: { speedKmh: 62, gear: 3 }, efficiency: {} };
+  const s = { enabled: true, clusterSlotMode: 'panel_only', mapHostMode: 'fullview_dials' };
+  r.cr.emit('hosting', 'map', { state: 'live' });
+
+  // 1. host_cuts: the M logo is a default cut rect, the feather is the plain base (no +200 flag)
+  r.render(model, s, 1000);
+  let h = hosts[hosts.length - 1].opts;
+  assert.strictEqual(h.mask_mode, 1);
+  assert.strictEqual(h.mask_feather, 52, 'with host_cuts the +200 pocket flag is gone');
+  assert.strictEqual(h.mask_cuts, '860 64 200 88', 'default M-logo cut');
+  assert.strictEqual(h.mask_cut_soft, 12);
+
+  // 2. showMLogo off drops the mlogo cut
+  r.render(model, Object.assign({}, s, { showMLogo: false }), 1020);
+  h = hosts[hosts.length - 1].opts;
+  assert.strictEqual(h.mask_feather, 52);
+  assert.ok(!h.mask_cuts, 'no cut text when the only cut is the switched-off M logo');
+
+  // 3. cutouts.json is picked up live (tuner), max 4 switched-on rects, sanitized
+  const file = path.join(dataDir, 'cutouts.json');
+  fs.writeFileSync(file, JSON.stringify({ version: 1, soft: 20, cutouts: [
+    { id: 'mlogo', x: 850, y: 60, w: 220, h: 90 },
+    { id: 'acc', x: 600, y: 200, w: 120, h: 60 },
+    { id: 'off', x: 10, y: 10, w: 50, h: 50, on: false },
+    { id: 'lane', x: 300, y: 150, w: 80, h: 80 },
+    { id: 'tl', x: 700, y: 500, w: 60, h: 100 },
+    { id: 'fifth', x: 1, y: 1, w: 9, h: 9 },
+    { id: 'bad', x: 'x', y: 2, w: 3, h: 4 }
+  ] }));
+  r.maskCutouts._lastPoll = -Infinity;
+  r.render(model, s, 1040);
+  h = hosts[hosts.length - 1].opts;
+  assert.strictEqual(h.mask_cuts, '850 60 220 90 600 200 120 60 300 150 80 80 700 500 60 100');
+  assert.strictEqual(h.mask_cut_soft, 20);
+  const n = hosts.length;
+  r.render(model, s, 1060);
+  assert.strictEqual(hosts.length, n, 'unchanged cuts do not resend the host op');
+
+  // 4. a broken file keeps the last good cuts; a deleted file goes back to defaults
+  fs.writeFileSync(file, '{ nope');
+  fs.utimesSync(file, new Date(), new Date(Date.now() + 5000));
+  r.maskCutouts._lastPoll = -Infinity;
+  r.render(model, s, 1080);
+  assert.strictEqual(hosts.length, n, 'broken cutouts.json is ignored');
+  fs.unlinkSync(file);
+  r.maskCutouts._lastPoll = -Infinity;
+  r.render(model, s, 1100);
+  assert.strictEqual(hosts[hosts.length - 1].opts.mask_cuts, '860 64 200 88');
+
+  // 5. parseConfig clamps into the 1920x720 target
+  const cfg = parseConfig(JSON.stringify({ soft: 999, cutouts: [{ id: 'edge', x: 1900, y: 700, w: 500, h: 500 }] }));
+  assert.deepStrictEqual([cfg.cutouts[0].w, cfg.cutouts[0].h, cfg.soft], [20, 20, 64]);
+  fs.rmSync(dataDir, { recursive: true, force: true });
+}
+
 function main() {
   const tests = [
     testBuildCockpitProfileDisablesPodsOnly,
@@ -906,6 +989,7 @@ function main() {
     testActivateNoOpWhenWazeAbsent,
     testSharesBmwFontsReadablyAndRemovesThem,
     testOverlayRendererFullviewMapHost,
+    testOverlayRendererMaskCuts,
     testClusterWidgetPlateToggles,
     testAppRequiresAndSchema2Catalog,
     testFullviewUpstreamPatcherAndExtraCatalog,

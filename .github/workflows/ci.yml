@@ -45,3 +45,36 @@ jobs:
         run: |
           rm -rf dist/
           node release/build_catalog.js --repo "${{ github.repository }}" --dry-run
+
+  native:
+    # The C++/GLSL patches only build in release.yml otherwise (which publishes): check them on every PR.
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Patch pinned upstream & run cluster-render / waze-on-cluster tests
+        run: |
+          IDRIVE_SHA=$(node -e "console.log(require('./native/fullview-patch.js').UPSTREAM_PINS.idriveAppsCommit)")
+          rm -rf /tmp/up && mkdir -p /tmp/up
+          git clone -q https://github.com/robertnisipeanu/idrive-apps.git /tmp/up/idrive-apps
+          git -C /tmp/up/idrive-apps checkout -q "$IDRIVE_SHA"
+          node native/fullview-patch.js --idrive-apps /tmp/up/idrive-apps
+          make -C /tmp/up/idrive-apps/native/cluster-render test
+          make -C /tmp/up/idrive-apps/native/waze-on-cluster test
+
+      - name: Validate mask fragment shaders (GLSL ES 1.0)
+        run: |
+          sudo apt-get install -y -qq glslang-tools >/dev/null
+          node -e "
+            const { MASK_VIDEO_SHADERS_CPP } = require('./native/fullview-patch.js');
+            const re = /const char \*const (kMask\w+) = R\"\(([\s\S]*?)\)\";/g; let m, n = 0;
+            while ((m = re.exec(MASK_VIDEO_SHADERS_CPP))) { require('fs').writeFileSync('/tmp/' + m[1] + '.frag', m[2]); n++; }
+            if (n !== 2) { console.error('expected 2 mask shaders, found ' + n); process.exit(1); }"
+          glslangValidator /tmp/kMaskAtlasFragmentShader.frag
+          glslangValidator /tmp/kMaskBlockFragmentShader.frag
