@@ -11,7 +11,7 @@
  * Car access (only for "Live"/"Vom Auto laden"; the page works offline):
  *   LC_HU_HOST  head unit SSH address        (default 169.254.68.60)
  *   LC_HU_KEY   root key (.pem)              (default: first of KEY_CANDIDATES that exists)
- *   LC_HU_FILE  cutouts.json on the car      (default /var/opt/public/oap/oap_12241/data/cutouts.json)
+ *   LC_HU_FILE  cutouts.json on the car      (default: found on the car, the OAP slot whose package is livecockpit)
  */
 const http = require('http');
 const fs = require('fs');
@@ -31,9 +31,15 @@ const ICON_DIR = path.join(__dirname, 'iba-icons');
 const icons = new daSymbols.PictureSource({ dir: ICON_DIR });   // KOMBI pictures: apps/livecockpit/da_kombi (tools/da-kombi/extract.js)
 function iconsMissing() { return daSymbols.allIconIds().filter((id) => !fs.existsSync(path.join(ICON_DIR, id + '.png'))); }
 const HU_HOST = process.env.LC_HU_HOST || '169.254.68.60';
-const HU_FILE = process.env.LC_HU_FILE || '/var/opt/public/oap/oap_12241/data/cutouts.json';
-const HU_LOG = '/var/opt/public/oap/oap_12241/data/livecockpit.log';
-const HU_SCENARIO = path.posix.join(path.posix.dirname(HU_FILE), 'da-scenario.json');
+/* the app's data folder on the car: its OAP slot number differs per install, so the shell finds it ($D) */
+const HU_DIR_SH = (process.env.LC_HU_FILE
+    ? "D='" + path.posix.dirname(process.env.LC_HU_FILE) + "'"
+    : 'D=$(dirname "$(grep -l \'"name": *"livecockpit"\' /var/opt/public/oap/oap_*/source/package.json 2>/dev/null | head -1)")/../data')
+    + ' && [ -d "$D" ] || { echo "LiveCockpit-Datenordner nicht gefunden" >&2; exit 3; }; ';
+const HU_FILE = process.env.LC_HU_FILE ? path.posix.basename(process.env.LC_HU_FILE) : 'cutouts.json';
+const HU_LOG = 'livecockpit.log';
+const HU_SCENARIO = 'da-scenario.json';
+const at = (name) => '"$D/' + name + '"';
 const KEY_CANDIDATES = [
     path.join(os.homedir(), 'Desktop', 'MGU-SSH', 'data', 'assets', '05_SSH_ROOT_KEY.pem'),
     path.join(os.homedir(), 'Downloads', 'MGU', 'ssh', 'data', 'assets', '05_SSH_ROOT_KEY.pem')
@@ -101,8 +107,7 @@ async function drain() {
     pushing = true;
     const job = pendingPush;
     pendingPush = null;
-    const tmp = HU_FILE + '.tmp';
-    const r = await ssh("cat > '" + tmp + "' && mv '" + tmp + "' '" + HU_FILE + "' && echo pushed", job.text, 15000);
+    const r = await ssh(HU_DIR_SH + 'cat > ' + at(HU_FILE + '.tmp') + ' && mv ' + at(HU_FILE + '.tmp') + ' ' + at(HU_FILE) + ' && echo pushed', job.text, 15000);
     job.resolve({ ok: r.ok && /pushed/.test(r.out), err: r.err });
     pushing = false;
     drain();
@@ -176,9 +181,9 @@ const server = http.createServer(async (req, res) => {
             const id = j.scenario;
             let r;
             if (id && daSymbols.SCENARIOS[id]) {
-                r = await ssh("cat > '" + HU_SCENARIO + ".tmp' && mv '" + HU_SCENARIO + ".tmp' '" + HU_SCENARIO + "' && echo ok", JSON.stringify({ scenario: id }) + '\n', 15000);
+                r = await ssh(HU_DIR_SH + 'cat > ' + at(HU_SCENARIO + '.tmp') + ' && mv ' + at(HU_SCENARIO + '.tmp') + ' ' + at(HU_SCENARIO) + ' && echo ok', JSON.stringify({ scenario: id }) + '\n', 15000);
             } else {
-                r = await ssh("rm -f '" + HU_SCENARIO + "' && echo ok", '', 15000);
+                r = await ssh(HU_DIR_SH + 'rm -f ' + at(HU_SCENARIO) + ' && echo ok', '', 15000);
             }
             json(res, 200, { ok: r.ok && /ok/.test(r.out), err: r.err });
         } else if (req.method === 'GET' && url.pathname === '/api/config') {
@@ -193,11 +198,11 @@ const server = http.createServer(async (req, res) => {
             const text = normalise(await readBody(req));
             json(res, 200, await pushToCar(text));
         } else if (req.method === 'GET' && url.pathname === '/api/car/pull') {
-            const r = await ssh("cat '" + HU_FILE + "' 2>/dev/null || echo '{}'", '', 15000);
+            const r = await ssh(HU_DIR_SH + 'cat ' + at(HU_FILE) + " 2>/dev/null || echo '{}'", '', 15000);
             if (!r.ok) { json(res, 502, { ok: false, err: r.err }); return; }
             json(res, 200, { ok: true, config: JSON.parse(normalise(r.out)) });
         } else if (req.method === 'GET' && url.pathname === '/api/car/log') {
-            const r = await ssh("tail -n 400 '" + HU_LOG + "' | grep -i -E 'cutouts|refused|hostCuts|cluster-render ready|da symbols' | tail -n 30", '', 15000);
+            const r = await ssh(HU_DIR_SH + 'tail -n 400 ' + at(HU_LOG) + " | grep -i -E 'cutouts|refused|hostCuts|cluster-render ready|da symbols' | tail -n 30", '', 15000);
             json(res, r.ok || r.out ? 200 : 502, { ok: r.ok, out: r.out, err: r.err });
         } else {
             send(res, 404, 'text/plain', 'not found');
