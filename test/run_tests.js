@@ -910,12 +910,12 @@ function inBox(x, y, box) {
             hu.ui.comp('SET_WIDGETTRIP').emit('action', {});
             await wait(15);
             assert.strictEqual(hu.settings.get('widgetTrip'), true);
+            hu.ui.comp('SET_WIDGETMEDIA').emit('action', {}); // default on
+            await wait(15);
+            assert.strictEqual(hu.settings.get('widgetMedia'), false);
             hu.ui.comp('SET_WIDGETMEDIA').emit('action', {});
             await wait(15);
             assert.strictEqual(hu.settings.get('widgetMedia'), true);
-            hu.ui.comp('SET_WIDGETMEDIA').emit('action', {});
-            await wait(15);
-            assert.strictEqual(hu.settings.get('widgetMedia'), false);
 
             // Interactive free-positioning studio (LAYOUT_POS) & zero duplicated setting keys across menus
             const seenMenuKeys = new Set();

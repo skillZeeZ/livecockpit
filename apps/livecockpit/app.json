@@ -708,7 +708,7 @@
       "key": "widgetMedia",
       "label": "Right widget: Media playback",
       "type": "bool",
-      "default": false
+      "default": true
     },
     {
       "key": "mediaBackdrop",
@@ -732,7 +732,7 @@
       "key": "widgetGearMode",
       "label": "Right widget: Drive mode & gear (BC button)",
       "type": "bool",
-      "default": false
+      "default": true
     },
     {
       "key": "widgetTripRef",
@@ -1526,7 +1526,7 @@
       "key": "mapBezelFeather",
       "label": "Bezel fade width",
       "type": "choice",
-      "default": "standard",
+      "default": "custom",
       "reset": 5,
       "options": [
         [
@@ -1552,7 +1552,7 @@
       "label": "Custom map fade width",
       "type": "number",
       "unit": "px",
-      "default": 52,
+      "default": 96,
       "steps": [
         28,
         36,
