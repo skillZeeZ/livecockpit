@@ -1049,6 +1049,15 @@ function testDaSymbolsScenarioAndLayout() {
   assert.strictEqual(px('da_steer', edge + 2, 28)[3], 255);
   assert.strictEqual(images.find((i) => i.ref === r.layers.da_steer.ref).target, 'panel');
 
+  // 2b. ECO PRO: ACC / wheel / arrows move to their "eco" place (default 110 px higher); back in comfort
+  const mEco = Object.assign({}, model, { telemetry: Object.assign({}, model.telemetry, { driveMode: 'eco' }) });
+  r.render(mEco, s, 1025);
+  assert.deepStrictEqual(r.layers.da_steer.rect, { x: 476, y: 134, w: 56, h: 56 });
+  assert.deepStrictEqual(r.layers.da_acc.rect, { x: 372, y: 144, w: 74, h: 40 });
+  const mCom = Object.assign({}, model, { telemetry: Object.assign({}, model.telemetry, { driveMode: 'comfort' }) });
+  r.render(mCom, s, 1030);
+  assert.deepStrictEqual(r.layers.da_steer.rect, { x: 476, y: 244, w: 56, h: 56 });
+
   // 3. telemetry.da is used when there is no scenario; a moved/resized symbol follows cutouts.json;
   //    the traffic light is one cell of the KOMBI sprite sheet
   fs.unlinkSync(path.join(dataDir, 'da-scenario.json'));

@@ -42,9 +42,16 @@ const DEFAULT_SYMBOLS = {
     lc_left: { x: 446, y: 254, size: 36, on: true },
     steer: { x: 476, y: 244, size: 56, on: true },
     lc_right: { x: 536, y: 254, size: 36, on: true },
+    /* "eco": where they sit in ECO PRO (the KOMBI moves them above the speed rule there) */
     lane: { x: 232, y: 148, size: 50, on: true },
     traffic_light: { x: 596, y: 486, size: 64, on: true },
 };
+/* ECO PRO places (x, y, size), default: 110 px higher. Symbols without one keep their place. */
+const ECO_DY = -110;
+['acc', 'lc_left', 'steer', 'lc_right'].forEach((k) => {
+    const d = DEFAULT_SYMBOLS[k];
+    d.eco = { x: d.x, y: d.y + ECO_DY, size: d.size };
+});
 
 function clampInt(v, lo, hi, def) {
     const n = Math.round(Number(v));
@@ -81,8 +88,19 @@ function parseConfig(text) {
 
 function defaultSymbols() {
     const out = {};
-    Object.keys(DEFAULT_SYMBOLS).forEach((k) => { out[k] = Object.assign({}, DEFAULT_SYMBOLS[k]); });
+    Object.keys(DEFAULT_SYMBOLS).forEach((k) => {
+        out[k] = Object.assign({}, DEFAULT_SYMBOLS[k]);
+        if (out[k].eco) out[k].eco = Object.assign({}, out[k].eco);
+    });
     return out;
+}
+
+function parsePlace(v, d) {
+    return {
+        x: clampInt(v.x, 0, TARGET_W - 1, d.x),
+        y: clampInt(v.y, 0, TARGET_H - 1, d.y),
+        size: clampInt(v.size, 12, 240, d.size),
+    };
 }
 
 /* Known ids only; anything missing keeps its default. */
@@ -93,12 +111,12 @@ function parseSymbols(s) {
         const v = s[k];
         if (!v || typeof v !== 'object') return;
         const d = out[k];
-        out[k] = {
-            x: clampInt(v.x, 0, TARGET_W - 1, d.x),
-            y: clampInt(v.y, 0, TARGET_H - 1, d.y),
-            size: clampInt(v.size, 12, 240, d.size),
-            on: v.on !== false,
-        };
+        const p = Object.assign(parsePlace(v, d), { on: v.on !== false });
+        // ECO PRO place: from the file, else derived from this (maybe moved) standard place
+        const ecoDef = { x: p.x, y: clampInt(p.y + ECO_DY, 0, TARGET_H - 1, p.y), size: p.size };
+        if (v.eco && typeof v.eco === 'object') p.eco = parsePlace(v.eco, ecoDef);
+        else if (d.eco) p.eco = ecoDef;
+        out[k] = p;
     });
     return out;
 }

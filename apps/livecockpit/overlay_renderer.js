@@ -1340,7 +1340,9 @@ class OverlayRenderer {
         const ids = Object.keys(daSymbols.SYMBOLS);
         const shown = [];
         for (let i = 0; i < ids.length; i++) {
-            const id = ids[i], name = 'da_' + id, cfg = syms[id];
+            const id = ids[i], name = 'da_' + id;
+            // ECO PRO: the KOMBI moves its symbols above the speed rule; ours follow (cutouts.json "eco")
+            const cfg = syms[id] && syms[id].eco && this._lastDriveMode === 'eco' ? Object.assign({}, syms[id], syms[id].eco) : syms[id];
             if (!da || !cfg || cfg.on === false || !daSymbols.symbolShown(id, da)) {
                 this._setVisible(name, false);
                 continue;
@@ -1350,9 +1352,10 @@ class OverlayRenderer {
             if (!l) continue;
             const key = daSymbols.symbolKey(id, da, this.daIcons);
             if (key === '-') { this._setVisible(name, false); continue; }
-            if (l.daKey !== key) {
+            const paintKey = key + '@' + sz.w + 'x' + sz.h + '/' + (l.cv ? l.cv.w + 'x' + l.cv.h : '');
+            if (l.daKey !== paintKey) {
                 l.daPainted = daSymbols.paintSymbol(l.cv, id, da, this.daIcons);
-                l.daKey = key;
+                l.daKey = paintKey;
                 if (l.daPainted) this._upload(name, true);
             }
             if (!l.daPainted) { this._setVisible(name, false); continue; }
