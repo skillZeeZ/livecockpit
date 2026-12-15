@@ -204,6 +204,13 @@ class LogSender {
                     try { parts.push({ name: n, data: Buffer.from(scrubText(fs.readFileSync(path.join(this.dataDir, n), 'utf8')), 'utf8') }); } catch (e2) { /* none */ }
                 });
             })
+            .then(() => {
+                // the driver-assistance signal record (da_signal_log.js), always: it maps the cluster symbols
+                if (!this.dataDir) return;
+                ['da-signals.log.1', 'da-signals.log'].forEach((n) => {
+                    try { parts.push({ name: n, data: Buffer.from(scrubText(fs.readFileSync(path.join(this.dataDir, n), 'utf8')), 'utf8') }); } catch (e) { /* none */ }
+                });
+            })
             .then(() => parts);
     }
 

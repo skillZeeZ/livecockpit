@@ -17,6 +17,7 @@ const { DidReader } = require('./kit/dids');
 const { decodeCarUnits, resolveUnits } = require('./units');
 const { NavTracker } = require('./nav_tracker');
 const { MediaTracker } = require('./media_tracker');
+const { DaSignalLog, DA_SIGNALS, pickFunctionalLibrary, shortName } = require('./da_signal_log');
 
 const IPC_STALE_MS = 3000;
 const IPC_DIR_DEFAULT = '/dev/shm/cluster-info';
@@ -1771,6 +1772,23 @@ class SignalHub {
             },
         });
 
+        // driver-assistance display signals: recorded only (da-signals.log), to map them to the KOMBI symbols
+        if (this.ctx && this.ctx.dataDir) {
+            let ver = '';
+            try { ver = require('../package.json').version; } catch (e) { ver = ''; }
+            this.daLog = new DaSignalLog({ dir: this.ctx.dataDir, log: this.log, header: 'LiveCockpit ' + ver + ' DA signal log started ' + new Date().toISOString() });
+            Object.keys(DA_SIGNALS).forEach((iface) => {
+                const handlers = {};
+                DA_SIGNALS[iface].forEach((field) => {
+                    const name = shortName(iface, field);
+                    handlers[field] = field === 'functionalLibraryData'
+                        ? (v) => this.daLog.note(name, pickFunctionalLibrary(v))
+                        : (v) => this.daLog.note(name, v);
+                });
+                watch(iface, handlers);
+            });
+        }
+
         watch('de.bmw.infotainment.misc.MDrive', {
             dataDisplayGearbox: (v) => {
                 if (!v || typeof v !== 'object') return;
@@ -3336,6 +3354,7 @@ class SignalHub {
 
     stop() {
         this.stopped = true;
+        if (this.daLog) this.daLog.stop();
         if (this.probe.timer) {
             clearInterval(this.probe.timer);
             this.probe.timer = null;

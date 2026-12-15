@@ -985,6 +985,36 @@ function testOverlayRendererMaskCuts() {
   fs.rmSync(dataDir, { recursive: true, force: true });
 }
 
+function testDaSignalLog() {
+  const { DaSignalLog, DA_SIGNALS, pickFunctionalLibrary, MAX_BYTES } = require(path.join(ROOT, 'apps', 'livecockpit', 'da_signal_log.js'));
+  const app = JSON.parse(fs.readFileSync(path.join(ROOT, 'apps', 'livecockpit', 'app.json'), 'utf8'));
+  for (const iface of Object.keys(DA_SIGNALS)) {
+    assert.ok(app.signals[iface] && app.signals[iface]._optional, iface + ' is an optional signal in app.json');
+    DA_SIGNALS[iface].forEach((fld) => assert.strictEqual(app.signals[iface][fld], 's', iface + '.' + fld + ' subscribed'));
+  }
+  const dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'da-log-'));
+  let now = 1000000;
+  const dl = new DaSignalLog({ dir, now: () => now, header: 'test' });
+  const file = path.join(dir, 'da-signals.log');
+  const lines = () => fs.readFileSync(file, 'utf8').trim().split(/\r?\n/);
+  dl.note('FASuS.x', { a: 1 });
+  dl.note('FASuS.x', { a: 1 });              // unchanged: nothing
+  now += 500; dl.note('FASuS.x', { a: 2 });  // too soon: held back for the trailing write
+  assert.deepStrictEqual(lines().map((l) => l.split(' ').slice(1).join(' ')), ['test', 'FASuS.x {"a":1}']);
+  now += 5000; dl.note('Other.y', 3);
+  assert.strictEqual(lines().length, 3);
+  dl.stop();
+  // the functional library keeps its assistance parts only (no speed / rpm)
+  assert.deepStrictEqual(pickFunctionalLibrary({ speed: 1, rpm: 2, activeCruiseControl: { symbolACC: 1 }, ldmSym: 0 }),
+    { activeCruiseControl: { symbolACC: 1 }, ldmSym: 0 });
+  // rotates once past MAX_BYTES
+  fs.writeFileSync(file, Buffer.alloc(MAX_BYTES + 10, 0x41));
+  const dl2 = new DaSignalLog({ dir, now: () => now });
+  dl2.note('Z.z', 1);
+  assert.ok(fs.existsSync(file + '.1') && fs.statSync(file).size < 200, 'rotated to da-signals.log.1');
+  fs.rmSync(dir, { recursive: true, force: true });
+}
+
 function testDaSymbolsScenarioAndLayout() {
   const builtJsDir = path.join(ROOT, 'dist', 'livecockpit', 'source', 'javascript');
   const { OverlayRenderer } = require(path.join(builtJsDir, 'overlay_renderer.js'));
@@ -1110,6 +1140,7 @@ function main() {
     testOverlayRendererFullviewMapHost,
     testOverlayRendererMaskCuts,
     testDaSymbolsScenarioAndLayout,
+    testDaSignalLog,
     testClusterWidgetPlateToggles,
     testAppRequiresAndSchema2Catalog,
     testFullviewUpstreamPatcherAndExtraCatalog,

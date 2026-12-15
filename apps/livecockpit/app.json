@@ -2,7 +2,7 @@
   "id": "livecockpit",
   "title": "LiveCockpit",
   "description": "LiveCockpit für BMW iDrive 7 (KOMBI4): große CarPlay-Karte im Kombiinstrument mit Aussparung um die Rundinstrumente, digitale Geschwindigkeit und Trip-Karte.",
-  "version": "0.1.44",
+  "version": "0.1.45",
   "autostart": true,
   "internet": true,
   "license": "GPL-3.0-only",
@@ -244,6 +244,39 @@
       "_broadcasts": [
         "sendTasuResponse"
       ]
+    },
+    "de.bmw.infotainment.fasus.FASuS": {
+      "_optional": "driver-assistance display state (ACC, DA+ wheel, lane-change arrows, traffic light) - recorded to map the cluster symbols",
+      "displayDriverAssistenceSystemLongitudinalGuidance": "s"
+    },
+    "de.bmw.infotainment.displaydataserver.DisplayDataServer": {
+      "_optional": "driver-assistance display state (ACC, DA+ wheel, lane-change arrows, traffic light) - recorded to map the cluster symbols",
+      "functionalLibraryData": "s"
+    },
+    "de.bmw.dass.driverassistanceapplications.DisplayDriverAssistanceLateralCoordinated": {
+      "_optional": "driver-assistance display state (ACC, DA+ wheel, lane-change arrows, traffic light) - recorded to map the cluster symbols",
+      "displaySteeringWheel": "s",
+      "displayArrows": "s",
+      "displayHooSymbol": "s",
+      "displayLaneMarkings": "s",
+      "displayStoppingFunction": "s"
+    },
+    "de.bmw.dass.driverassistanceapplications.DisplayDriverAssistanceLateral": {
+      "_optional": "driver-assistance display state (ACC, DA+ wheel, lane-change arrows, traffic light) - recorded to map the cluster symbols",
+      "driverAssistanceDisplayLateral": "s"
+    },
+    "de.bmw.dass.driverassistanceapplications.StatusDisplayXADAndSpeed": {
+      "_optional": "driver-assistance display state (ACC, DA+ wheel, lane-change arrows, traffic light) - recorded to map the cluster symbols",
+      "statusDisplayXAD": "s",
+      "statusDisplaySpeed": "s"
+    },
+    "de.bmw.dass.DisplayForesight": {
+      "_optional": "driver-assistance display state (ACC, DA+ wheel, lane-change arrows, traffic light) - recorded to map the cluster symbols",
+      "displayForesight": "s"
+    },
+    "de.bmw.dass.StatusDriverAssistanceFunctions": {
+      "_optional": "driver-assistance display state (ACC, DA+ wheel, lane-change arrows, traffic light) - recorded to map the cluster symbols",
+      "statusForesight": "s"
     }
   },
   "screens": [

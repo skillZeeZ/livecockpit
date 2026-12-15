@@ -1,0 +1,105 @@
+'use strict';
+/*
+ * da_signal_log.js - records the car's raw driver-assistance display signals (ACC, DA+ steering wheel,
+ * lane-change arrows, traffic light, ...) into <dataDir>/da-signals.log, so their values can be matched to
+ * the KOMBI symbols after a drive (no laptop needed while driving).
+ *
+ * Only changes are written, one line each: "<ISO time> <signal> <JSON value>". A signal that changes often
+ * is written at most every MIN_GAP_MS, its latest value always follows (trailing write), so no final state
+ * is lost. The file rotates once at MAX_BYTES (da-signals.log.1), so a long drive cannot fill the disk.
+ */
+const fs = require('fs');
+const path = require('path');
+
+const FILE = 'da-signals.log';
+const MAX_BYTES = 1024 * 1024;
+const MIN_GAP_MS = 2000;
+
+class DaSignalLog {
+    constructor(o) {
+        o = o || {};
+        this.file = o.dir ? path.join(o.dir, FILE) : null;
+        this.log = o.log || null;
+        this.now = o.now || (() => Date.now());
+        this.last = Object.create(null);     // signal -> { text, t }
+        this.pending = Object.create(null);  // signal -> timer
+        this.failed = false;
+        if (this.file && o.header) this._write('# ' + o.header);
+    }
+
+    /* A new value for signal name (any JSON-able value). */
+    note(name, value) {
+        if (!this.file || this.failed) return;
+        let text;
+        try { text = JSON.stringify(value === undefined ? null : value); } catch (e) { text = String(value); }
+        const prev = this.last[name];
+        if (prev && prev.text === text) return;
+        const now = this.now();
+        if (prev && now - prev.t < MIN_GAP_MS) {
+            // too soon: keep only the newest value and write it when the gap is over
+            prev.next = text;
+            if (!this.pending[name]) {
+                this.pending[name] = setTimeout(() => {
+                    this.pending[name] = null;
+                    const p = this.last[name];
+                    if (p && p.next !== undefined && p.next !== p.text) this._emit(name, p.next);
+                    if (p) p.next = undefined;
+                }, MIN_GAP_MS - (now - prev.t));
+                if (this.pending[name] && typeof this.pending[name].unref === 'function') this.pending[name].unref();
+            }
+            return;
+        }
+        this._emit(name, text);
+    }
+
+    _emit(name, text) {
+        this.last[name] = { text, t: this.now() };
+        this._write(new Date(this.now()).toISOString() + ' ' + name + ' ' + text);
+    }
+
+    _write(line) {
+        try {
+            let sz = 0;
+            try { sz = fs.statSync(this.file).size; } catch (e) { sz = 0; }
+            if (sz > MAX_BYTES) {
+                try { fs.renameSync(this.file, this.file + '.1'); } catch (e) { /* keep writing */ }
+            }
+            fs.appendFileSync(this.file, line + '\n');
+        } catch (e) {
+            this.failed = true;
+            if (this.log && typeof this.log.warn === 'function') this.log.warn('da signal log: ' + (e.message || e));
+        }
+    }
+
+    stop() {
+        Object.keys(this.pending).forEach((k) => { if (this.pending[k]) clearTimeout(this.pending[k]); });
+        this.pending = Object.create(null);
+    }
+}
+
+/* The SOME/IP fields recorded: interface -> fields (all optional in app.json "signals"). */
+const DA_SIGNALS = {
+    'de.bmw.infotainment.fasus.FASuS': ['displayDriverAssistenceSystemLongitudinalGuidance'],
+    'de.bmw.infotainment.displaydataserver.DisplayDataServer': ['functionalLibraryData'],
+    'de.bmw.dass.driverassistanceapplications.DisplayDriverAssistanceLateralCoordinated':
+        ['displaySteeringWheel', 'displayArrows', 'displayHooSymbol', 'displayLaneMarkings', 'displayStoppingFunction'],
+    'de.bmw.dass.driverassistanceapplications.DisplayDriverAssistanceLateral': ['driverAssistanceDisplayLateral'],
+    'de.bmw.dass.driverassistanceapplications.StatusDisplayXADAndSpeed': ['statusDisplayXAD', 'statusDisplaySpeed'],
+    'de.bmw.dass.DisplayForesight': ['displayForesight'],
+    'de.bmw.dass.StatusDriverAssistanceFunctions': ['statusForesight'],
+};
+
+/* functionalLibraryData also carries speed and rpm (change all the time): keep its assistance parts only. */
+const FLD_KEEP = ['activeCruiseControl', 'trafficJamAssist', 'xSpeedLimitAssist', 'statusLimiter', 'cruiseCtrlSpeedHUD',
+    'ldmSym', 'ldmSymColor', 'pia', 'warnBrakeCoordinator', 'brakeAssist', 'system'];
+function pickFunctionalLibrary(v) {
+    if (!v || typeof v !== 'object') return v;
+    const out = {};
+    FLD_KEEP.forEach((k) => { if (v[k] !== undefined) out[k] = v[k]; });
+    return out;
+}
+
+/* Short names in the log: last part of the interface + field. */
+function shortName(iface, field) { return iface.split('.').pop() + '.' + field; }
+
+module.exports = { DaSignalLog, DA_SIGNALS, FLD_KEEP, pickFunctionalLibrary, shortName, FILE, MAX_BYTES, MIN_GAP_MS };
