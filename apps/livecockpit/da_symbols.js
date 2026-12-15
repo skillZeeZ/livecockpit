@@ -56,7 +56,9 @@ const LIGHT_CELL = { red: [0, 0], red_yellow: [1, 0], off: [2, 0], green: [1, 1]
 const SYMBOLS = {
     acc: { label: 'Abstandstempomat (ACC)', box: [114, 62] },
     lc_left: { label: 'Spurwechsel-Pfeil links', box: [45, 56] },
-    steer: { label: 'Lenkassistent (DA+ Lenkrad)', box: [89, 89] },
+    // the KOMBI draws the green/yellow/red wheel larger (78/89 px) than the grey one (60 px);
+    // LiveCockpit keeps every state at the grey wheel's size and place, only the colour changes
+    steer: { label: 'Lenkassistent (DA+ Lenkrad)', box: [89, 89], kombiW: 60 },
     lc_right: { label: 'Spurwechsel-Pfeil rechts', box: [45, 56] },
     lane: { label: 'Spurverlassenswarnung', box: [108, 108] },
     traffic_light: { label: 'Ampel', box: [90, 132] },
@@ -70,6 +72,7 @@ const LC = (dir, phase) => ({ acc: 'active', steer: 'active', lane: 'active', la
 const SCENARIOS = {
     off: { label: 'Alles aus', state: {} },
     acc_ready: { label: 'ACC bereit (grau)', state: { acc: 'ready' } },
+    da_ready: { label: 'ACC + DA+ an, beide bereit (grau)', state: { acc: 'ready', steer: 'ready' } },
     acc_active: { label: 'Nur Abstandstempomat aktiv', state: { acc: 'active' } },
     acc_override: { label: 'ACC übersteuert (weiß)', state: { acc: 'override' } },
     acc_warn: { label: 'ACC Übernahmeaufforderung (rot)', state: { acc: 'warn' } },
@@ -270,7 +273,10 @@ function drawImage(cv, img, src, dst, mirror) {
 function placement(id, c, img, W, H) {
     const src = c.crop ? c.crop.slice() : [0, 0, img.w, img.h];
     let scale;
-    if (c.src === 'kombi') scale = H / (SYMBOLS[id] ? SYMBOLS[id].box[1] : src[3]);   // the KOMBI's own scale
+    if (c.src === 'kombi') {
+        scale = H / (SYMBOLS[id] ? SYMBOLS[id].box[1] : src[3]);                        // the KOMBI's own scale
+        if (SYMBOLS[id] && SYMBOLS[id].kombiW) scale *= SYMBOLS[id].kombiW / src[2];    // all states one size
+    }
     else scale = Math.min(W / src[2], H / src[3]);                                     // fit
     const dw = src[2] * scale, dh = src[3] * scale;
     return { src, dst: [(W - dw) / 2, (H - dh) / 2, dw, dh] };

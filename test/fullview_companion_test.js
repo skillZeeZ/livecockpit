@@ -1043,8 +1043,9 @@ function testDaSymbolsScenarioAndLayout() {
   assert.deepStrictEqual(r.layers.da_acc.rect, { x: 366, y: 457, w: 90, h: 49 }, 'ACC box keeps the KOMBI aspect (114 x 62)');
   assert.deepStrictEqual(px('da_steer', 45, 45), [120, 200, 0, 255], 'wheel scaled into the layer');
   assert.strictEqual(px('da_steer', 0, 0)[3], 0, 'transparent outside the picture');
-  // the 78 px wheel sits at its KOMBI scale (78/89 of the box), centred: its edge (20 % in) lands near 0.2*78*56/89 + (56-49)/2
-  const edge = Math.round((90 - 78 * 90 / 89) / 2 + 0.2 * 78 * 90 / 89);
+  // every wheel state is drawn at the grey wheel's KOMBI size (60/89 of the box), centred: the
+  // green 78 px picture's edge (20 % in) lands near (90 - 60*90/89)/2 + 0.2*60*90/89
+  const edge = Math.round((90 - 60 * 90 / 89) / 2 + 0.2 * 60 * 90 / 89);
   assert.strictEqual(px('da_steer', edge - 2, 45)[3], 0);
   assert.strictEqual(px('da_steer', edge + 2, 45)[3], 255);
   assert.strictEqual(images.find((i) => i.ref === r.layers.da_steer.ref).target, 'panel');
