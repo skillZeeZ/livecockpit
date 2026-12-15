@@ -298,10 +298,13 @@ function symbolKey(id, da, pics) {
 }
 
 /* Paints symbol id for state da on cv (its box, cleared first). False: nothing to show. */
-function paintSymbol(cv, id, da, pics) {
+/* opts.grey (0..1): opacity of the grey ("Inactive") KOMBI picture; the KOMBI draws grey ACC faint. */
+function isGrey(c) { return !!(c && c.src === 'kombi' && /Inactive/.test(c.name)); }
+function paintSymbol(cv, id, da, pics, opts) {
     cv.clear([0, 0, 0, 0]);
     const ch = symbolChoice(id, da, pics);
     if (!ch) return false;
+    const fade = opts && isGrey(ch.c) && opts.grey >= 0 && opts.grey < 1 ? opts.grey : 1;
     const p = placement(id, ch.c, ch.img, cv.w, cv.h);
     const u = ch.c.under, uImg = u && pics.get({ src: 'kombi', name: u.name });
     if (uImg) {
@@ -310,10 +313,11 @@ function paintSymbol(cv, id, da, pics) {
         for (const cr of u.crops) drawImage(cv, uImg, cr, [p.dst[0] + u.at[0] * k, p.dst[1] + u.at[1] * k, cr[2] * k, cr[3] * k], false);
     }
     drawImage(cv, ch.img, p.src, p.dst, !!ch.c.mirror);
+    if (fade < 1) for (let i = 3; i < cv.d.length; i += 4) cv.d[i] = Math.round(cv.d[i] * fade);
     return true;
 }
 
 module.exports = {
     ICON_DIR, KOMBI_DIR, KOMBI_FILE, ICON, KOMBI, SYMBOLS, SCENARIOS, PictureSource, IconSource: PictureSource, allIconIds,
-    scenarioState, normaliseState, symbolCandidates, symbolChoice, symbolShown, symbolKey, symbolSize, paintSymbol, drawImage, placement,
+    scenarioState, normaliseState, symbolCandidates, symbolChoice, symbolShown, symbolKey, symbolSize, paintSymbol, isGrey, drawImage, placement,
 };

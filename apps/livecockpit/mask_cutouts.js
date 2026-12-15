@@ -38,7 +38,7 @@ const DEFAULT_SOFT = 12;
  * COMFORT / SPORT / ADAPTIVE: ACC + DA+ wheel below the speed rule, the traffic
  * light above the speed-limit sign; lane departure off (the KOMBI's own telltale). */
 const DEFAULT_SYMBOLS = {
-    acc: { x: 368, y: 456, size: 49, on: true, eco: { x: 366, y: 285, size: 49 } },
+    acc: { x: 368, y: 456, size: 49, on: true, grey: 55, eco: { x: 366, y: 285, size: 49 } },
     lc_left: { x: 453, y: 459, size: 36, on: true, eco: { x: 453, y: 288, size: 36 } },
     steer: { x: 477, y: 430, size: 90, on: true, eco: { x: 477, y: 259, size: 90 } },
     lc_right: { x: 562, y: 459, size: 36, on: true, eco: { x: 562, y: 305, size: 36 } },
@@ -110,6 +110,9 @@ function parseSymbols(s) {
         if (!v || typeof v !== 'object') return;
         const d = out[k];
         const p = Object.assign(parsePlace(v, d), { on: v.on !== false });
+        // grey: opacity in % of the grey (ready) picture
+        const g = v.grey !== undefined ? clampInt(v.grey, 10, 100, d.grey || 100) : d.grey;
+        if (g !== undefined) p.grey = g;
         // ECO PRO place: from the file, else derived from this (maybe moved) standard place
         const ecoDef = { x: p.x, y: clampInt(p.y + ECO_DY, 0, TARGET_H - 1, p.y), size: p.size };
         if (v.eco && typeof v.eco === 'object') p.eco = parsePlace(v.eco, ecoDef);

@@ -240,7 +240,8 @@ const server = http.createServer(async (req, res) => {
             const st = daSymbols.scenarioState(url.searchParams.get('scenario'));
             const sz = daSymbols.symbolSize(id, Math.min(240, Math.max(12, Number(url.searchParams.get('size')) || 48)));
             const cv = new Canvas(sz.w, sz.h);
-            if (!daSymbols.paintSymbol(cv, id, st, icons)) { res.writeHead(204, { 'Cache-Control': 'no-store' }); res.end(); return; }
+            const grey = Math.min(100, Math.max(10, Number(url.searchParams.get('grey')) || 100)) / 100;
+            if (!daSymbols.paintSymbol(cv, id, st, icons, { grey })) { res.writeHead(204, { 'Cache-Control': 'no-store' }); res.end(); return; }
             send(res, 200, 'image/png', cv.png());
         } else if (req.method === 'GET' && url.pathname === '/api/speed.png') {
             /* LiveCockpit's speed read-out as the app paints it; its place on the cluster in X-Rect */

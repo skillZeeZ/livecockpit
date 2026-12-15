@@ -696,11 +696,12 @@ function clampSym(c) {
 }
 /* The app's own rendering of the symbol (server: da_symbols.js + kit Canvas), cached. */
 function symImage(id, size) {
-  const key = id + '|' + state.scenario + '|' + Math.round(size);
+  const g = (state.cfg.symbols[id] && state.cfg.symbols[id].grey) || 100;
+  const key = id + '|' + state.scenario + '|' + Math.round(size) + '|' + g;
   const hit = state.symImgs[key];
   if (hit) return hit;
   state.symImgs[key] = 'loading';
-  fetch('/api/symbol.png?id=' + encodeURIComponent(id) + '&scenario=' + encodeURIComponent(state.scenario) + '&size=' + Math.round(size))
+  fetch('/api/symbol.png?id=' + encodeURIComponent(id) + '&scenario=' + encodeURIComponent(state.scenario) + '&size=' + Math.round(size) + '&grey=' + g)
     .then((r) => (r.status === 204 ? null : r.blob()))
     .then((b) => {
       if (!b) { state.symImgs[key] = 'none'; draw(); return; }
@@ -720,12 +721,21 @@ function renderSyms() {
     d.className = 'cut' + (state.selSym === id ? ' sel' : '');
     d.innerHTML = `<div class="row"><input type="checkbox" data-k="on"><span class="name">${escapeHtml(state.symMeta[id].label)}</span></div>
       <div class="row"><label>x <input type="number" data-k="x"></label><label>y <input type="number" data-k="y"></label>
-      <label>Größe <input type="number" data-k="size"></label></div>`;
+      <label>Größe <input type="number" data-k="size"></label></div>` +
+      (c.grey !== undefined ? `<div class="row"><label>Grau-Deckkraft % <input type="number" data-k="grey" min="10" max="100" step="5"></label></div>` : '');
     const p = symPos(id);
     d.querySelector('[data-k=on]').checked = c.on !== false;
     for (const k of ['x', 'y', 'size']) d.querySelector(`[data-k=${k}]`).value = p[k];
     d.addEventListener('click', () => { if (state.selSym !== id) { state.selSym = id; state.sel = -1; renderList(); renderSyms(); draw(); } });
     d.querySelector('[data-k=on]').addEventListener('change', (e) => { c.on = e.target.checked; changed(true); draw(); });
+    const ge = d.querySelector('[data-k=grey]');
+    if (ge) {
+      ge.value = c.grey;
+      ge.addEventListener('input', (e) => {
+        const v = Number(e.target.value); if (!Number.isFinite(v)) return;
+        c.grey = Math.max(10, Math.min(100, Math.round(v))); changed(true); draw();
+      });
+    }
     for (const k of ['x', 'y', 'size']) d.querySelector(`[data-k=${k}]`).addEventListener('input', (e) => {
       const v = Number(e.target.value); if (!Number.isFinite(v)) return;
       const q = symPos(id); q[k] = v; clampSym(q); changed(true); draw();

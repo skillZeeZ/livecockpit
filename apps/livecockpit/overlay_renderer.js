@@ -1352,9 +1352,10 @@ class OverlayRenderer {
             if (!l) continue;
             const key = daSymbols.symbolKey(id, da, this.daIcons);
             if (key === '-') { this._setVisible(name, false); continue; }
-            const paintKey = key + '@' + sz.w + 'x' + sz.h + '/' + (l.cv ? l.cv.w + 'x' + l.cv.h : '');
+            const grey = Number.isFinite(cfg.grey) ? cfg.grey / 100 : 1;
+            const paintKey = key + '@' + sz.w + 'x' + sz.h + '/' + (l.cv ? l.cv.w + 'x' + l.cv.h : '') + '~' + grey;
             if (l.daKey !== paintKey) {
-                l.daPainted = daSymbols.paintSymbol(l.cv, id, da, this.daIcons);
+                l.daPainted = daSymbols.paintSymbol(l.cv, id, da, this.daIcons, { grey });
                 l.daKey = paintKey;
                 if (l.daPainted) this._upload(name, true);
             }
