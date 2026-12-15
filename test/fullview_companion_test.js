@@ -195,7 +195,7 @@ function testActivateNoOpWhenWazeAbsent() {
 
 function testAppRequiresAndSchema2Catalog() {
   const appJson = JSON.parse(fs.readFileSync(path.join(ROOT, 'apps', 'livecockpit', 'app.json'), 'utf8'));
-  assert.strictEqual(appJson.requires['cluster-render'], '2.9.18');
+  assert.strictEqual(appJson.requires['cluster-render'], '2.9.19');
   assert.strictEqual(appJson.requires['waze-on-cluster'], '2.9.11');
   assert.strictEqual(appJson.requires['cockpit-fullview'], '1.2.2');
 
@@ -413,7 +413,7 @@ function testFullviewUpstreamPatcherAndExtraCatalog() {
   );
 
   const res = patchIdriveApps(idriveRoot);
-  assert.strictEqual(res.clusterRenderVersion, '2.9.18');
+  assert.strictEqual(res.clusterRenderVersion, '2.9.19');
   assert.strictEqual(res.wazeOnClusterVersion, '2.9.11');
   assert.strictEqual(res.robertnWazeAppVersion, '2.9.11');
   assert.strictEqual(fs.readFileSync(path.join(crDir, 'kit', 'yuv_atlas.cpp'), 'utf8'), origAtlas, 'kit/yuv_atlas.cpp must stay untouched for upstream TraceGpu shader hash parity');
@@ -422,7 +422,7 @@ function testFullviewUpstreamPatcherAndExtraCatalog() {
   assert.ok(fs.readFileSync(path.join(crDir, 'src', 'video_layer.h'), 'utf8').includes('masked_quads_'));
   const vlCppOut = fs.readFileSync(path.join(crDir, 'src', 'video_layer.cpp'), 'utf8');
   assert.ok(vlCppOut.includes('if (ma <= 0.002) discard;'));
-  assert.ok(vlCppOut.includes('ax < 620.0 - fPx * 1.4') && vlCppOut.includes('-42.11') && vlCppOut.includes('topY = 86.0 + 26.0 * tTop * tTop') && vlCppOut.includes('botY = 606.0 - 8.0 * tBot * tBot') && vlCppOut.includes('dayBoost') && vlCppOut.includes('fSide') && vlCppOut.includes('fTop') && vlCppOut.includes('fBot'));
+  assert.ok(vlCppOut.includes('ax < 620.0 - fPx * 1.4') && vlCppOut.includes('-42.11') && vlCppOut.includes('topY = 86.0 + 26.0 * tTop * tTop + mPocket * 60.0 * (1.0 - smoothstep(90.0, 150.0, ax))') && vlCppOut.includes('botY = 606.0 - 8.0 * tBot * tBot') && vlCppOut.includes('dayBoost') && vlCppOut.includes('fSide') && vlCppOut.includes('fTop') && vlCppOut.includes('fBot'));
   assert.ok(vlCppOut.includes('halfW = 560.0 - 220.0 * aDy') && vlCppOut.includes('sqrt(dy * dy + 0.025)') && !vlCppOut.includes('leftX = 612.0') && vlCppOut.includes('112.0 - wy') && vlCppOut.includes('wy - 608.0'));
   assert.ok(vlCppOut.includes('VideoLayer::set_mask()'));
   const mfOut = fs.readFileSync(path.join(wocDir, 'src', 'map_feed.cpp'), 'utf8');
@@ -445,7 +445,7 @@ function testFullviewUpstreamPatcherAndExtraCatalog() {
   const vlHOut = fs.readFileSync(path.join(crDir, 'src', 'video_layer.h'), 'utf8');
   assert.ok(vlHOut.includes('uint32_t cut[24]') && vlHOut.includes('same_cuts(o)'), 'VideoEdge compares its cuts, else set_edge() skips a moved cut');
   assert.ok(vlCppOut.includes('float cut_a(vec4 c, vec2 p)') && vlCppOut.includes('cut_a(u_cut5, wp)') && vlCppOut.includes('VideoLayer::cut_uniforms'), 'mask shaders cut the rects');
-  assert.ok(!vlCppOut.includes('mPocket * 60.0'), 'the fixed M-logo pocket is replaced by a cut rect');
+  assert.ok(vlCppOut.includes('mPocket * 60.0'), 'the M-logo pocket is back in the shader (0.1.42)');
   assert.strictEqual(JSON.parse(fs.readFileSync(path.join(crDir, 'component.json'), 'utf8')).uninstallable, true);
   assert.strictEqual(JSON.parse(fs.readFileSync(path.join(wocDir, 'component.json'), 'utf8')).uninstallable, true);
   assert.strictEqual(JSON.parse(fs.readFileSync(path.join(wocAppDir, 'package', 'package.json'), 'utf8')).version, '2.9.11');
