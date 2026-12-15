@@ -1498,6 +1498,10 @@ class OverlayRenderer {
 
         // Drive-mode theme for this frame (Eco/Sport/Comfort/Electric -> native accent colours).
         // Keep the last real theme when the mode signal is briefly absent/unfilled.
+        if (t.driveMode && t.driveMode !== this._lastDriveMode) {
+            // logged on change: the cutout tuner follows it (ECO PRO has its own symbol places)
+            if (this.log && typeof this.log.info === 'function') this.log.info('drive mode: ' + t.driveMode);
+        }
         if (t.driveMode) this._lastDriveMode = t.driveMode;
         this.driveTheme = driveModeTheme(this._lastDriveMode || t.driveMode);
 

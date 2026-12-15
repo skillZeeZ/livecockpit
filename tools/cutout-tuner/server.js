@@ -291,6 +291,11 @@ const server = http.createServer(async (req, res) => {
             const r = await ssh(HU_DIR_SH + 'cat ' + at(HU_FILE) + " 2>/dev/null || echo '{}'", '', 15000);
             if (!r.ok) { json(res, 502, { ok: false, err: r.err }); return; }
             json(res, 200, { ok: true, config: JSON.parse(normalise(r.out)) });
+        } else if (req.method === 'GET' && url.pathname === '/api/car/mode') {
+            /* the car's drive mode as the app last logged it (0.1.44+) */
+            const r = await ssh(HU_DIR_SH + 'grep "drive mode: " ' + at(HU_LOG) + ' | tail -n 1', '', 10000);
+            const m = /drive mode: ([a-z_]+)/.exec(r.out || '');
+            json(res, 200, { ok: !!m, mode: m ? m[1] : null });
         } else if (req.method === 'GET' && url.pathname === '/api/car/log') {
             const r = await ssh(HU_DIR_SH + 'tail -n 400 ' + at(HU_LOG) + " | grep -i -E 'cutouts|refused|hostCuts|cluster-render ready|da symbols' | tail -n 30", '', 15000);
             json(res, r.ok || r.out ? 200 : 502, { ok: r.ok, out: r.out, err: r.err });

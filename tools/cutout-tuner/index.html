@@ -754,6 +754,22 @@ $('symLayout').addEventListener('change', (e) => {
   try { localStorage.setItem('cutoutTuner.layout', state.layout); } catch (err) {}
   renderSyms(); draw(); loadSpeed();
 });
+// with "Live senden" on, the layout follows the car's drive mode (the app logs it)
+async function followCarMode() {
+  if (!state.live) return;
+  try {
+    const r = await fetch('/api/car/mode').then((x) => x.json());
+    if (!r.ok) return;
+    const lay = r.mode === 'eco' ? 'eco' : 'std';
+    if (lay !== state.layout) {
+      state.layout = lay; $('symLayout').value = lay;
+      try { localStorage.setItem('cutoutTuner.layout', lay); } catch (err) {}
+      renderSyms(); draw(); loadSpeed();
+    }
+    $('symLayout').title = 'Auto im Fahrmodus: ' + r.mode;
+  } catch (e) { /* offline */ }
+}
+setInterval(followCarMode, 3000);
 $('speedOn').addEventListener('change', (e) => { state.speedOn = e.target.checked; loadSpeed(); });
 $('speedKmh').addEventListener('input', () => { clearTimeout(state.speedTimer); state.speedTimer = setTimeout(loadSpeed, 150); });
 $('speedSetup').addEventListener('click', async () => {
