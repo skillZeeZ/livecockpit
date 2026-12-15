@@ -930,19 +930,21 @@ function testOverlayRendererMaskCuts() {
   const s = { enabled: true, clusterSlotMode: 'panel_only', mapHostMode: 'fullview_dials' };
   r.cr.emit('hosting', 'map', { state: 'live' });
 
-  // 1. host_cuts: the M logo is a default cut rect, the feather is the plain base (no +200 flag)
+  // 1. host_cuts: the M logo keeps the shader pocket (+200, grows with the fade); no default rects
   r.render(model, s, 1000);
   let h = hosts[hosts.length - 1].opts;
   assert.strictEqual(h.mask_mode, 1);
-  assert.strictEqual(h.mask_feather, 52, 'with host_cuts the +200 pocket flag is gone');
-  assert.strictEqual(h.mask_cuts, '810 60 300 100', 'default M-logo cut');
+  assert.strictEqual(h.mask_feather, 252, 'M-logo pocket flag even with host_cuts');
+  assert.ok(!h.mask_cuts, 'no default cut rects');
   assert.strictEqual(h.mask_cut_soft, 12);
+  r.render(model, Object.assign({}, s, { mapBezelFeather: 'custom', mapBezelFeatherCustomPx: 96 }), 1010);
+  assert.strictEqual(hosts[hosts.length - 1].opts.mask_feather, 296, 'pocket follows the custom fade');
 
-  // 2. showMLogo off drops the mlogo cut
+  // 2. showMLogo off drops the pocket
   r.render(model, Object.assign({}, s, { showMLogo: false }), 1020);
   h = hosts[hosts.length - 1].opts;
   assert.strictEqual(h.mask_feather, 52);
-  assert.ok(!h.mask_cuts, 'no cut text when the only cut is the switched-off M logo');
+  assert.ok(!h.mask_cuts);
 
   // 3. cutouts.json is picked up live (tuner), max 6 switched-on rects, sanitized
   const file = path.join(dataDir, 'cutouts.json');
@@ -960,7 +962,7 @@ function testOverlayRendererMaskCuts() {
   r.maskCutouts._lastPoll = -Infinity;
   r.render(model, s, 1040);
   h = hosts[hosts.length - 1].opts;
-  assert.strictEqual(h.mask_cuts, '850 60 220 90 600 200 120 60 300 150 80 80 700 500 60 100 1 1 9 9 20 20 9 9');
+  assert.strictEqual(h.mask_cuts, '600 200 120 60 300 150 80 80 700 500 60 100 1 1 9 9 20 20 9 9 40 40 9 9', 'an "mlogo" rect is ignored (pocket)');
   assert.strictEqual(h.mask_cut_soft, 20);
   const n = hosts.length;
   r.render(model, s, 1060);
@@ -975,7 +977,7 @@ function testOverlayRendererMaskCuts() {
   fs.unlinkSync(file);
   r.maskCutouts._lastPoll = -Infinity;
   r.render(model, s, 1100);
-  assert.strictEqual(hosts[hosts.length - 1].opts.mask_cuts, '810 60 300 100');
+  assert.ok(!hosts[hosts.length - 1].opts.mask_cuts, 'back to no rects');
 
   // 5. parseConfig clamps into the 1920x720 target
   const cfg = parseConfig(JSON.stringify({ soft: 999, cutouts: [{ id: 'edge', x: 1900, y: 700, w: 500, h: 500 }] }));

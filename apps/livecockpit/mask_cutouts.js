@@ -28,12 +28,10 @@ const POLL_MS = 1000;
 const TARGET_W = 1920;
 const TARGET_H = 720;
 
-/* The stock M logo at the top centre. Replaces the old shader "pocket" (fully
- * open |x-960| < 90, faded out by |x-960| = 150, down to y ~146) with at least
- * its footprint. */
-const DEFAULT_CUTOUTS = [
-    { id: 'mlogo', label: 'M-Logo', x: 810, y: 60, w: 300, h: 100, on: true }
-];
+/* No default rects: the stock M logo keeps the shader "pocket" (overlay_renderer
+ * _syncMapHost, feather +200), which grows with the bezel fade; a rect with id
+ * "mlogo" is ignored. Rects are for further KOMBI content (tuner). */
+const DEFAULT_CUTOUTS = [];
 const DEFAULT_SOFT = 12;
 
 /* Where the KOMBI draws them in its own layout: ACC + steering wheel left above

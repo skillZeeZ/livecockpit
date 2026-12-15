@@ -1163,13 +1163,14 @@ class OverlayRenderer {
         // the host op ("mask_feather must be a number from 0 to 160"), which drops the map host and
         // shrinks the map. app.json requires cluster-render 2.9.13 so the two deploy together.
         // Only meaningful in dials mode; default on.
-        // cluster-render 2.9.18+ (hello host_cuts) takes real cutout rects instead: the M logo is
-        // then just one rect of mask_cutouts.js (tunable live via <dataDir>/cutouts.json), no +200 flag.
+        // The M logo always uses this pocket: it grows with the bezel fade (a fixed rect clipped the
+        // logo at 96 px). cluster-render 2.9.18+ (hello host_cuts) adds real cutout rects for anything
+        // else (mask_cutouts.js, tunable live via <dataDir>/cutouts.json); an "mlogo" rect is ignored.
         const useCuts = this.crHostCuts > 0 && maskModeNum > 0;
         if (useCuts) this.maskCutouts.poll(Date.now());
-        const cutsText = useCuts ? this.maskCutouts.text(mlogoOn !== false) : '';
+        const cutsText = useCuts ? this.maskCutouts.text(false) : '';
         const cutSoft = useCuts ? this.maskCutouts.soft : 0;
-        const sendFeather = (!useCuts && maskModeNum === 1 && mlogoOn !== false) ? featherPx + 200 : featherPx;
+        const sendFeather = (maskModeNum === 1 && mlogoOn !== false) ? featherPx + 200 : featherPx;
         const key = effectiveMode + '|' + maskModeNum + '|' + sendFeather + '|' + (this.crHostMask ? '1' : '0') + '|' + cutsText + '|' + cutSoft;
         if (key === this.hostConfigKey) return;
         this.hostConfigKey = key;
