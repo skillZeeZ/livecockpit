@@ -57,6 +57,21 @@ jobs:
           echo "mgu_store_sha=$MGU_STORE_SHA" >> "$GITHUB_OUTPUT"
           echo "Release version=$VER tag=$TAG repo=${{ github.repository }}"
 
+      - name: KOMBI symbol pictures (private draft release 'da-assets', never in git)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # pictures.json comes from tools/da-kombi/extract.js run on the owner's own PSdZData; it lives only in
+          # the draft release 'da-assets' (owner-only, not the 'packages' release pages.yml serves). The build packs
+          # apps/livecockpit/da_kombi into da_kombi.pack; without it the app uses the owner's-manual pictures.
+          mkdir -p apps/livecockpit/da_kombi
+          if gh release download da-assets --pattern pictures.json --dir apps/livecockpit/da_kombi --clobber; then
+            echo "KOMBI pictures: $(node -e "console.log(Object.keys(require('./apps/livecockpit/da_kombi/pictures.json')).length)")"
+          else
+            rmdir apps/livecockpit/da_kombi 2>/dev/null || true
+            echo "::warning::no KOMBI pictures (draft release da-assets); LiveCockpit falls back to the owner's-manual pictures"
+          fi
+
       - name: Stamp repository link & build stub-SDK test bundle
         run: |
           node -e "
