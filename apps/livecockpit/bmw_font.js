@@ -676,7 +676,8 @@ function getDynamicHandle(familyName, pxSize) {
     const isSport = canonFam === 'sport';
     const isLight = canonFam === 'light';
     const isCjk = canonFam === 'cjk';
-    const kombiDigits = canonFam === 'heavy' ? loadKombiDigitTtf() : null;
+    // speed digits ('heavy') and the gear letter P/N/D ('gearnum') in the KOMBI's own cut
+    const kombiDigits = (canonFam === 'heavy' || canonFam === 'gearnum') ? loadKombiDigitTtf() : null;
     const ttf = kombiDigits || (isSport
         ? loadSportVectorTtf()
         : (isCjk ? loadCjkVectorTtf(null) : (isLight ? (bmwTtfLg || bmwTtfRg) : bmwTtfRg)));
@@ -692,7 +693,7 @@ function getDynamicHandle(familyName, pxSize) {
     const skewRatio = 0;
     // 'gearnum' = the cluster gear letter (P/D/...): same weight/height as 'num' but a touch narrower
     // so the P's bowl ("belly") is slimmer, matching the stock gear glyph.
-    const xStretch = (canonFam === 'gearnum') ? 0.86 : 1;
+    const xStretch = (canonFam === 'gearnum' && !kombiDigits) ? 0.86 : 1;   // the KOMBI cut is condensed already
     const scale = sz / ttf.unitsPerEm;
     const handle = {
         _vec: canonFam,
@@ -736,8 +737,8 @@ function ensureFontsHooked(fontsMod, log) {
             const ch = getDynamicHandle('cjk', size);
             return ch || origGetFn.call(fontsMod, 'cjk', size, text);
         }
-        if (name === 'heavy' && loadKombiDigitTtf()) {
-            const kh = getDynamicHandle('heavy', size);
+        if ((name === 'heavy' || name === 'gearnum') && loadKombiDigitTtf()) {
+            const kh = getDynamicHandle(name, size);
             if (kh) return kh;
         }
         if ((name === 'heavy' || name === 'value') && !bmwTtfRg) return origGetFn.call(fontsMod, 'bold', size, text);
