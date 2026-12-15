@@ -1065,7 +1065,7 @@ function testDaSymbolsScenarioAndLayout() {
   r._daScenarioPoll = -Infinity; r.maskCutouts._lastPoll = -Infinity;
   const m2 = Object.assign({}, model, { telemetry: Object.assign({}, model.telemetry, { da: { acc: 'ready', lane: 'active', trafficLight: 'red' } }) });
   r.render(m2, s, 1040);
-  assert.deepStrictEqual(r.daSymbolsShown, ['acc:ACC_Inactive', 'traffic_light:tex_ucclights@0,0']);
+  assert.deepStrictEqual(r.daSymbolsShown, ['acc:ACC_Inactive', 'traffic_light:tex_ucclights@0,0+tex_uccBG']);
   assert.deepStrictEqual(r.layers.da_traffic_light.rect, { x: 700, y: 400, w: 45, h: 66 });
   assert.ok(!vis('da_lane'), 'a switched-off symbol is not drawn');
 
@@ -1073,7 +1073,7 @@ function testDaSymbolsScenarioAndLayout() {
   //     here, KOMBI green is present) -> KOMBI; owner's manual only and missing -> hidden
   const m3 = Object.assign({}, m2, { telemetry: Object.assign({}, m2.telemetry, { da: { acc: 'override', trafficLight: 'green' } }) });
   r.render(m3, s, 1050);
-  assert.deepStrictEqual(r.daSymbolsShown, ['acc:1585715', 'traffic_light:tex_ucclights@90,132']);
+  assert.deepStrictEqual(r.daSymbolsShown, ['acc:1585715', 'traffic_light:tex_ucclights@90,132+tex_uccBG']);
 
   // 4. map not hosted (native) -> symbols hidden
   r.render(m2, Object.assign({}, s, { mapHostMode: 'native' }), 1060);

@@ -45,8 +45,11 @@ const KOMBI = {
     lc_left: { active: 'ADASMinState_LGA_Arrow_Left_Active', pending: 'ADASMinState_LGA_Arrow_Left_Inactive', critical: 'ADASMinState_LGA_Arrow_Left_TOR' },
     lc_right: { active: 'ADASMinState_LGA_Arrow_Right_Active', pending: 'ADASMinState_LGA_Arrow_Right_Inactive', critical: 'ADASMinState_LGA_Arrow_Right_TOR' },
 };
-/* tex_ucclights: 3 x 2 cells of 90 x 132 */
+/* tex_ucclights: 3 x 2 cells of 90 x 132 (lamps with glow), drawn over the housing as the
+ * KOMBI does: tex_uccBG holds two housings of 61 x 102 (right one = light frame, as next to
+ * the speed limit), centred on the lamps at (14.5, 17.5) in the cell */
 const LIGHTS = 'tex_ucclights';
+const HOUSING = { name: 'tex_uccBG', crop: [61, 0, 61, 102], at: [14.5, 17.5] };
 const LIGHT_CELL = { red: [0, 0], red_yellow: [1, 0], off: [2, 0], green: [1, 1], yellow: [2, 1] };
 
 /* Symbols: German label for the tuner, the KOMBI's box (w x h) and its aspect. */
@@ -129,7 +132,7 @@ function symbolCandidates(id, da) {
     if (id === 'lane' && da.lane !== 'off') add(I(ICON.lane[da.lane]));
     if (id === 'traffic_light' && da.trafficLight) {
         const c = LIGHT_CELL[da.trafficLight];
-        add(K(LIGHTS, [c[0] * 90, c[1] * 132, 90, 132]));
+        add(Object.assign(K(LIGHTS, [c[0] * 90, c[1] * 132, 90, 132]), { under: HOUSING }));
         add(I(ICON.traffic_light[da.trafficLight]));
     }
     return out;
@@ -138,7 +141,7 @@ function symbolCandidates(id, da) {
 function candidateKey(c) {
     if (!c) return '-';
     if (c.src === 'iba') return c.id + (c.mirror ? 'm' : '');
-    return c.name.replace(/^ADASMinState_/, '') + (c.crop ? '@' + c.crop[0] + ',' + c.crop[1] : '');
+    return c.name.replace(/^ADASMinState_/, '') + (c.crop ? '@' + c.crop[0] + ',' + c.crop[1] : '') + (c.under ? '+' + c.under.name : '');
 }
 
 /* Box size of a symbol drawn `size` px high (width from the KOMBI box's aspect). */
@@ -250,9 +253,15 @@ function drawImage(cv, img, src, dst, mirror) {
                 }
             }
             if (a <= 0 || wsum <= 0) continue;
-            const di = (y * W + x) * 4, sa = (a / wsum) * cover;   // edge pixels partly covered
-            d[di] = Math.round(r / a); d[di + 1] = Math.round(g / a); d[di + 2] = Math.round(b / a);
-            d[di + 3] = Math.round(sa);
+            // source over what is already there (edge pixels partly covered)
+            const di = (y * W + x) * 4, sa = (a / wsum) * cover / 255, da = d[di + 3] / 255;
+            const oa = sa + da * (1 - sa);
+            if (oa <= 0) continue;
+            const kd = da * (1 - sa);
+            d[di] = Math.round(((r / a) * sa + d[di] * kd) / oa);
+            d[di + 1] = Math.round(((g / a) * sa + d[di + 1] * kd) / oa);
+            d[di + 2] = Math.round(((b / a) * sa + d[di + 2] * kd) / oa);
+            d[di + 3] = Math.round(oa * 255);
         }
     }
 }
@@ -288,6 +297,12 @@ function paintSymbol(cv, id, da, pics) {
     const ch = symbolChoice(id, da, pics);
     if (!ch) return false;
     const p = placement(id, ch.c, ch.img, cv.w, cv.h);
+    const u = ch.c.under, uImg = u && pics.get({ src: 'kombi', name: u.name });
+    if (uImg) {
+        // a part drawn first, in the same scale (the traffic light's housing)
+        const k = p.dst[2] / p.src[2];
+        drawImage(cv, uImg, u.crop, [p.dst[0] + u.at[0] * k, p.dst[1] + u.at[1] * k, u.crop[2] * k, u.crop[3] * k], false);
+    }
     drawImage(cv, ch.img, p.src, p.dst, !!ch.c.mirror);
     return true;
 }

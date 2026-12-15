@@ -30,7 +30,7 @@ const WANTED = [
     'ADASMinState_LGA_Arrow_Left_Active', 'ADASMinState_LGA_Arrow_Left_Inactive', 'ADASMinState_LGA_Arrow_Left_TOR',
     'ADASMinState_LGA_Arrow_Right_Active', 'ADASMinState_LGA_Arrow_Right_Inactive', 'ADASMinState_LGA_Arrow_Right_TOR',
     'ADASMinState_LGA_Line_Left', 'ADASMinState_LGA_Line_Right',
-    'tex_ucclights',
+    'tex_ucclights', 'tex_uccBG',
 ];
 
 function untar(buf, want) {
