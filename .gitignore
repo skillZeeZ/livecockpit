@@ -28,6 +28,8 @@ pkgs/
 # Cutout tuner: locally saved cutouts
 tools/cutout-tuner/cutouts.local.json
 tools/cutout-tuner/iba-icons/
+tools/cutout-tuner/fonts/
+tools/cutout-tuner/car-settings.local.json
 
 # BMW KOMBI pictures extracted from the user's own PSdZData (tools/da-kombi); never commit
 apps/livecockpit/da_kombi/

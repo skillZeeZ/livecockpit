@@ -29,6 +29,71 @@ const LOCAL_FILE = path.join(__dirname, 'cutouts.local.json');
 /* the car's owner's-manual pictures, pulled once per PC (gitignored: BMW's files stay off the repo) */
 const ICON_DIR = path.join(__dirname, 'iba-icons');
 const icons = new daSymbols.PictureSource({ dir: ICON_DIR });   // KOMBI pictures: apps/livecockpit/da_kombi (tools/da-kombi/extract.js)
+/* LiveCockpit's own speed read-out (digits, km/h, the kinked rule), painted by the built app
+ * (dist/, run build.py) with the car's fonts and the car's LiveCockpit settings; both pulled
+ * once per PC into gitignored files (BMW's fonts stay off the repo). */
+const FONT_DIR = path.join(__dirname, 'fonts');
+const CAR_SETTINGS = path.join(__dirname, 'car-settings.local.json');
+const DIST_JS = path.join(ROOT, 'dist', 'livecockpit', 'source', 'javascript');
+const CAR_FONT_DIRS = ['/var/opt/cluster-render/fonts', '/mnt/dataro/dataro2/hmi/common/font'];
+const CAR_FONTS = ['BMWTARG.ttf', 'BMWTALG.ttf'];
+let speedR = null;
+function fontsPresent() { return CAR_FONTS.every((n) => fs.existsSync(path.join(FONT_DIR, n))); }
+function speedSettings() {
+    const out = {};
+    for (const d of require(path.join(ROOT, 'apps', 'livecockpit', 'app.json')).settings || []) if (d.key) out[d.key] = d.default;
+    try { Object.assign(out, JSON.parse(fs.readFileSync(CAR_SETTINGS, 'utf8'))); } catch (e) { /* app defaults */ }
+    return out;
+}
+function dropSpeedRenderer() {
+    speedR = null;   // bmw_font keeps the font it found: load the app afresh
+    for (const k of Object.keys(require.cache)) if (k.startsWith(DIST_JS)) delete require.cache[k];
+}
+function renderSpeed(kmh, mode) {
+    if (!fs.existsSync(path.join(DIST_JS, 'overlay_renderer.js'))) return { err: 'dist fehlt: erst build.py laufen lassen' };
+    if (!speedR) {
+        if (fontsPresent()) process.env.BMW_FONT_DIR = FONT_DIR;
+        const { EventEmitter } = require('events');
+        const { OverlayRenderer } = require(path.join(DIST_JS, 'overlay_renderer.js'));
+        const { resolveUnits } = require(path.join(DIST_JS, 'units.js'));
+        // cluster-render stand-in without GPU text: the digits land in the layer's own canvas
+        class CR extends EventEmitter {
+            constructor() { super(); this._n = 1; this.targets = 'map:1088x480,panel:1920x720,hud:800x480'; this.hostLayers = true; this.hostMask = true; this.hostCuts = 6; this.renderState = true; }
+            connect() { this.emit('ready'); } close() {}
+            image() { return this._n++; } effect() { return this._n++; } pixels() { return true; }
+            set() {} drop() {} uniform() {} host() {} unhost() {}
+        }
+        const dataDir = path.join(os.tmpdir(), 'lc-tuner-speed');
+        try { fs.mkdirSync(dataDir, { recursive: true }); } catch (e) { /* exists */ }
+        const silent = { info() {}, warn() {}, error() {}, debug() {} };
+        const r = new OverlayRenderer({ ClusterRender: CR, allowPanel: true, dataDir, log: silent });
+        r.connect(); r.cr.emit('hosting', 'map', { state: 'live' });
+        speedR = { r, resolveUnits, t: 1000 };
+    }
+    const { r, resolveUnits } = speedR;
+    const settings = speedSettings();
+    const model = { units: resolveUnits(settings, { distUnit: 'km' }),   // unitSystem 'auto': the car reports km
+        profile: { kind: 'ice', isPhev: false, isCold: false },
+        telemetry: { speedKmh: kmh, gear: 0, driveMode: mode }, efficiency: {} };
+    for (let i = 0; i < 40; i++) { speedR.t += 100; r.render(model, settings, speedR.t); }   // let the digit/rule animations settle
+    const l = r.layers.speed;
+    if (!l || !l.visible || !l.cv) return { err: 'Geschwindigkeit ist in den Einstellungen aus' };
+    return { rect: l.rect, png: l.cv.png() };
+}
+function sshBuf(remoteCmd, timeoutMs) {
+    return new Promise((resolve) => {
+        const key = keyPath();
+        if (!key) { resolve({ ok: false, err: 'kein SSH-Key gefunden' }); return; }
+        const p = spawn('ssh', ['-i', key, '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=5', '-o', 'StrictHostKeyChecking=accept-new', 'root@' + HU_HOST, remoteCmd], { windowsHide: true });
+        const chunks = []; let err = '';
+        const timer = setTimeout(() => p.kill(), timeoutMs || 30000);
+        p.stdout.on('data', (d) => chunks.push(d));
+        p.stderr.on('data', (d) => { err += d; });
+        p.on('error', (e) => { clearTimeout(timer); resolve({ ok: false, err: e.message }); });
+        p.on('close', (code) => { clearTimeout(timer); resolve({ ok: code === 0, buf: Buffer.concat(chunks), err: err.trim() }); });
+    });
+}
+
 function iconsMissing() { return daSymbols.allIconIds().filter((id) => !fs.existsSync(path.join(ICON_DIR, id + '.png'))); }
 const HU_HOST = process.env.LC_HU_HOST || '169.254.68.60';
 /* the app's data folder on the car: its OAP slot number differs per install, so the shell finds it ($D) */
@@ -136,7 +201,8 @@ const server = http.createServer(async (req, res) => {
             const scenarios = {};
             Object.keys(daSymbols.SCENARIOS).forEach((k) => { scenarios[k] = daSymbols.SCENARIOS[k].label; });
             json(res, 200, { shaders: maskShaders(), maxCuts: MAX_CUTS, host: HU_HOST, file: HU_FILE, key: keyPath() ? path.basename(keyPath()) : '',
-                symbols: daSymbols.SYMBOLS, scenarios, iconsMissing: iconsMissing().length, kombi: icons.kombiAvailable() });
+                symbols: daSymbols.SYMBOLS, scenarios, iconsMissing: iconsMissing().length, kombi: icons.kombiAvailable(),
+                speed: { fonts: fontsPresent(), settings: fs.existsSync(CAR_SETTINGS), dist: fs.existsSync(path.join(DIST_JS, 'overlay_renderer.js')) } });
         } else if (req.method === 'POST' && url.pathname === '/api/car/icons') {
             /* copies the symbol pictures from the car's owner's manual (tar over ssh) */
             const ids = daSymbols.allIconIds();
@@ -176,6 +242,30 @@ const server = http.createServer(async (req, res) => {
             const cv = new Canvas(sz.w, sz.h);
             if (!daSymbols.paintSymbol(cv, id, st, icons)) { res.writeHead(204, { 'Cache-Control': 'no-store' }); res.end(); return; }
             send(res, 200, 'image/png', cv.png());
+        } else if (req.method === 'GET' && url.pathname === '/api/speed.png') {
+            /* LiveCockpit's speed read-out as the app paints it; its place on the cluster in X-Rect */
+            const kmh = Math.min(400, Math.max(0, Number(url.searchParams.get('kmh')) || 0));
+            const mode = String(url.searchParams.get('mode') || 'comfort').replace(/[^a-z_]/g, '');
+            let out;
+            try { out = renderSpeed(kmh, mode); } catch (e) { console.error('speed preview:', e.stack); dropSpeedRenderer(); out = { err: e.message }; }
+            if (out.err) { res.writeHead(204, { 'Cache-Control': 'no-store', 'X-Err': encodeURIComponent(out.err) }); res.end(); return; }
+            res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'no-store', 'X-Rect': JSON.stringify(out.rect) });
+            res.end(out.png);
+        } else if (req.method === 'POST' && url.pathname === '/api/car/speed-setup') {
+            /* the car's fonts and LiveCockpit settings, so the preview matches the cluster */
+            const got = [];
+            for (const n of CAR_FONTS) {
+                const r = await sshBuf(CAR_FONT_DIRS.map((d) => "[ -f '" + d + '/' + n + "' ] && exec cat '" + d + '/' + n + "'; ").join('') + 'exit 4');
+                if (r.ok && r.buf.length > 1000 && r.buf.readUInt32BE(0) === 0x00010000) {
+                    fs.mkdirSync(FONT_DIR, { recursive: true });
+                    fs.writeFileSync(path.join(FONT_DIR, n), r.buf); got.push(n);
+                }
+            }
+            const st = await sshBuf(HU_DIR_SH + 'cat ' + at('settings.json'));
+            let settingsOk = false;
+            try { const j = JSON.parse(st.buf.toString('utf8')); if (j && typeof j === 'object') { fs.writeFileSync(CAR_SETTINGS, JSON.stringify(j, null, 1)); settingsOk = true; } } catch (e) { /* none */ }
+            dropSpeedRenderer();
+            json(res, 200, { ok: got.length === CAR_FONTS.length || settingsOk, fonts: got, settings: settingsOk, err: got.length || settingsOk ? '' : (st.err || 'nichts empfangen') });
         } else if (req.method === 'POST' && url.pathname === '/api/car/scenario') {
             const j = JSON.parse((await readBody(req)) || '{}');
             const id = j.scenario;

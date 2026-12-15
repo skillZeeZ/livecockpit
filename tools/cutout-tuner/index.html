@@ -67,6 +67,14 @@
       <option value="eco">Eco Pro</option>
     </select></label>
   </div>
+  <div class="row">
+    <label><input type="checkbox" id="speedOn" checked> Tempo-Anzeige</label>
+    <input type="number" id="speedKmh" value="87" min="0" max="400" style="width:5em"> km/h
+  </div>
+  <div class="row">
+    <button id="speedSetup">Schrift + Einstellungen vom Auto laden</button>
+  </div>
+  <p class="muted" id="speedNote">LiveCockpits Geschwindigkeit, „km/h“ und Strich, so wie die App sie zeichnet.</p>
   <p class="muted">Das Kombi setzt ACC und Lenkrad in Eco Pro über den Strich, sonst darunter. Am Auto den Fahrmodus wählen, die grauen Original-Symbole erscheinen im Stand – unsere genau darauf ziehen.</p>
   <p class="muted" id="scenarioNote">Am Auto wird die gewählte Situation statt der echten Signale gezeigt, bis du den Haken entfernst.</p>
   <div class="row">
@@ -153,7 +161,10 @@ const state = {
   sel: -1,
   selSym: null,        // selected symbol id
   symMeta: {},
-  layout: 'std',       // symbol places being edited: 'std' or 'eco' (ECO PRO)         // da_symbols SYMBOLS (aspect, label)
+  layout: 'std',       // symbol places being edited: 'std' or 'eco' (ECO PRO)
+  speedOn: true,       // show LiveCockpit's speed read-out under the symbols
+  speed: null,         // { img, rect } from /api/speed.png
+  speedTimer: null,         // da_symbols SYMBOLS (aspect, label)
   scenario: 'da_plus',
   symImgs: {},         // 'id|scenario|size' -> Image | 'none' | 'loading'
   photos: [],          // { id, name, img, tex, opacity, visible, pins:[{px,py,x,y}], H, Hinv }
@@ -417,6 +428,12 @@ function drawOverlay() {
     ov.fillText((c.label || c.id || 'Ausschnitt') + (on ? '' : ' (aus)'), X(c.x) + 3 * dpr, Y(c.y) - 4 * dpr);
     if (sel) for (const [hx, hy] of handles(c)) ov.fillRect(X(hx) - 4 * dpr, Y(hy) - 4 * dpr, 8 * dpr, 8 * dpr);
   });
+  // LiveCockpit's speed read-out (digits, km/h, rule) as the app paints it, under the symbols
+  if (state.speedOn && state.speed && state.speed.img) {
+    const r = state.speed.rect;
+    ov.imageSmoothingEnabled = true;
+    ov.drawImage(state.speed.img, X(r.x), Y(r.y), r.w * s, r.h * s);
+  }
   // LiveCockpit's own symbols, as the app paints them for the chosen situation
   for (const id of Object.keys(state.symMeta)) {
     const c = state.cfg.symbols && state.cfg.symbols[id];
@@ -636,6 +653,31 @@ $('soft').addEventListener('input', (e) => { state.cfg.soft = Number(e.target.va
 for (const id of ['mapOpacity', 'feather', 'day', 'showGrid']) $(id).addEventListener('input', draw);
 $('resetView').addEventListener('click', () => { resetView(); draw(); });
 
+// ---------- speed read-out ----------
+let speedSeq = 0;
+function speedNote(t) { $('speedNote').textContent = t; }
+async function loadSpeed() {
+  if (!state.speedOn) { draw(); return; }
+  const seq = ++speedSeq;
+  const kmh = Math.max(0, Math.min(400, Number($('speedKmh').value) || 0));
+  const mode = state.layout === 'eco' ? 'eco' : 'comfort';
+  try {
+    const r = await fetch('/api/speed.png?kmh=' + kmh + '&mode=' + mode);
+    if (seq !== speedSeq) return;
+    if (r.status === 204) { state.speed = null; speedNote('Tempo-Anzeige: ' + decodeURIComponent(r.headers.get('X-Err') || 'nicht verfügbar')); draw(); return; }
+    const rect = JSON.parse(r.headers.get('X-Rect'));
+    const img = new Image();
+    img.onload = () => { if (seq === speedSeq) { state.speed = { img, rect }; draw(); } };
+    img.src = URL.createObjectURL(await r.blob());
+  } catch (e) { speedNote('Tempo-Anzeige: ' + e.message); }
+}
+function speedInfoNote(sp) {
+  if (!sp) return;
+  if (!sp.dist) speedNote('Tempo-Anzeige braucht den App-Build (build.py).');
+  else if (!sp.fonts || !sp.settings) speedNote('Noch ' + (!sp.fonts ? 'Ersatzschrift' : '') + (!sp.fonts && !sp.settings ? ' und ' : '') + (!sp.settings ? 'Standard-Einstellungen' : '') + ' – „Schrift + Einstellungen vom Auto laden“ drücken.');
+  else speedNote('Tempo-Anzeige mit der Schrift und den LiveCockpit-Einstellungen vom Auto.');
+}
+
 // ---------- driving-assistant symbols ----------
 function symPos(id) {
   const c = state.cfg.symbols[id];
@@ -710,7 +752,19 @@ async function pushScenario() {
 $('symLayout').addEventListener('change', (e) => {
   state.layout = e.target.value;
   try { localStorage.setItem('cutoutTuner.layout', state.layout); } catch (err) {}
-  renderSyms(); draw();
+  renderSyms(); draw(); loadSpeed();
+});
+$('speedOn').addEventListener('change', (e) => { state.speedOn = e.target.checked; loadSpeed(); });
+$('speedKmh').addEventListener('input', () => { clearTimeout(state.speedTimer); state.speedTimer = setTimeout(loadSpeed, 150); });
+$('speedSetup').addEventListener('click', async () => {
+  speedNote('lade vom Auto …');
+  try {
+    const r = await fetch('/api/car/speed-setup', { method: 'POST' }).then((x) => x.json());
+    if (!r.ok) throw new Error(r.err || 'Fehler');
+    const info = await fetch('/api/info').then((x) => x.json());
+    speedInfoNote(info.speed);
+    loadSpeed();
+  } catch (e) { speedNote('Laden fehlgeschlagen: ' + e.message); }
 });
 $('scenario').addEventListener('change', (e) => {
   state.scenario = e.target.value;
@@ -863,6 +917,8 @@ window.addEventListener('beforeunload', (e) => { if (dirty) { e.preventDefault()
   sel.value = state.scenario;
   try { const lay = localStorage.getItem('cutoutTuner.layout'); if (lay === 'eco' || lay === 'std') state.layout = lay; } catch (e) {}
   $('symLayout').value = state.layout || 'std';
+  speedInfoNote(info.speed);
+  loadSpeed();
   state.cfg = await fetch('/api/config').then((r) => r.json());
   state.cfg.cutouts.forEach((c) => { if (c.on === undefined) c.on = true; });
   state.cfg.symbols = state.cfg.symbols || {};
