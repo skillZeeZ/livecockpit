@@ -1007,6 +1007,19 @@ function testDaSignalLog() {
   // the functional library keeps its assistance parts only (no speed / rpm)
   assert.deepStrictEqual(pickFunctionalLibrary({ speed: 1, rpm: 2, activeCruiseControl: { symbolACC: 1 }, ldmSym: 0 }),
     { activeCruiseControl: { symbolACC: 1 }, ldmSym: 0 });
+  // symbol state from the car's display data (values as logged on the 2026-12-15 drive)
+  const { daStateFromFld } = require(path.join(ROOT, 'apps', 'livecockpit', 'da_signal_log.js'));
+  const fld = (bars, stw, line, arrowL) => ({ activeCruiseControl: { symbolACC: 'LDM_CAR_OFF', barsColorACC: bars },
+    trafficJamAssist: { steeringWheel: stw, laneMarkingLeft: line, laneMarkingRight: line, arrowLeft: arrowL || 'LDM_SWA_ARROW_OFF', arrowRight: 'LDM_SWA_ARROW_OFF' } });
+  assert.deepStrictEqual(daStateFromFld(fld('LDM_OFF', 'LDM_STW_OFF', 'LDM_LINE_OFF')),
+    { acc: 'off', steer: 'off', laneChange: null, lane: 'off', trafficLight: null });
+  assert.deepStrictEqual(daStateFromFld(fld('LDM_STANDBY', 'LDM_STW_GREY', 'LDM_LINE_GREY_CONTINOUS')),
+    { acc: 'ready', steer: 'ready', laneChange: null, lane: 'ready', trafficLight: null });
+  const act = daStateFromFld(fld('LDM_ACTIVE', 'LDM_STW_GREEN', 'LDM_LINE_GREEN_CONTINOUS', 'LDM_SWA_ARROW_HIGHLIGHTED'));
+  assert.strictEqual(act.acc, 'active'); assert.strictEqual(act.steer, 'active');
+  assert.deepStrictEqual(act.laneChange, { dir: 'left', phase: 'active' });
+  const over = daStateFromFld(fld('LDM_PASSOVER', 'LDM_STW_YELLOW', 'LDM_LINE_OFF'));
+  assert.strictEqual(over.acc, 'override'); assert.strictEqual(over.steer, 'warn');
   // rotates once past MAX_BYTES
   fs.writeFileSync(file, Buffer.alloc(MAX_BYTES + 10, 0x41));
   const dl2 = new DaSignalLog({ dir, now: () => now });

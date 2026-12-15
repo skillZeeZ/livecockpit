@@ -2,7 +2,7 @@
   "id": "livecockpit",
   "title": "LiveCockpit",
   "description": "LiveCockpit für BMW iDrive 7 (KOMBI4): große CarPlay-Karte im Kombiinstrument mit Aussparung um die Rundinstrumente, digitale Geschwindigkeit und Trip-Karte.",
-  "version": "0.1.45",
+  "version": "0.1.46",
   "autostart": true,
   "internet": true,
   "license": "GPL-3.0-only",
@@ -277,6 +277,21 @@
     "de.bmw.dass.StatusDriverAssistanceFunctions": {
       "_optional": "driver-assistance display state (ACC, DA+ wheel, lane-change arrows, traffic light) - recorded to map the cluster symbols",
       "statusForesight": "s"
+    },
+    "de.bmw.infotainment.displaydata.DisplayDataServer2": {
+      "_optional": "driver-assistance display state (ACC, DA+ wheel, lane-change arrows, traffic light) - recorded to map the cluster symbols",
+      "functionalLibraryData": "s"
+    },
+    "de.bmw.dass.driverassistanceapplications.TrafficSignDisplayControl": {
+      "_optional": "driver-assistance display state (ACC, DA+ wheel, lane-change arrows, traffic light) - recorded to map the cluster symbols",
+      "displayForesight": "s",
+      "displayDriverAssistanceLongitudinal": "s"
+    },
+    "de.bmw.environmentalmodel.TrafficLightRecognitionFrontCameraLegacy": {
+      "_optional": "front camera traffic light recognition - recorded to map the cluster traffic light symbol",
+      "_broadcasts": [
+        "RecognitionTrafficLightCamera"
+      ]
     }
   },
   "screens": [

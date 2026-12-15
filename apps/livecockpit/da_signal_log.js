@@ -87,19 +87,61 @@ const DA_SIGNALS = {
     'de.bmw.dass.driverassistanceapplications.StatusDisplayXADAndSpeed': ['statusDisplayXAD', 'statusDisplaySpeed'],
     'de.bmw.dass.DisplayForesight': ['displayForesight'],
     'de.bmw.dass.StatusDriverAssistanceFunctions': ['statusForesight'],
+    // 0.1.46: the newer display data (traffic light phase in xSpeedLimitAssist.vsliSign), the traffic sign
+    // display's foresight (AMPEL_*), and below the front camera's own traffic light recognition (an event)
+    'de.bmw.infotainment.displaydata.DisplayDataServer2': ['functionalLibraryData'],
+    'de.bmw.dass.driverassistanceapplications.TrafficSignDisplayControl': ['displayForesight', 'displayDriverAssistanceLongitudinal'],
+};
+
+/* SOME/IP events recorded (app.json "_broadcasts"): interface -> events. */
+const DA_EVENTS = {
+    'de.bmw.environmentalmodel.TrafficLightRecognitionFrontCameraLegacy': ['RecognitionTrafficLightCamera'],
 };
 
 /* functionalLibraryData also carries speed and rpm (change all the time): keep its assistance parts only. */
 const FLD_KEEP = ['activeCruiseControl', 'trafficJamAssist', 'xSpeedLimitAssist', 'statusLimiter', 'cruiseCtrlSpeedHUD',
     'ldmSym', 'ldmSymColor', 'pia', 'warnBrakeCoordinator', 'brakeAssist', 'system'];
-function pickFunctionalLibrary(v) {
+/* DisplayDataServer2's version (other members; speed, gear, rpm and power left out the same way). */
+const FLD2_KEEP = ['trafficJamAssist', 'warnBrakeCoordinator', 'xSpeedLimitAssist', 'ldmAccBars', 'ldmSetSpeed', 'ldmIconId',
+    'ldmIconState', 'assistData', 'assistModeDisplay', 'ldmSymHaf', 'npiData', 'speedWarning'];
+function pickFunctionalLibrary(v, keep) {
     if (!v || typeof v !== 'object') return v;
     const out = {};
-    FLD_KEEP.forEach((k) => { if (v[k] !== undefined) out[k] = v[k]; });
+    (keep || FLD_KEEP).forEach((k) => { if (v[k] !== undefined) out[k] = v[k]; });
     return out;
+}
+
+/*
+ * DisplayDataServer.functionalLibraryData -> the symbol state of da_symbols.js (acc / steer / laneChange / lane).
+ * Matched on a drive (2026-12-15): ACC bars STANDBY = grey, ACTIVE = green, PASSOVER while the driver
+ * accelerates; steering wheel LDM_STW_GREY / GREEN (YELLOW / RED = hands-on warnings). The traffic light is
+ * not in this field (left to a later drive's log).
+ */
+const ACC_OF = { LDM_STANDBY: 'ready', LDM_ACTIVE: 'active', LDM_PASSOVER: 'override', LDM_CRITICAL: 'warn' };
+const STEER_OF = { LDM_STW_GREY: 'ready', LDM_STW_GREEN: 'active', LDM_STW_YELLOW: 'warn', LDM_STW_RED: 'critical' };
+const ARROW_PHASE = { LDM_SWA_ARROW_STANDARD: 'pending', LDM_SWA_ARROW_REDUCED: 'pending', LDM_SWA_ARROW_HIGHLIGHTED: 'active', LDM_SWA_ARROW_INTENSE: 'active' };
+function lineState(v) { return /GREEN/.test(v || '') ? 'active' : /GREY/.test(v || '') ? 'ready' : 'off'; }
+function daStateFromFld(v) {
+    if (!v || typeof v !== 'object') return null;
+    const acc = v.activeCruiseControl || {};
+    const sta = v.trafficJamAssist || {};
+    const steer = STEER_OF[sta.steeringWheel] || 'off';
+    let laneChange = null;
+    for (const dir of ['left', 'right']) {
+        const ph = ARROW_PHASE[sta[dir === 'left' ? 'arrowLeft' : 'arrowRight']];
+        if (ph && (!laneChange || ph === 'active')) laneChange = { dir, phase: ph };
+    }
+    const l = lineState(sta.laneMarkingLeft), r = lineState(sta.laneMarkingRight);
+    return {
+        acc: ACC_OF[acc.barsColorACC] || 'off',
+        steer,
+        laneChange,
+        lane: l === 'active' || r === 'active' ? 'active' : (l === 'ready' || r === 'ready' ? 'ready' : 'off'),
+        trafficLight: null,
+    };
 }
 
 /* Short names in the log: last part of the interface + field. */
 function shortName(iface, field) { return iface.split('.').pop() + '.' + field; }
 
-module.exports = { DaSignalLog, DA_SIGNALS, FLD_KEEP, pickFunctionalLibrary, shortName, FILE, MAX_BYTES, MIN_GAP_MS };
+module.exports = { DaSignalLog, DA_SIGNALS, DA_EVENTS, FLD_KEEP, FLD2_KEEP, daStateFromFld, pickFunctionalLibrary, shortName, FILE, MAX_BYTES, MIN_GAP_MS };
