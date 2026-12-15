@@ -38,10 +38,10 @@ const DEFAULT_SOFT = 12;
  * COMFORT / SPORT / ADAPTIVE: ACC + DA+ wheel below the speed rule, the traffic
  * light above the speed-limit sign; lane departure off (the KOMBI's own telltale). */
 const DEFAULT_SYMBOLS = {
-    acc: { x: 368, y: 456, size: 49, on: true, grey: 55, eco: { x: 366, y: 285, size: 49 } },
+    acc: { x: 368, y: 456, size: 49, on: true, grey: 35, eco: { x: 366, y: 285, size: 49 } },
     lc_left: { x: 453, y: 459, size: 36, on: true, eco: { x: 453, y: 288, size: 36 } },
     steer: { x: 477, y: 430, size: 90, on: true, eco: { x: 477, y: 259, size: 90 } },
-    lc_right: { x: 562, y: 459, size: 36, on: true, eco: { x: 562, y: 305, size: 36 } },
+    lc_right: { x: 562, y: 459, size: 36, on: true, eco: { x: 562, y: 288, size: 36 } },
     /* "eco": where they sit in ECO PRO (the KOMBI moves them above the speed rule there) */
     lane: { x: 232, y: 148, size: 50, on: false },
     traffic_light: { x: 502, y: 485, size: 104, on: true },
