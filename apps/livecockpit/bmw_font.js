@@ -585,6 +585,22 @@ const SPORT_FONT_B64 = 'nZbLqiQ3DIZfJdRah1hXy/0qRS8GAgmEQDZZDfPuQb5INZyBkNl9NCr7
 let sportTtf = null;
 let sportTried = false;
 
+/* The KOMBI's own speed-digit font (BMW TA Bold Condensed) for the 'heavy' family, from the
+ * private da_kombi folder (fonts.json { name: base64 TTF }, packed by the build; see
+ * tools/da-kombi). Missing -> BMWTARG with its synthetic weight, as before. */
+let kombiDigitTtf = null;
+let kombiDigitTried = false;
+function loadKombiDigitTtf() {
+    if (kombiDigitTried) return kombiDigitTtf;
+    kombiDigitTried = true;
+    const dir = path.join(__dirname, 'da_kombi');
+    let j = null;
+    try { j = require('./kit/pack').open(dir).json('fonts.json'); } catch (e) { j = null; }
+    if (!j) { try { j = JSON.parse(fs.readFileSync(path.join(dir, 'fonts.json'), 'utf8')); } catch (e) { j = null; } }
+    try { if (j && j.BMW_TA_BDCN) kombiDigitTtf = parseTtf(Buffer.from(j.BMW_TA_BDCN, 'base64')); } catch (e) { kombiDigitTtf = null; }
+    return kombiDigitTtf;
+}
+
 function loadSportVectorTtf() {
     if (sportTried) return sportTtf;
     sportTried = true;
@@ -660,14 +676,15 @@ function getDynamicHandle(familyName, pxSize) {
     const isSport = canonFam === 'sport';
     const isLight = canonFam === 'light';
     const isCjk = canonFam === 'cjk';
-    const ttf = isSport
+    const kombiDigits = canonFam === 'heavy' ? loadKombiDigitTtf() : null;
+    const ttf = kombiDigits || (isSport
         ? loadSportVectorTtf()
-        : (isCjk ? loadCjkVectorTtf(null) : (isLight ? (bmwTtfLg || bmwTtfRg) : bmwTtfRg));
+        : (isCjk ? loadCjkVectorTtf(null) : (isLight ? (bmwTtfLg || bmwTtfRg) : bmwTtfRg)));
     if (!ttf) return null;
 
     // 'value' = numbers on the stock BC cards: stems ~1.5x the regular weight
     // (measured on the car: 8-9 px vs 5-6 px for labels and units)
-    const emb = isSport ? 0
+    const emb = (isSport || kombiDigits) ? 0
         : (canonFam === 'value' ? 0.046
         : (canonFam === 'heavy' ? 0.022
             : (canonFam === 'bold' ? 0.011
@@ -718,6 +735,10 @@ function ensureFontsHooked(fontsMod, log) {
         if (name === 'cjk') {
             const ch = getDynamicHandle('cjk', size);
             return ch || origGetFn.call(fontsMod, 'cjk', size, text);
+        }
+        if (name === 'heavy' && loadKombiDigitTtf()) {
+            const kh = getDynamicHandle('heavy', size);
+            if (kh) return kh;
         }
         if ((name === 'heavy' || name === 'value') && !bmwTtfRg) return origGetFn.call(fontsMod, 'bold', size, text);
         if (bmwTtfRg) {
@@ -916,4 +937,5 @@ module.exports = {
     installStockBmwFonts,
     getFontSource,
     getFontStatus,
+    kombiDigitFont: () => !!loadKombiDigitTtf(),
 };

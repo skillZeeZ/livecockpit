@@ -7,7 +7,8 @@
  *   node tools/da-kombi/extract.js <psdzdata>/swe/swfl/swfl_000084ee.bin.<version> [outDir]
  *
  * outDir defaults to apps/livecockpit/da_kombi (gitignored). It gets pictures.json
- * ({ name: base64 PNG }) and a contact sheet preview.png. Nothing BMW's is part of this repository;
+ * ({ name: base64 PNG }), fonts.json ({ name: base64 TTF }, the KOMBI's speed digits, converted
+ * with otf2ttf.py / fontTools) and a contact sheet preview.png. Nothing BMW's is part of this repository;
  * the build packs the folder into da_kombi.pack only where it exists.
  *
  * The SWFL is a tar holding swfl_gc.bin: RAMSES 27 scenes. A texture record is
@@ -32,6 +33,52 @@ const WANTED = [
     'ADASMinState_LGA_Line_Left', 'ADASMinState_LGA_Line_Right',
     'tex_ucclights', 'tex_uccBG',
 ];
+
+/* Fonts LiveCockpit uses from the KOMBI (sfnt full name -> key in fonts.json): the speed digits. */
+const WANTED_FONTS = { BMWTA_BDCN: 'BMW_TA_BDCN' };
+
+/* Embedded OpenType (CFF) fonts: { fullName: Buffer }. */
+function findFonts(gc) {
+    const out = {};
+    for (let i = -1; (i = gc.indexOf('OTTO', i + 1)) >= 0;) {
+        const nt = gc.readUInt16BE(i + 4);
+        if (nt < 6 || nt > 40) continue;
+        let end = 0, name = '';
+        for (let k = 0; k < nt; k++) {
+            const r = i + 12 + k * 16, tag = gc.toString('latin1', r, r + 4), off = gc.readUInt32BE(r + 8), len = gc.readUInt32BE(r + 12);
+            end = Math.max(end, off + len);
+            if (tag !== 'name') continue;
+            const b = i + off, cnt = gc.readUInt16BE(b + 2), so = gc.readUInt16BE(b + 4);
+            for (let n = 0; n < cnt; n++) {
+                const e = b + 6 + n * 12;
+                if (gc.readUInt16BE(e) === 3 && gc.readUInt16BE(e + 6) === 4) {
+                    const l = gc.readUInt16BE(e + 8), o = gc.readUInt16BE(e + 10);
+                    name = Buffer.from(gc.subarray(b + so + o, b + so + o + l)).swap16().toString('utf16le');
+                }
+            }
+        }
+        if (name && !out[name] && end > 0 && i + end <= gc.length) out[name] = Buffer.from(gc.subarray(i, i + end));
+    }
+    return out;
+}
+
+/* CFF -> TrueType with otf2ttf.py (fontTools), as bmw_font.js reads glyf outlines only. */
+function convertFont(otf) {
+    const os = require('os'), { spawnSync } = require('child_process');
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'kombi-font-'));
+    const src = path.join(tmp, 'in.otf'), dst = path.join(tmp, 'out.ttf');
+    try {
+        fs.writeFileSync(src, otf);
+        for (const py of process.platform === 'win32' ? ['py', 'python'] : ['python3', 'python']) {
+            const r = spawnSync(py, [path.join(__dirname, 'otf2ttf.py'), src, dst], { encoding: 'utf8' });
+            if (r.status === 0 && fs.existsSync(dst)) return fs.readFileSync(dst);
+            if (r.stderr && /fontTools/.test(r.stderr)) throw new Error('fontTools fehlt: pip install --user fonttools');
+        }
+        throw new Error('otf2ttf.py failed');
+    } finally {
+        try { fs.rmSync(tmp, { recursive: true, force: true }); } catch (e) { /* temp */ }
+    }
+}
 
 function untar(buf, want) {
     for (let o = 0; o + 512 <= buf.length;) {
@@ -151,8 +198,15 @@ function main() {
     fs.writeFileSync(path.join(outDir, '.packignore'), 'preview.png\n');
     fs.writeFileSync(path.join(outDir, 'preview.png'), sheet(pics));
     console.log('%d pictures -> %s', Object.keys(pics).length, outDir);
+    const found = findFonts(gc), fonts = {};
+    for (const [full, key] of Object.entries(WANTED_FONTS)) {
+        if (!found[full]) { console.error('font missing: ' + full); continue; }
+        try { fonts[key] = convertFont(found[full]).toString('base64'); } catch (e) { console.error('font ' + full + ': ' + e.message); }
+    }
+    fs.writeFileSync(path.join(outDir, 'fonts.json'), JSON.stringify(fonts));
+    console.log('%d fonts -> fonts.json', Object.keys(fonts).length);
     if (missing.length) { console.error('missing: ' + missing.join(', ')); process.exit(1); }
 }
 
 if (require.main === module) main();
-module.exports = { WANTED, extract, untar, png };
+module.exports = { WANTED, WANTED_FONTS, extract, findFonts, untar, png };

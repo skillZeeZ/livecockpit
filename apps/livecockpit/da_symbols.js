@@ -46,10 +46,10 @@ const KOMBI = {
     lc_right: { active: 'ADASMinState_LGA_Arrow_Right_Active', pending: 'ADASMinState_LGA_Arrow_Right_Inactive', critical: 'ADASMinState_LGA_Arrow_Right_TOR' },
 };
 /* tex_ucclights: 3 x 2 cells of 90 x 132 (lamps with glow), drawn over the housing as the
- * KOMBI does: tex_uccBG holds two housings of 61 x 102 (right one = light frame, as next to
- * the speed limit), centred on the lamps at (14.5, 17.5) in the cell */
+ * KOMBI does: tex_uccBG holds two layers of 61 x 102, the dark body (left) and the light
+ * frame (right), stacked and centred on the lamps at (14.5, 17.5) in the cell */
 const LIGHTS = 'tex_ucclights';
-const HOUSING = { name: 'tex_uccBG', crop: [61, 0, 61, 102], at: [14.5, 17.5] };
+const HOUSING = { name: 'tex_uccBG', crops: [[0, 0, 61, 102], [61, 0, 61, 102]], at: [14.5, 17.5] };
 const LIGHT_CELL = { red: [0, 0], red_yellow: [1, 0], off: [2, 0], green: [1, 1], yellow: [2, 1] };
 
 /* Symbols: German label for the tuner, the KOMBI's box (w x h) and its aspect. */
@@ -301,7 +301,7 @@ function paintSymbol(cv, id, da, pics) {
     if (uImg) {
         // a part drawn first, in the same scale (the traffic light's housing)
         const k = p.dst[2] / p.src[2];
-        drawImage(cv, uImg, u.crop, [p.dst[0] + u.at[0] * k, p.dst[1] + u.at[1] * k, u.crop[2] * k, u.crop[3] * k], false);
+        for (const cr of u.crops) drawImage(cv, uImg, cr, [p.dst[0] + u.at[0] * k, p.dst[1] + u.at[1] * k, cr[2] * k, cr[3] * k], false);
     }
     drawImage(cv, ch.img, p.src, p.dst, !!ch.c.mirror);
     return true;
