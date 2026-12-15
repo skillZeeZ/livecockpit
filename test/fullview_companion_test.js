@@ -1040,7 +1040,7 @@ function testDaSymbolsScenarioAndLayout() {
   assert.deepStrictEqual(r.daSymbolsShown, ['acc:ACC_Active', 'lc_left:LGA_Arrow_Left_Inactive', 'steer:LGAIcon_Active']);
   assert.ok(vis('da_acc') && vis('da_steer') && vis('da_lc_left') && !vis('da_lc_right') && !vis('da_traffic_light'));
   assert.deepStrictEqual(r.layers.da_steer.rect, { x: 477, y: 430, w: 90, h: 90 });
-  assert.deepStrictEqual(r.layers.da_acc.rect, { x: 366, y: 457, w: 90, h: 49 }, 'ACC box keeps the KOMBI aspect (114 x 62)');
+  assert.deepStrictEqual(r.layers.da_acc.rect, { x: 368, y: 456, w: 90, h: 49 }, 'ACC box keeps the KOMBI aspect (114 x 62)');
   assert.deepStrictEqual(px('da_steer', 45, 45), [120, 200, 0, 255], 'wheel scaled into the layer');
   assert.strictEqual(px('da_steer', 0, 0)[3], 0, 'transparent outside the picture');
   // every wheel state is drawn at the grey wheel's KOMBI size (60/89 of the box), centred: the
@@ -1050,11 +1050,11 @@ function testDaSymbolsScenarioAndLayout() {
   assert.strictEqual(px('da_steer', edge + 2, 45)[3], 255);
   assert.strictEqual(images.find((i) => i.ref === r.layers.da_steer.ref).target, 'panel');
 
-  // 2b. ECO PRO: ACC / wheel / arrows move to their "eco" place (default 110 px higher); back in comfort
+  // 2b. ECO PRO: ACC / wheel / arrows move to their "eco" place (tuned ECO PRO places); back in comfort
   const mEco = Object.assign({}, model, { telemetry: Object.assign({}, model.telemetry, { driveMode: 'eco' }) });
   r.render(mEco, s, 1025);
-  assert.deepStrictEqual(r.layers.da_steer.rect, { x: 477, y: 320, w: 90, h: 90 });
-  assert.deepStrictEqual(r.layers.da_acc.rect, { x: 366, y: 347, w: 90, h: 49 });
+  assert.deepStrictEqual(r.layers.da_steer.rect, { x: 477, y: 259, w: 90, h: 90 });
+  assert.deepStrictEqual(r.layers.da_acc.rect, { x: 366, y: 285, w: 90, h: 49 });
   const mCom = Object.assign({}, model, { telemetry: Object.assign({}, model.telemetry, { driveMode: 'comfort' }) });
   r.render(mCom, s, 1030);
   assert.deepStrictEqual(r.layers.da_steer.rect, { x: 477, y: 430, w: 90, h: 90 });

@@ -38,20 +38,18 @@ const DEFAULT_SOFT = 12;
  * COMFORT / SPORT / ADAPTIVE: ACC + DA+ wheel below the speed rule, the traffic
  * light above the speed-limit sign; lane departure off (the KOMBI's own telltale). */
 const DEFAULT_SYMBOLS = {
-    acc: { x: 366, y: 457, size: 49, on: true },
-    lc_left: { x: 453, y: 459, size: 36, on: true },
-    steer: { x: 477, y: 430, size: 90, on: true },
-    lc_right: { x: 562, y: 459, size: 36, on: true },
+    acc: { x: 368, y: 456, size: 49, on: true, eco: { x: 366, y: 285, size: 49 } },
+    lc_left: { x: 453, y: 459, size: 36, on: true, eco: { x: 453, y: 288, size: 36 } },
+    steer: { x: 477, y: 430, size: 90, on: true, eco: { x: 477, y: 259, size: 90 } },
+    lc_right: { x: 562, y: 459, size: 36, on: true, eco: { x: 562, y: 305, size: 36 } },
     /* "eco": where they sit in ECO PRO (the KOMBI moves them above the speed rule there) */
     lane: { x: 232, y: 148, size: 50, on: false },
     traffic_light: { x: 502, y: 485, size: 104, on: true },
 };
 /* ECO PRO places (x, y, size), default: 110 px higher. Symbols without one keep their place. */
-const ECO_DY = -110;
-['acc', 'lc_left', 'steer', 'lc_right'].forEach((k) => {
-    const d = DEFAULT_SYMBOLS[k];
-    d.eco = { x: d.x, y: d.y + ECO_DY, size: d.size };
-});
+/* ECO PRO places above (tuned on the reference car); a cutouts.json without "eco" for a moved
+ * symbol gets its standard place shifted by the typical ECO PRO offset */
+const ECO_DY = -171;
 
 function clampInt(v, lo, hi, def) {
     const n = Math.round(Number(v));
