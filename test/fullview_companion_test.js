@@ -983,6 +983,90 @@ function testOverlayRendererMaskCuts() {
   fs.rmSync(dataDir, { recursive: true, force: true });
 }
 
+function testDaSymbolsScenarioAndLayout() {
+  const builtJsDir = path.join(ROOT, 'dist', 'livecockpit', 'source', 'javascript');
+  const { OverlayRenderer } = require(path.join(builtJsDir, 'overlay_renderer.js'));
+  const { resolveUnits } = require(path.join(builtJsDir, 'units.js'));
+  const da = require(path.join(builtJsDir, 'da_symbols.js'));
+  const images = [];
+  class DaCR extends EventEmitter {
+    constructor() { super(); this._next = 1; this.targets = 'map:1088x480,panel:1920x720,hud:800x480'; this.hostLayers = true; this.hostMask = true; this.hostCuts = 6; this.renderState = true; }
+    connect() { this.emit('ready'); }
+    close() {}
+    image(o) { const ref = this._next++; images.push(Object.assign({ ref }, o)); return ref; }
+    effect() { return this._next++; }
+    pixels() { return true; }
+    set() {}
+    drop() {}
+    uniform() {}
+    host() {}
+    unhost() {}
+  }
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lc-da-'));
+  // stand-ins for the car's owner's-manual pictures (no BMW files in the repo)
+  const iconDir = path.join(dataDir, 'iba');
+  fs.mkdirSync(iconDir);
+  const { Canvas } = require(path.join(builtJsDir, 'kit', 'canvas.js'));
+  da.allIconIds().filter((id) => id !== '1876608').forEach((id) => {
+    const c = new Canvas(108, 108); c.clear([0, 0, 0, 0]); c.fillRect(20, 20, 68, 68, [80, 213, 0, 255]);
+    fs.writeFileSync(path.join(iconDir, id + '.png'), c.png());
+  });
+  const r = new OverlayRenderer({ ClusterRender: DaCR, allowPanel: true, dataDir, daIconDir: iconDir });
+  r.connect();
+  const model = { units: resolveUnits({ unitSystem: 'metric' }, {}), profile: { kind: 'ice', isPhev: false, isCold: false }, telemetry: { speedKmh: 62, gear: 3 }, efficiency: {} };
+  const s = { enabled: true, clusterSlotMode: 'panel_only', mapHostMode: 'fullview_dials' };
+  r.cr.emit('hosting', 'map', { state: 'live' });
+  const vis = (n) => Boolean(r.layers[n] && r.layers[n].visible);
+
+  // 1. no signals, no scenario: nothing drawn
+  r.render(model, s, 1000);
+  assert.deepStrictEqual(r.daSymbolsShown, []);
+
+  // 2. scenario file: DA+ with lane change left pending -> acc, steer, lane at their default places
+  fs.writeFileSync(path.join(dataDir, 'da-scenario.json'), JSON.stringify({ scenario: 'lc_left_pending' }));
+  r._daScenarioPoll = -Infinity;
+  r.render(model, s, 1020);
+  assert.deepStrictEqual(r.daSymbolsShown, ['acc:1585714', 'steer:1585721', 'lane:1449127']);
+  assert.ok(vis('da_acc') && vis('da_steer') && vis('da_lane') && !vis('da_traffic_light'));
+  assert.deepStrictEqual(r.layers.da_steer.rect, { x: 462, y: 246, w: 54, h: 54 });
+  const px = r.layers.da_steer.cv.d; const mid = (27 * 54 + 27) * 4;
+  assert.deepStrictEqual([px[mid], px[mid + 1], px[mid + 2], px[mid + 3]], [80, 213, 0, 255], 'picture scaled into the layer');
+  assert.strictEqual(px[3], 0, 'transparent outside the picture');
+  const steerImg = images.find((i) => i.ref === r.layers.da_steer.ref);
+  assert.strictEqual(steerImg.target, 'panel');
+
+  // 3. telemetry.da is used when there is no scenario; a moved/resized symbol follows cutouts.json
+  fs.unlinkSync(path.join(dataDir, 'da-scenario.json'));
+  fs.writeFileSync(path.join(dataDir, 'cutouts.json'), JSON.stringify({ cutouts: [], symbols: { traffic_light: { x: 700, y: 400, size: 60 }, lane: { on: false } } }));
+  r._daScenarioPoll = -Infinity; r.maskCutouts._lastPoll = -Infinity;
+  const m2 = Object.assign({}, model, { telemetry: Object.assign({}, model.telemetry, { da: { acc: 'ready', lane: 'active', trafficLight: 'red' } }) });
+  r.render(m2, s, 1040);
+  assert.deepStrictEqual(r.daSymbolsShown, ['acc:1585717', 'traffic_light:1876607']);
+  assert.deepStrictEqual(r.layers.da_traffic_light.rect, { x: 700, y: 400, w: 60, h: 60 });
+  assert.ok(!vis('da_lane'), 'a switched-off symbol is not drawn');
+
+  // 3b. a picture missing on the car (green light here): that symbol stays hidden
+  const m3 = Object.assign({}, m2, { telemetry: Object.assign({}, m2.telemetry, { da: { acc: 'ready', trafficLight: 'green' } }) });
+  r.render(m3, s, 1050);
+  assert.deepStrictEqual(r.daSymbolsShown, ['acc:1585717']);
+  assert.ok(!vis('da_traffic_light'));
+
+  // 4. map not hosted (native) -> symbols hidden
+  r.render(m2, Object.assign({}, s, { mapHostMode: 'native' }), 1060);
+  assert.deepStrictEqual(r.daSymbolsShown, []);
+  assert.ok(!vis('da_acc') && !vis('da_traffic_light'));
+
+  // 5. every scenario paints something sane
+  Object.keys(da.SCENARIOS).forEach((id) => {
+    const st = da.scenarioState(id);
+    Object.keys(da.SYMBOLS).forEach((sym) => { da.symbolKey(sym, st); });
+  });
+  assert.deepStrictEqual(da.normaliseState({ acc: 'bogus', laneChange: { dir: 'up' } }), { acc: 'off', steer: 'off', laneChange: null, lane: 'off', trafficLight: null });
+  assert.deepStrictEqual(da.symbolIcon('steer', da.scenarioState('lc_right')), { id: '1585720', mirror: true }, 'right = mirrored left arrow');
+  assert.deepStrictEqual(da.symbolIcon('steer', da.scenarioState('hands_on')), { id: '1449244' });
+  fs.rmSync(dataDir, { recursive: true, force: true });
+}
+
 function main() {
   const tests = [
     testBuildCockpitProfileDisablesPodsOnly,
@@ -992,6 +1076,7 @@ function main() {
     testSharesBmwFontsReadablyAndRemovesThem,
     testOverlayRendererFullviewMapHost,
     testOverlayRendererMaskCuts,
+    testDaSymbolsScenarioAndLayout,
     testClusterWidgetPlateToggles,
     testAppRequiresAndSchema2Catalog,
     testFullviewUpstreamPatcherAndExtraCatalog,

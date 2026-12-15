@@ -13,7 +13,11 @@
  * changes (checked at most every POLL_MS).
  *
  *   { "version": 1, "soft": 12,
- *     "cutouts": [ { "id": "mlogo", "label": "M-Logo", "x": 810, "y": 60, "w": 300, "h": 100, "on": true } ] }
+ *     "cutouts": [ { "id": "mlogo", "label": "M-Logo", "x": 810, "y": 60, "w": 300, "h": 100, "on": true } ],
+ *     "symbols": { "acc": { "x": 400, "y": 252, "size": 44, "on": true }, ... } }
+ *
+ * "symbols" places LiveCockpit's own driving-assistant symbols (da_symbols.js);
+ * x, y top-left in 1920x720 target pixels, size = height in px.
  */
 const fs = require('fs');
 const path = require('path');
@@ -31,6 +35,16 @@ const DEFAULT_CUTOUTS = [
     { id: 'mlogo', label: 'M-Logo', x: 810, y: 60, w: 300, h: 100, on: true }
 ];
 const DEFAULT_SOFT = 12;
+
+/* Where the KOMBI draws them in its own layout: ACC + steering wheel left above
+ * the digital speed, the lane symbol inside the speedometer near "140", the
+ * traffic light above the speed-limit sign. A first guess; tune with the tuner. */
+const DEFAULT_SYMBOLS = {
+    acc: { x: 404, y: 246, size: 54, on: true },
+    steer: { x: 462, y: 246, size: 54, on: true },
+    lane: { x: 232, y: 148, size: 50, on: true },
+    traffic_light: { x: 596, y: 486, size: 64, on: true },
+};
 
 function clampInt(v, lo, hi, def) {
     const n = Math.round(Number(v));
@@ -62,7 +76,31 @@ function parseConfig(text) {
         const c = sanitizeCut(list[i]);
         if (c) cuts.push(c);
     }
-    return { cutouts: cuts, soft: clampInt(j && j.soft, 0, 64, DEFAULT_SOFT) };
+    return { cutouts: cuts, soft: clampInt(j && j.soft, 0, 64, DEFAULT_SOFT), symbols: parseSymbols(j && j.symbols) };
+}
+
+function defaultSymbols() {
+    const out = {};
+    Object.keys(DEFAULT_SYMBOLS).forEach((k) => { out[k] = Object.assign({}, DEFAULT_SYMBOLS[k]); });
+    return out;
+}
+
+/* Known ids only; anything missing keeps its default. */
+function parseSymbols(s) {
+    const out = defaultSymbols();
+    if (!s || typeof s !== 'object') return out;
+    Object.keys(out).forEach((k) => {
+        const v = s[k];
+        if (!v || typeof v !== 'object') return;
+        const d = out[k];
+        out[k] = {
+            x: clampInt(v.x, 0, TARGET_W - 1, d.x),
+            y: clampInt(v.y, 0, TARGET_H - 1, d.y),
+            size: clampInt(v.size, 12, 240, d.size),
+            on: v.on !== false,
+        };
+    });
+    return out;
 }
 
 class MaskCutouts {
@@ -72,6 +110,8 @@ class MaskCutouts {
         this.file = o.file || (o.dataDir ? path.join(o.dataDir, FILE) : null);
         this.cutouts = DEFAULT_CUTOUTS.map((c) => Object.assign({}, c));
         this.soft = DEFAULT_SOFT;
+        this.symbols = defaultSymbols();
+        this.version = 0;   /* bumps on every (re)load, so users can tell the config changed */
         this.source = 'default';
         this._mtime = -1;
         this._lastPoll = -Infinity;
@@ -90,14 +130,18 @@ class MaskCutouts {
             if (this.source !== 'default') this._log('cutouts: ' + this.file + ' gone, back to defaults');
             this.cutouts = DEFAULT_CUTOUTS.map((c) => Object.assign({}, c));
             this.soft = DEFAULT_SOFT;
+            this.symbols = defaultSymbols();
             this.source = 'default';
+            this.version++;
             return;
         }
         try {
             const cfg = parseConfig(fs.readFileSync(this.file, 'utf8'));
             this.cutouts = cfg.cutouts;
             this.soft = cfg.soft;
+            this.symbols = cfg.symbols;
             this.source = 'file';
+            this.version++;
             this._log('cutouts: loaded ' + cfg.cutouts.length + ' from ' + this.file + ' (' + this.text(true) + ', soft ' + cfg.soft + ')');
         } catch (e) {
             this._log('cutouts: ignoring ' + this.file + ': ' + e.message);
@@ -122,4 +166,4 @@ class MaskCutouts {
     }
 }
 
-module.exports = { MaskCutouts, parseConfig, DEFAULT_CUTOUTS, DEFAULT_SOFT, MAX_CUTS, FILE };
+module.exports = { MaskCutouts, parseConfig, defaultSymbols, DEFAULT_CUTOUTS, DEFAULT_SOFT, DEFAULT_SYMBOLS, MAX_CUTS, FILE };

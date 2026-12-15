@@ -21,12 +21,19 @@ const { spawn } = require('child_process');
 
 const ROOT = path.resolve(__dirname, '..', '..');
 const { MASK_VIDEO_SHADERS_CPP } = require(path.join(ROOT, 'native', 'fullview-patch.js'));
-const { parseConfig, DEFAULT_CUTOUTS, DEFAULT_SOFT, MAX_CUTS } = require(path.join(ROOT, 'apps', 'livecockpit', 'mask_cutouts.js'));
+const { parseConfig, defaultSymbols, DEFAULT_CUTOUTS, DEFAULT_SOFT, MAX_CUTS } = require(path.join(ROOT, 'apps', 'livecockpit', 'mask_cutouts.js'));
+const daSymbols = require(path.join(ROOT, 'apps', 'livecockpit', 'da_symbols.js'));
+const { Canvas } = require(path.join(ROOT, 'vendor', 'cauliflowermossgrape-idrive7-apps', 'kit', 'runtime', 'canvas.js'));
 
 const LOCAL_FILE = path.join(__dirname, 'cutouts.local.json');
+/* the car's owner's-manual pictures, pulled once per PC (gitignored: BMW's files stay off the repo) */
+const ICON_DIR = path.join(__dirname, 'iba-icons');
+const icons = new daSymbols.IconSource({ dir: ICON_DIR });
+function iconsMissing() { return daSymbols.allIconIds().filter((id) => !fs.existsSync(path.join(ICON_DIR, id + '.png'))); }
 const HU_HOST = process.env.LC_HU_HOST || '169.254.68.60';
 const HU_FILE = process.env.LC_HU_FILE || '/var/opt/public/oap/oap_12241/data/cutouts.json';
 const HU_LOG = '/var/opt/public/oap/oap_12241/data/livecockpit.log';
+const HU_SCENARIO = path.posix.join(path.posix.dirname(HU_FILE), 'da-scenario.json');
 const KEY_CANDIDATES = [
     path.join(os.homedir(), 'Desktop', 'MGU-SSH', 'data', 'assets', '05_SSH_ROOT_KEY.pem'),
     path.join(os.homedir(), 'Downloads', 'MGU', 'ssh', 'data', 'assets', '05_SSH_ROOT_KEY.pem')
@@ -53,13 +60,13 @@ function maskShaders() {
 }
 
 function defaultConfig() {
-    return { version: 1, soft: DEFAULT_SOFT, cutouts: DEFAULT_CUTOUTS.map((c) => Object.assign({}, c)) };
+    return { version: 1, soft: DEFAULT_SOFT, cutouts: DEFAULT_CUTOUTS.map((c) => Object.assign({}, c)), symbols: defaultSymbols() };
 }
 
 /* Normalised text as the app reads it (refuses anything the app would drop). */
 function normalise(body) {
     const cfg = parseConfig(body);
-    return JSON.stringify({ version: 1, soft: cfg.soft, cutouts: cfg.cutouts }, null, 2) + '\n';
+    return JSON.stringify({ version: 1, soft: cfg.soft, cutouts: cfg.cutouts, symbols: cfg.symbols }, null, 2) + '\n';
 }
 
 function ssh(remoteCmd, stdinText, timeoutMs) {
@@ -121,7 +128,59 @@ const server = http.createServer(async (req, res) => {
         if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/index.html')) {
             send(res, 200, 'text/html; charset=utf-8', fs.readFileSync(path.join(__dirname, 'index.html')));
         } else if (req.method === 'GET' && url.pathname === '/api/info') {
-            json(res, 200, { shaders: maskShaders(), maxCuts: MAX_CUTS, host: HU_HOST, file: HU_FILE, key: keyPath() ? path.basename(keyPath()) : '' });
+            const scenarios = {};
+            Object.keys(daSymbols.SCENARIOS).forEach((k) => { scenarios[k] = daSymbols.SCENARIOS[k].label; });
+            json(res, 200, { shaders: maskShaders(), maxCuts: MAX_CUTS, host: HU_HOST, file: HU_FILE, key: keyPath() ? path.basename(keyPath()) : '',
+                symbols: daSymbols.SYMBOLS, scenarios, iconsMissing: iconsMissing().length });
+        } else if (req.method === 'POST' && url.pathname === '/api/car/icons') {
+            /* copies the symbol pictures from the car's owner's manual (tar over ssh) */
+            const ids = daSymbols.allIconIds();
+            const r = await new Promise((resolve) => {
+                const key = keyPath();
+                if (!key) { resolve({ ok: false, err: 'kein SSH-Key gefunden' }); return; }
+                const p = spawn('ssh', ['-i', key, '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=5', '-o', 'StrictHostKeyChecking=accept-new', 'root@' + HU_HOST,
+                    "cd '" + daSymbols.ICON_DIR + "' && tar cf - " + ids.map((id) => id + '.png').join(' ')], { windowsHide: true });
+                const chunks = []; let err = '';
+                const timer = setTimeout(() => p.kill(), 30000);
+                p.stdout.on('data', (d) => chunks.push(d));
+                p.stderr.on('data', (d) => { err += d; });
+                p.on('error', (e) => { clearTimeout(timer); resolve({ ok: false, err: e.message }); });
+                p.on('close', () => { clearTimeout(timer); resolve({ ok: true, tar: Buffer.concat(chunks), err: err.trim() }); });
+            });
+            if (!r.ok) { json(res, 502, r); return; }
+            try { fs.mkdirSync(ICON_DIR); } catch (e) { if (e.code !== 'EEXIST') throw e; }
+            let n = 0;   // plain ustar: 512-byte header, name @0, octal size @124
+            for (let off = 0; off + 512 <= r.tar.length;) {
+                const name = r.tar.toString('latin1', off, off + 100).replace(/\0.*$/, '');
+                if (!name) break;
+                const size = parseInt(r.tar.toString('latin1', off + 124, off + 136).replace(/\0.*$/, '').trim(), 8) || 0;
+                const base = path.basename(name);
+                if (/^\d{4,10}\.png$/.test(base) && ids.indexOf(base.slice(0, -4)) >= 0) {
+                    fs.writeFileSync(path.join(ICON_DIR, base), r.tar.slice(off + 512, off + 512 + size)); n++;
+                }
+                off += 512 + Math.ceil(size / 512) * 512;
+            }
+            icons._cache = {};
+            json(res, 200, { ok: n > 0, copied: n, missing: iconsMissing(), err: n ? '' : (r.err || 'keine Bilder empfangen') });
+        } else if (req.method === 'GET' && url.pathname === '/api/symbol.png') {
+            /* the symbol exactly as the app paints it (same da_symbols.js + kit Canvas) */
+            const id = url.searchParams.get('id');
+            if (!daSymbols.SYMBOLS[id]) { send(res, 404, 'text/plain', 'unknown symbol'); return; }
+            const st = daSymbols.scenarioState(url.searchParams.get('scenario'));
+            const sz = daSymbols.symbolSize(id, Math.min(240, Math.max(12, Number(url.searchParams.get('size')) || 48)));
+            const cv = new Canvas(sz.w, sz.h);
+            if (!daSymbols.paintSymbol(cv, id, st, icons)) { res.writeHead(204, { 'Cache-Control': 'no-store' }); res.end(); return; }
+            send(res, 200, 'image/png', cv.png());
+        } else if (req.method === 'POST' && url.pathname === '/api/car/scenario') {
+            const j = JSON.parse((await readBody(req)) || '{}');
+            const id = j.scenario;
+            let r;
+            if (id && daSymbols.SCENARIOS[id]) {
+                r = await ssh("cat > '" + HU_SCENARIO + ".tmp' && mv '" + HU_SCENARIO + ".tmp' '" + HU_SCENARIO + "' && echo ok", JSON.stringify({ scenario: id }) + '\n', 15000);
+            } else {
+                r = await ssh("rm -f '" + HU_SCENARIO + "' && echo ok", '', 15000);
+            }
+            json(res, 200, { ok: r.ok && /ok/.test(r.out), err: r.err });
         } else if (req.method === 'GET' && url.pathname === '/api/config') {
             let text;
             try { text = normalise(fs.readFileSync(LOCAL_FILE, 'utf8')); } catch (e) { text = JSON.stringify(defaultConfig()); }
@@ -138,7 +197,7 @@ const server = http.createServer(async (req, res) => {
             if (!r.ok) { json(res, 502, { ok: false, err: r.err }); return; }
             json(res, 200, { ok: true, config: JSON.parse(normalise(r.out)) });
         } else if (req.method === 'GET' && url.pathname === '/api/car/log') {
-            const r = await ssh("tail -n 400 '" + HU_LOG + "' | grep -i -E 'cutouts|refused|hostCuts|cluster-render ready' | tail -n 30", '', 15000);
+            const r = await ssh("tail -n 400 '" + HU_LOG + "' | grep -i -E 'cutouts|refused|hostCuts|cluster-render ready|da symbols' | tail -n 30", '', 15000);
             json(res, r.ok || r.out ? 200 : 502, { ok: r.ok, out: r.out, err: r.err });
         } else {
             send(res, 404, 'text/plain', 'not found');

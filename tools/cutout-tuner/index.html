@@ -54,6 +54,22 @@
 </div>
 
 <aside>
+  <h2>Situation</h2>
+  <div class="row">
+    <select id="scenario" style="flex:1"></select>
+  </div>
+  <div class="row">
+    <label><input type="checkbox" id="carScenario"> Situation am Auto anzeigen</label>
+  </div>
+  <p class="muted" id="scenarioNote">Am Auto wird die gewählte Situation statt der echten Signale gezeigt, bis du den Haken entfernst.</p>
+  <div class="row">
+    <button id="pullIcons">Original-Symbole vom Auto laden</button>
+  </div>
+  <p class="muted" id="iconNote">Die Symbole stammen aus der Betriebsanleitung im Auto und werden nur lokal gespeichert.</p>
+
+  <h2>Symbole</h2>
+  <div id="syms"></div>
+
   <h2>Ausschnitte</h2>
   <div id="cuts"></div>
   <div class="row">
@@ -128,6 +144,10 @@ const state = {
   cfg: { version: 1, soft: 12, cutouts: [] },
   maxCuts: 6,
   sel: -1,
+  selSym: null,        // selected symbol id
+  symMeta: {},         // da_symbols SYMBOLS (aspect, label)
+  scenario: 'da_plus',
+  symImgs: {},         // 'id|scenario|size' -> Image | 'none' | 'loading'
   photos: [],          // { id, name, img, tex, opacity, visible, pins:[{px,py,x,y}], H, Hinv }
   alignId: null,
   view: { x: -240, y: -180, w: 2400 },
@@ -389,6 +409,27 @@ function drawOverlay() {
     ov.fillText((c.label || c.id || 'Ausschnitt') + (on ? '' : ' (aus)'), X(c.x) + 3 * dpr, Y(c.y) - 4 * dpr);
     if (sel) for (const [hx, hy] of handles(c)) ov.fillRect(X(hx) - 4 * dpr, Y(hy) - 4 * dpr, 8 * dpr, 8 * dpr);
   });
+  // LiveCockpit's own symbols, as the app paints them for the chosen situation
+  for (const id of Object.keys(state.symMeta)) {
+    const c = state.cfg.symbols && state.cfg.symbols[id];
+    if (!c) continue;
+    const b = symBox(id), img = symImage(id, c.size), sel = state.selSym === id;
+    if (c.on !== false && img && img !== 'none' && img !== 'loading') {
+      ov.imageSmoothingEnabled = true;
+      ov.drawImage(img, X(b.x), Y(b.y), b.w * s, b.h * s);
+    }
+    const shown = c.on !== false && img && img !== 'none';
+    ov.strokeStyle = sel ? '#4bbaf6' : (shown ? 'rgba(80,213,0,0.55)' : 'rgba(139,155,171,0.45)');
+    ov.lineWidth = (sel ? 2 : 1) * dpr;
+    ov.setLineDash(shown ? [] : [3 * dpr, 4 * dpr]);
+    ov.strokeRect(X(b.x), Y(b.y), b.w * s, b.h * s);
+    ov.setLineDash([]);
+    if (sel || !shown) {
+      ov.fillStyle = ov.strokeStyle;
+      ov.fillText(state.symMeta[id].label + (c.on === false ? ' (aus)' : shown ? '' : ' (in dieser Situation leer)'), X(b.x), Y(b.y + b.h) + 14 * dpr);
+    }
+    if (sel) ov.fillRect(X(b.x + b.w) - 5 * dpr, Y(b.y + b.h) - 5 * dpr, 10 * dpr, 10 * dpr);
+  }
   // alignment pins
   const p = state.photos.find((q) => q.id === state.alignId);
   if (p) {
@@ -421,6 +462,16 @@ function hitTest(w) {
     const i = p.pins.findIndex((q) => Math.hypot(q.x - w[0], q.y - w[1]) < tol * 1.4);
     if (i >= 0) return { kind: 'pin', photo: p, i };
   }
+  // symbols are drawn on top of the cuts: test them first
+  if (state.selSym) {
+    const b = symBox(state.selSym);
+    if (Math.abs(b.x + b.w - w[0]) < tol * 1.8 && Math.abs(b.y + b.h - w[1]) < tol * 1.8) return { kind: 'symresize', id: state.selSym };
+  }
+  for (const id of Object.keys(state.symMeta).reverse()) {
+    if (!state.cfg.symbols || !state.cfg.symbols[id]) continue;
+    const b = symBox(id);
+    if (w[0] >= b.x && w[0] <= b.x + b.w && w[1] >= b.y && w[1] <= b.y + b.h) return { kind: 'symmove', id };
+  }
   if (state.sel >= 0) {
     const c = state.cfg.cutouts[state.sel];
     const hs = handles(c);
@@ -440,11 +491,14 @@ ovEl.addEventListener('pointerdown', (e) => {
   const w = toWorld(e);
   if (e.button === 1 || e.button === 2) { drag = { kind: 'pan', sx: e.clientX, sy: e.clientY, v: Object.assign({}, state.view) }; return; }
   const h = hitTest(w);
-  if (!h) { state.sel = -1; renderList(); draw(); return; }
+  if (!h) { state.sel = -1; state.selSym = null; renderList(); renderSyms(); draw(); return; }
   if (h.kind === 'pin') {
     drag = { kind: e.altKey ? 'anchor' : 'pin', photo: h.photo, i: h.i };
+  } else if (h.kind === 'symmove' || h.kind === 'symresize') {
+    state.selSym = h.id; state.sel = -1; renderList(); renderSyms();
+    drag = { kind: h.kind, id: h.id, w0: w, c0: Object.assign({}, state.cfg.symbols[h.id]) };
   } else {
-    state.sel = h.i; renderList();
+    state.sel = h.i; state.selSym = null; renderList(); renderSyms();
     const c = state.cfg.cutouts[h.i];
     drag = { kind: h.kind, i: h.i, edges: h.edges, w0: w, c0: Object.assign({}, c) };
   }
@@ -455,7 +509,15 @@ ovEl.addEventListener('pointermove', (e) => {
   $('pos').textContent = 'x ' + Math.round(w[0]) + ', y ' + Math.round(w[1]);
   if (!drag) {
     const h = hitTest(w);
-    ovEl.style.cursor = !h ? 'crosshair' : h.kind === 'pin' ? 'grab' : h.kind === 'move' ? 'move' : 'nwse-resize';
+    ovEl.style.cursor = !h ? 'crosshair' : h.kind === 'pin' ? 'grab' : (h.kind === 'move' || h.kind === 'symmove') ? 'move' : 'nwse-resize';
+    return;
+  }
+  if (drag.kind === 'symmove' || drag.kind === 'symresize') {
+    const c = state.cfg.symbols[drag.id], c0 = drag.c0;
+    const dx = Math.round(w[0] - drag.w0[0]), dy = Math.round(w[1] - drag.w0[1]);
+    if (drag.kind === 'symmove') { c.x = c0.x + dx; c.y = c0.y + dy; }
+    else c.size = c0.size + dy;
+    clampSym(c); syncSymFields(drag.id); changed(false); draw();
     return;
   }
   if (drag.kind === 'pan') {
@@ -488,7 +550,7 @@ ovEl.addEventListener('pointermove', (e) => {
 });
 ovEl.addEventListener('pointerup', () => {
   if (drag && (drag.kind === 'pin' || drag.kind === 'anchor')) storePhoto(drag.photo);
-  if (drag && (drag.kind === 'move' || drag.kind === 'resize')) changed(true);
+  if (drag && (drag.kind === 'move' || drag.kind === 'resize' || drag.kind === 'symmove' || drag.kind === 'symresize')) changed(true);
   drag = null;
 });
 ovEl.addEventListener('wheel', (e) => {
@@ -502,6 +564,12 @@ ovEl.addEventListener('wheel', (e) => {
 }, { passive: false });
 window.addEventListener('keydown', (e) => {
   if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+  if (state.selSym) {
+    const c = state.cfg.symbols[state.selSym], step = e.shiftKey ? 10 : 1;
+    const k = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[e.key];
+    if (k) { e.preventDefault(); c.x += k[0]; c.y += k[1]; clampSym(c); syncSymFields(state.selSym); changed(true); draw(); }
+    return;
+  }
   if (state.sel < 0) return;
   const c = state.cfg.cutouts[state.sel], step = e.shiftKey ? 10 : 1;
   const k = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[e.key];
@@ -529,7 +597,7 @@ function renderList() {
     d.querySelector('[data-k=on]').checked = c.on !== false;
     d.querySelector('[data-k=label]').value = c.label || '';
     for (const k of ['x', 'y', 'w', 'h']) d.querySelector(`[data-k=${k}]`).value = c[k];
-    d.addEventListener('click', () => { if (state.sel !== i) { state.sel = i; renderList(); draw(); } });
+    d.addEventListener('click', () => { if (state.sel !== i) { state.sel = i; state.selSym = null; renderList(); renderSyms(); draw(); } });
     d.querySelector('[data-k=on]').addEventListener('change', (e) => { c.on = e.target.checked; renderList(); changed(true); draw(); });
     d.querySelector('[data-k=label]').addEventListener('input', (e) => { c.label = e.target.value; changed(true); draw(); });
     for (const k of ['x', 'y', 'w', 'h']) d.querySelector(`[data-k=${k}]`).addEventListener('input', (e) => {
@@ -559,6 +627,91 @@ $('addCut').addEventListener('click', () => {
 $('soft').addEventListener('input', (e) => { state.cfg.soft = Number(e.target.value); $('softVal').textContent = state.cfg.soft + ' px'; changed(true); draw(); });
 for (const id of ['mapOpacity', 'feather', 'day', 'showGrid']) $(id).addEventListener('input', draw);
 $('resetView').addEventListener('click', () => { resetView(); draw(); });
+
+// ---------- driving-assistant symbols ----------
+function symBox(id) {
+  const c = state.cfg.symbols[id], m = state.symMeta[id] || {};
+  const h = Math.max(8, Math.round(c.size));
+  return { x: c.x, y: c.y, w: Math.max(4, Math.round(h * (m.aspect || 1))), h };
+}
+function clampSym(c) {
+  c.size = Math.max(12, Math.min(240, Math.round(c.size)));
+  c.x = Math.max(0, Math.min(TW - 1, Math.round(c.x))); c.y = Math.max(0, Math.min(TH - 1, Math.round(c.y)));
+}
+/* The app's own rendering of the symbol (server: da_symbols.js + kit Canvas), cached. */
+function symImage(id, size) {
+  const key = id + '|' + state.scenario + '|' + Math.round(size);
+  const hit = state.symImgs[key];
+  if (hit) return hit;
+  state.symImgs[key] = 'loading';
+  fetch('/api/symbol.png?id=' + encodeURIComponent(id) + '&scenario=' + encodeURIComponent(state.scenario) + '&size=' + Math.round(size))
+    .then((r) => (r.status === 204 ? null : r.blob()))
+    .then((b) => {
+      if (!b) { state.symImgs[key] = 'none'; draw(); return; }
+      const img = new Image();
+      img.onload = () => { state.symImgs[key] = img; draw(); };
+      img.src = URL.createObjectURL(b);
+    })
+    .catch(() => { delete state.symImgs[key]; });
+  return 'loading';
+}
+function renderSyms() {
+  const box = $('syms'); box.innerHTML = '';
+  for (const id of Object.keys(state.symMeta)) {
+    const c = state.cfg.symbols[id];
+    if (!c) continue;
+    const d = document.createElement('div');
+    d.className = 'cut' + (state.selSym === id ? ' sel' : '');
+    d.innerHTML = `<div class="row"><input type="checkbox" data-k="on"><span class="name">${escapeHtml(state.symMeta[id].label)}</span></div>
+      <div class="row"><label>x <input type="number" data-k="x"></label><label>y <input type="number" data-k="y"></label>
+      <label>Größe <input type="number" data-k="size"></label></div>`;
+    d.querySelector('[data-k=on]').checked = c.on !== false;
+    for (const k of ['x', 'y', 'size']) d.querySelector(`[data-k=${k}]`).value = c[k];
+    d.addEventListener('click', () => { if (state.selSym !== id) { state.selSym = id; state.sel = -1; renderList(); renderSyms(); draw(); } });
+    d.querySelector('[data-k=on]').addEventListener('change', (e) => { c.on = e.target.checked; changed(true); draw(); });
+    for (const k of ['x', 'y', 'size']) d.querySelector(`[data-k=${k}]`).addEventListener('input', (e) => {
+      const v = Number(e.target.value); if (!Number.isFinite(v)) return;
+      c[k] = v; clampSym(c); changed(true); draw();
+    });
+    box.appendChild(d);
+  }
+  $('selInfo').textContent = state.selSym ? state.symMeta[state.selSym].label : (state.sel >= 0 ? (state.cfg.cutouts[state.sel].label || 'Ausschnitt') : '');
+}
+function syncSymFields(id) {
+  const ids = Object.keys(state.symMeta).filter((k) => state.cfg.symbols[k]);
+  const d = $('syms').children[ids.indexOf(id)]; if (!d) return;
+  const c = state.cfg.symbols[id];
+  for (const k of ['x', 'y', 'size']) { const el = d.querySelector(`[data-k=${k}]`); if (el && document.activeElement !== el) el.value = c[k]; }
+}
+async function pushScenario() {
+  const want = $('carScenario').checked ? state.scenario : null;
+  setCar(want ? 'Situation senden …' : 'Situation aus …');
+  try {
+    const r = await fetch('/api/car/scenario', { method: 'POST', body: JSON.stringify({ scenario: want }) }).then((x) => x.json());
+    r.ok ? setCar(want ? 'zeigt Situation' : 'echte Signale', 'ok') : setCar('Fehler', 'bad');
+    if (!r.ok) $('carState').title = r.err || '';
+  } catch (e) { setCar('Fehler', 'bad'); $('carState').title = e.message; }
+}
+$('scenario').addEventListener('change', (e) => {
+  state.scenario = e.target.value;
+  try { localStorage.setItem('cutoutTuner.scenario', state.scenario); } catch (err) {}
+  if ($('carScenario').checked) pushScenario();
+  draw();
+});
+$('carScenario').addEventListener('change', pushScenario);
+function iconNote(missing) {
+  $('iconNote').textContent = missing
+    ? missing + ' Symbol-Bilder fehlen noch. Laptop per ENET ans Auto und „Original-Symbole vom Auto laden“ drücken.'
+    : 'Original-Symbole geladen. Sie liegen nur lokal auf dem PC, nicht im Git.';
+}
+$('pullIcons').addEventListener('click', async () => {
+  setCar('Symbole laden …');
+  try {
+    const r = await fetch('/api/car/icons', { method: 'POST' }).then((x) => x.json());
+    if (r.ok) { setCar(r.copied + ' Symbole', 'ok'); state.symImgs = {}; iconNote(r.missing.length); draw(); }
+    else { setCar('Fehler', 'bad'); $('carState').title = r.err || ''; }
+  } catch (e) { setCar('Fehler', 'bad'); $('carState').title = e.message; }
+});
 
 // ---------- photos ----------
 function newPins(img) {
@@ -608,7 +761,7 @@ $('photoFile').addEventListener('change', async (e) => {
 });
 
 // ---------- config: save / import / export / car ----------
-function cfgText() { return JSON.stringify({ version: 1, soft: state.cfg.soft, cutouts: state.cfg.cutouts }, null, 2); }
+function cfgText() { return JSON.stringify({ version: 1, soft: state.cfg.soft, cutouts: state.cfg.cutouts, symbols: state.cfg.symbols }, null, 2); }
 let pushTimer = null, dirty = false;
 function changed(final) {
   dirty = true;
@@ -634,7 +787,7 @@ $('pull').addEventListener('click', async () => {
     const r = await fetch('/api/car/pull').then((x) => x.json());
     if (!r.ok) throw new Error(r.err || 'Fehler');
     if (!r.config.cutouts.length && !confirm('Am Auto ist keine cutouts.json (App nutzt die Standardwerte). Trotzdem übernehmen?')) { setCar('geladen (nicht übernommen)'); return; }
-    state.cfg = r.config; state.sel = -1; renderList(); draw(); setCar('geladen', 'ok');
+    state.cfg = r.config; state.sel = -1; state.selSym = null; renderList(); renderSyms(); draw(); setCar('geladen', 'ok');
   } catch (e) { setCar('Fehler', 'bad'); $('carState').title = e.message; }
 });
 $('showLog').addEventListener('click', async () => {
@@ -660,9 +813,11 @@ $('importFile').addEventListener('change', async (e) => {
   try {
     const j = JSON.parse(await f.text());
     if (!Array.isArray(j.cutouts)) throw new Error('keine "cutouts"-Liste');
-    state.cfg = { version: 1, soft: Number.isFinite(j.soft) ? j.soft : 12, cutouts: j.cutouts.map((c) => Object.assign({ on: true }, c)) };
+    const syms = state.cfg.symbols;
+    state.cfg = { version: 1, soft: Number.isFinite(j.soft) ? j.soft : 12, cutouts: j.cutouts.map((c) => Object.assign({ on: true }, c)), symbols: syms };
     state.cfg.cutouts.forEach(clampCut);
-    state.sel = -1; renderList(); changed(true); draw();
+    if (j.symbols && typeof j.symbols === 'object') for (const id of Object.keys(syms)) if (j.symbols[id]) { Object.assign(syms[id], j.symbols[id]); clampSym(syms[id]); }
+    state.sel = -1; state.selSym = null; renderList(); renderSyms(); changed(true); draw();
   } catch (err) { $('hint').textContent = 'Import: ' + err.message; }
   e.target.value = '';
 });
@@ -676,9 +831,19 @@ window.addEventListener('beforeunload', (e) => { if (dirty) { e.preventDefault()
   state.maxCuts = info.maxCuts || 6;
   $('carInfo').textContent = 'root@' + info.host + (info.key ? ' · Key ' + info.key : ' · kein SSH-Key gefunden');
   initGL(info.shaders);
+  state.symMeta = info.symbols || {};
+  iconNote(info.iconsMissing || 0);
+  const sel = $('scenario');
+  for (const [id, label] of Object.entries(info.scenarios || {})) {
+    const o = document.createElement('option'); o.value = id; o.textContent = label; sel.appendChild(o);
+  }
+  try { const saved = localStorage.getItem('cutoutTuner.scenario'); if (saved && info.scenarios[saved]) state.scenario = saved; } catch (e) {}
+  sel.value = state.scenario;
   state.cfg = await fetch('/api/config').then((r) => r.json());
   state.cfg.cutouts.forEach((c) => { if (c.on === undefined) c.on = true; });
+  state.cfg.symbols = state.cfg.symbols || {};
   renderList();
+  renderSyms();
   await idb.open();
   for (const rec of await idb.all()) { try { await addPhoto(rec); } catch (e) {} }
   draw();

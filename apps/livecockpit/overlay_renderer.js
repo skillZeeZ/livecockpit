@@ -41,6 +41,11 @@ const { drawArrow } = require('./redline_hud_nav');
 const { metres } = require('./redline_nav');
 const { buildStockBackdrop } = require('./image_decode');
 const { MaskCutouts } = require('./mask_cutouts');
+const daSymbols = require('./da_symbols');
+
+/* <dataDir>/da-scenario.json: { "scenario": "<da_symbols SCENARIOS id>" } shows that
+ * test situation on the car (written by the PC cutout tuner); delete it to go back. */
+const DA_SCENARIO_FILE = 'da-scenario.json';
 const { COVER_SIDE, computeTitleMarquee, resolveRightWidgetPage } = require('./media_tracker');
 const { computeIceBatteryCharge } = require('./signals');
 const { LayoutStore, resolveWidgetRect } = require('./layout_config');
@@ -1000,6 +1005,11 @@ class OverlayRenderer {
         this.log = o.log || { info: () => {}, warn: () => {}, error: () => {} };
         installStockBmwFonts(fontsMod, { cacheDir: o.dataDir, fontDir: o.fontDir, log: this.log });
         this.maskCutouts = new MaskCutouts({ dataDir: o.dataDir, file: o.cutoutsFile, log: this.log });
+        this.daScenarioFile = o.dataDir ? path.join(o.dataDir, DA_SCENARIO_FILE) : null;
+        this.daIcons = new daSymbols.IconSource({ dir: o.daIconDir, log: this.log });
+        this._daScenario = null;
+        this._daScenarioMtime = -1;
+        this._daScenarioPoll = -Infinity;
         this.socketPath = o.socketPath || process.env.COCKPIT_PLUS_SOCKET || process.env.CLUSTER_METRICS_SOCKET || process.env.HUD_CLUSTER_SOCKET || DEFAULT_PATH;
         this.confDir = o.confDir || process.env.CLUSTER_RENDER_CONF_DIR || DEFAULT_CONF_DIR;
         this.crStatusPath = o.crStatusPath || process.env.CLUSTER_RENDER_STATUS_PATH || DEFAULT_CR_STATUS;
@@ -1288,6 +1298,68 @@ class OverlayRenderer {
         return entry;
     }
 
+    /* The test scenario file (tuner), re-read at most every second. */
+    _readDaScenario() {
+        const nowMs = Date.now();
+        if (!this.daScenarioFile || nowMs - this._daScenarioPoll < 1000) return this._daScenario;
+        this._daScenarioPoll = nowMs;
+        let st = null;
+        try { st = fs.statSync(this.daScenarioFile); } catch (e) { st = null; }
+        const mtime = st ? st.mtimeMs : 0;
+        if (mtime === this._daScenarioMtime) return this._daScenario;
+        this._daScenarioMtime = mtime;
+        this._daScenario = null;
+        if (st) {
+            try {
+                const j = JSON.parse(fs.readFileSync(this.daScenarioFile, 'utf8'));
+                if (j && daSymbols.SCENARIOS[j.scenario]) this._daScenario = daSymbols.scenarioState(j.scenario);
+                else if (j && j.state) this._daScenario = daSymbols.normaliseState(j.state);
+                this.log.info('da symbols: test scenario ' + (j && (j.scenario || 'custom')) + ' from ' + this.daScenarioFile);
+            } catch (e) {
+                this.log.warn('da symbols: ignoring ' + this.daScenarioFile + ': ' + e.message);
+            }
+        } else {
+            this.log.info('da symbols: test scenario off');
+        }
+        return this._daScenario;
+    }
+
+    /* Driving-assistant state: a test scenario wins, else telemetry.da (from the car's
+     * signals once wired up), else nothing. */
+    _daState(t) {
+        const sc = this._readDaScenario();
+        if (sc) return sc;
+        return t && t.da ? daSymbols.normaliseState(t.da) : null;
+    }
+
+    /* LiveCockpit's own driving-assistant symbols over the hosted map (the KOMBI's are under it). */
+    _renderDaSymbols(t, allowed) {
+        const da = allowed ? this._daState(t) : null;
+        const syms = this.maskCutouts.symbols || {};
+        const ids = Object.keys(daSymbols.SYMBOLS);
+        const shown = [];
+        for (let i = 0; i < ids.length; i++) {
+            const id = ids[i], name = 'da_' + id, cfg = syms[id];
+            if (!da || !cfg || cfg.on === false || !daSymbols.symbolShown(id, da)) {
+                this._setVisible(name, false);
+                continue;
+            }
+            const sz = daSymbols.symbolSize(id, cfg.size);
+            const l = this._ensureOrLocal(name, { target: 'panel', klass: 'overlay', x: cfg.x, y: cfg.y, w: sz.w, h: sz.h, visible: true, z: 14 });
+            if (!l) continue;
+            const key = daSymbols.symbolKey(id, da);
+            if (l.daKey !== key) {
+                l.daPainted = daSymbols.paintSymbol(l.cv, id, da, this.daIcons);
+                l.daKey = key;
+                if (l.daPainted) this._upload(name, true);
+            }
+            if (!l.daPainted) { this._setVisible(name, false); continue; }
+            this._setVisible(name, true);
+            shown.push(id + ':' + key);
+        }
+        this.daSymbolsShown = shown;
+    }
+
     _setVisible(name, vis) {
         const l = this.layers[name];
         if (!l) return;
@@ -1510,6 +1582,8 @@ class OverlayRenderer {
         const wantHostMode = (panelAllowed && !isOuterOnlyMode) ? rawMapMode : 'native';
         this._syncMapHost(wantHostMode, s.mapBezelFeather || 'standard', false, panelAllowed && !isOuterOnlyMode, s.mapBezelFeatherCustomPx, s.showMLogo !== false);
         this._syncNativeMapZoom(s.nativeMapZoom);
+        this.maskCutouts.poll(Date.now());
+        this._renderDaSymbols(t, panelAllowed && !isOuterOnlyMode && this.hostModeActive !== 'native');
 
         let hudYieldedToNav = false;
         let hudYieldReason = '';
