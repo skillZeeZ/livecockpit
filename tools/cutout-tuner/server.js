@@ -28,7 +28,7 @@ const { Canvas } = require(path.join(ROOT, 'vendor', 'cauliflowermossgrape-idriv
 const LOCAL_FILE = path.join(__dirname, 'cutouts.local.json');
 /* the car's owner's-manual pictures, pulled once per PC (gitignored: BMW's files stay off the repo) */
 const ICON_DIR = path.join(__dirname, 'iba-icons');
-const icons = new daSymbols.IconSource({ dir: ICON_DIR });
+const icons = new daSymbols.PictureSource({ dir: ICON_DIR });   // KOMBI pictures: apps/livecockpit/da_kombi (tools/da-kombi/extract.js)
 function iconsMissing() { return daSymbols.allIconIds().filter((id) => !fs.existsSync(path.join(ICON_DIR, id + '.png'))); }
 const HU_HOST = process.env.LC_HU_HOST || '169.254.68.60';
 const HU_FILE = process.env.LC_HU_FILE || '/var/opt/public/oap/oap_12241/data/cutouts.json';
@@ -131,7 +131,7 @@ const server = http.createServer(async (req, res) => {
             const scenarios = {};
             Object.keys(daSymbols.SCENARIOS).forEach((k) => { scenarios[k] = daSymbols.SCENARIOS[k].label; });
             json(res, 200, { shaders: maskShaders(), maxCuts: MAX_CUTS, host: HU_HOST, file: HU_FILE, key: keyPath() ? path.basename(keyPath()) : '',
-                symbols: daSymbols.SYMBOLS, scenarios, iconsMissing: iconsMissing().length });
+                symbols: daSymbols.SYMBOLS, scenarios, iconsMissing: iconsMissing().length, kombi: icons.kombiAvailable() });
         } else if (req.method === 'POST' && url.pathname === '/api/car/icons') {
             /* copies the symbol pictures from the car's owner's manual (tar over ssh) */
             const ids = daSymbols.allIconIds();

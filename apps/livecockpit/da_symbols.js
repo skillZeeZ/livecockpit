@@ -1,64 +1,89 @@
 'use strict';
 /*
  * Driving-assistant symbols LiveCockpit shows over the FullView map, where the
- * KOMBI's own ones are hidden under it: ACC, steering assistant (DA+) with the
- * lane-change arrow, lane departure warning, traffic light.
+ * KOMBI's own ones are hidden under it: ACC, the DA+ steering wheel with its
+ * lane-change arrows, lane departure warning, traffic light.
  *
- * The pictures are BMW's own, read at run time from the car they run on: the
- * integrated owner's manual (IBA) carries every cluster telltale as a 108 px
- * RGBA PNG under /mnt/iba/ibaroot/common/img/<id>.png. Nothing of BMW's travels
- * in the package (same rule as bmw_font.js); a car without that file just
- * shows no symbol.
+ * Pictures, first one found wins:
+ *   1. kombi: the KOMBI's own textures (ADASMinState_*), in the data folder da_kombi
+ *      (pictures.json, { name: base64 PNG }; packed to da_kombi.pack by the build).
+ *      That folder is made from the user's own programming data by
+ *      tools/da-kombi/extract.js and is never part of the repository.
+ *   2. iba: the integrated owner's manual on the car, every cluster telltale as a
+ *      108 px RGBA PNG under /mnt/iba/ibaroot/common/img/<id>.png.
+ * KOMBI pictures are drawn at their own scale (a symbol's box height `size` maps
+ * to the KOMBI's box height), so a grey and a green wheel keep their relative
+ * sizes; owner's-manual pictures are fitted into the box.
  *
  * State model (normalised; filled from the car's signals or a test scenario):
- *   { acc:   'off' | 'ready' | 'active' | 'warn',
+ *   { acc:   'off' | 'ready' | 'active' | 'warn' | 'override',
  *     steer: 'off' | 'ready' | 'active' | 'warn' | 'critical',
  *     laneChange: null | { dir: 'left' | 'right', phase: 'pending' | 'active' },
  *     lane:  'off' | 'ready' | 'active' | 'warn',
- *     trafficLight: null | 'red' | 'green' | 'off' }
+ *     trafficLight: null | 'red' | 'red_yellow' | 'yellow' | 'green' | 'off' }
  */
 const fs = require('fs');
 const path = require('path');
 
 const ICON_DIR = '/mnt/iba/ibaroot/common/img';
+const KOMBI_DIR = path.join(__dirname, 'da_kombi');
+const KOMBI_FILE = 'pictures.json';
 
-/* IBA picture ids (G31 LCI owner's manual, 2023). */
+/* Owner's-manual picture ids (G31 LCI, 2023). */
 const ICON = {
-    acc: { active: '1585714', ready: '1585717', warn: '1585716' },
+    acc: { active: '1585714', ready: '1585717', warn: '1585716', override: '1585715' },
     steer: { active: '1449147', ready: '1817777', warn: '1449244', critical: '1449256' },
-    laneChange: { active: '1585720', pending: '1585721' },   // arrow on the left; mirrored for right
+    laneChange: { active: '1585720', pending: '1585721' },   // wheel + arrow on the left; mirrored for right
     lane: { active: '1449127', ready: '2009432', warn: '1957522' },
     traffic_light: { red: '1876607', green: '1876608', off: '1876609' },
 };
 
-/* Symbol ids and a German label for the tuner (all pictures are square). */
-const SYMBOLS = {
-    acc: { label: 'Abstandstempomat (ACC)' },
-    steer: { label: 'Lenkassistent / Spurwechsel' },
-    lane: { label: 'Spurverlassenswarnung' },
-    traffic_light: { label: 'Ampel' },
+/* KOMBI texture names (tools/da-kombi/extract.js WANTED). */
+const KOMBI = {
+    acc: { active: 'ADASMinState_ACC_Active', ready: 'ADASMinState_ACC_Inactive', warn: 'ADASMinState_ACC_Critical', override: 'ADASMinState_ACC_Override' },
+    steer: { active: 'ADASMinState_LGAIcon_Active', ready: 'ADASMinState_LGAIcon_Inactive', warn: 'ADASMinState_LGAIcon_HOR', critical: 'ADASMinState_LGAIcon_TOR' },
+    lc_left: { active: 'ADASMinState_LGA_Arrow_Left_Active', pending: 'ADASMinState_LGA_Arrow_Left_Inactive', critical: 'ADASMinState_LGA_Arrow_Left_TOR' },
+    lc_right: { active: 'ADASMinState_LGA_Arrow_Right_Active', pending: 'ADASMinState_LGA_Arrow_Right_Inactive', critical: 'ADASMinState_LGA_Arrow_Right_TOR' },
 };
+/* tex_ucclights: 3 x 2 cells of 90 x 132 */
+const LIGHTS = 'tex_ucclights';
+const LIGHT_CELL = { red: [0, 0], red_yellow: [1, 0], off: [2, 0], green: [1, 1], yellow: [2, 1] };
+
+/* Symbols: German label for the tuner, the KOMBI's box (w x h) and its aspect. */
+const SYMBOLS = {
+    acc: { label: 'Abstandstempomat (ACC)', box: [114, 62] },
+    lc_left: { label: 'Spurwechsel-Pfeil links', box: [45, 56] },
+    steer: { label: 'Lenkassistent (DA+ Lenkrad)', box: [89, 89] },
+    lc_right: { label: 'Spurwechsel-Pfeil rechts', box: [45, 56] },
+    lane: { label: 'Spurverlassenswarnung', box: [108, 108] },
+    traffic_light: { label: 'Ampel', box: [90, 132] },
+};
+Object.keys(SYMBOLS).forEach((k) => { SYMBOLS[k].aspect = SYMBOLS[k].box[0] / SYMBOLS[k].box[1]; });
 
 const OFF = { acc: 'off', steer: 'off', laneChange: null, lane: 'off', trafficLight: null };
+const LC = (dir, phase) => ({ acc: 'active', steer: 'active', lane: 'active', laneChange: { dir, phase } });
 
 /* Test situations for the tuner (and the on-car preview file). */
 const SCENARIOS = {
     off: { label: 'Alles aus', state: {} },
     acc_ready: { label: 'ACC bereit (grau)', state: { acc: 'ready' } },
     acc_active: { label: 'Nur Abstandstempomat aktiv', state: { acc: 'active' } },
+    acc_override: { label: 'ACC übersteuert (weiß)', state: { acc: 'override' } },
     acc_warn: { label: 'ACC Übernahmeaufforderung (rot)', state: { acc: 'warn' } },
     da_plus: { label: 'DA+ aktiv (ACC + Lenken)', state: { acc: 'active', steer: 'active', lane: 'active' } },
     da_plus_steer_ready: { label: 'DA+: Lenken bereit (grau)', state: { acc: 'active', steer: 'ready', lane: 'ready' } },
     hands_on: { label: 'DA+: Hände ans Lenkrad (gelb)', state: { acc: 'active', steer: 'warn', lane: 'active' } },
     hands_on_critical: { label: 'DA+: Hände ans Lenkrad (rot)', state: { acc: 'active', steer: 'critical', lane: 'active' } },
-    lc_left_pending: { label: 'Spurwechsel links – wartet', state: { acc: 'active', steer: 'active', lane: 'active', laneChange: { dir: 'left', phase: 'pending' } } },
-    lc_left: { label: 'Spurwechsel links – aktiv', state: { acc: 'active', steer: 'active', lane: 'active', laneChange: { dir: 'left', phase: 'active' } } },
-    lc_right_pending: { label: 'Spurwechsel rechts – wartet', state: { acc: 'active', steer: 'active', lane: 'active', laneChange: { dir: 'right', phase: 'pending' } } },
-    lc_right: { label: 'Spurwechsel rechts – aktiv', state: { acc: 'active', steer: 'active', lane: 'active', laneChange: { dir: 'right', phase: 'active' } } },
+    lc_left_pending: { label: 'Spurwechsel links – wartet', state: LC('left', 'pending') },
+    lc_left: { label: 'Spurwechsel links – aktiv', state: LC('left', 'active') },
+    lc_right_pending: { label: 'Spurwechsel rechts – wartet', state: LC('right', 'pending') },
+    lc_right: { label: 'Spurwechsel rechts – aktiv', state: LC('right', 'active') },
     lane_only: { label: 'Nur Spurverlassenswarnung', state: { lane: 'active' } },
     lane_warn: { label: 'Spurverlassenswarnung löst aus (gelb)', state: { lane: 'warn' } },
     tl_red: { label: 'Ampel rot (+ ACC)', state: { acc: 'active', trafficLight: 'red' } },
+    tl_red_yellow: { label: 'Ampel rot-gelb (+ ACC)', state: { acc: 'active', trafficLight: 'red_yellow' } },
     tl_green: { label: 'Ampel grün (+ ACC)', state: { acc: 'active', trafficLight: 'green' } },
+    tl_yellow: { label: 'Ampel gelb (+ ACC)', state: { acc: 'active', trafficLight: 'yellow' } },
     tl_off: { label: 'Ampel erkannt, ohne Phase (+ ACC)', state: { acc: 'active', trafficLight: 'off' } },
 };
 
@@ -73,113 +98,201 @@ function normaliseState(da) {
     const lc = d.laneChange && (d.laneChange.dir === 'left' || d.laneChange.dir === 'right')
         ? { dir: d.laneChange.dir, phase: d.laneChange.phase === 'active' ? 'active' : 'pending' } : null;
     return {
-        acc: pick(d.acc, ['off', 'ready', 'active', 'warn']),
+        acc: pick(d.acc, ['off', 'ready', 'active', 'warn', 'override']),
         steer: pick(d.steer, ['off', 'ready', 'active', 'warn', 'critical']),
         laneChange: lc,
         lane: pick(d.lane, ['off', 'ready', 'active', 'warn']),
-        trafficLight: ['red', 'green', 'off'].indexOf(d.trafficLight) >= 0 ? d.trafficLight : null,
+        trafficLight: Object.keys(LIGHT_CELL).indexOf(d.trafficLight) >= 0 ? d.trafficLight : null,
     };
 }
 
-/* Which picture a symbol shows in this state: { id, mirror } or null (nothing). */
-function symbolIcon(id, da) {
-    if (id === 'acc') return da.acc !== 'off' ? { id: ICON.acc[da.acc] } : null;
-    if (id === 'steer') {
-        if (da.steer === 'off') return null;
-        // the lane-change pictures are the green wheel with the arrow: only while steering is active
-        if (da.laneChange && da.steer === 'active') return { id: ICON.laneChange[da.laneChange.phase], mirror: da.laneChange.dir === 'right' };
-        return { id: ICON.steer[da.steer] };
+const K = (name, crop) => ({ src: 'kombi', name, crop: crop || null });
+const I = (id, mirror) => (id ? { src: 'iba', id, mirror: !!mirror } : null);
+
+/*
+ * The pictures symbol `id` may show in state `da`, best first: [{ src: 'kombi', name, crop } |
+ * { src: 'iba', id, mirror }]. Empty: the symbol is not shown.
+ */
+function symbolCandidates(id, da) {
+    const out = [];
+    const add = (c) => { if (c) out.push(c); };
+    if (id === 'acc' && da.acc !== 'off') { add(K(KOMBI.acc[da.acc])); add(I(ICON.acc[da.acc])); }
+    if (id === 'steer' && da.steer !== 'off') {
+        add(K(KOMBI.steer[da.steer]));
+        // owner's manual: one picture of the wheel with the lane-change arrow
+        if (da.laneChange && da.steer === 'active') add(I(ICON.laneChange[da.laneChange.phase], da.laneChange.dir === 'right'));
+        else add(I(ICON.steer[da.steer]));
     }
-    if (id === 'lane') return da.lane !== 'off' ? { id: ICON.lane[da.lane] } : null;
-    if (id === 'traffic_light') return da.trafficLight ? { id: ICON.traffic_light[da.trafficLight] } : null;
-    return null;
+    if ((id === 'lc_left' || id === 'lc_right') && da.laneChange && da.steer !== 'off' && id === 'lc_' + da.laneChange.dir) {
+        add(K(KOMBI[id][da.steer === 'critical' ? 'critical' : da.laneChange.phase]));
+    }
+    if (id === 'lane' && da.lane !== 'off') add(I(ICON.lane[da.lane]));
+    if (id === 'traffic_light' && da.trafficLight) {
+        const c = LIGHT_CELL[da.trafficLight];
+        add(K(LIGHTS, [c[0] * 90, c[1] * 132, 90, 132]));
+        add(I(ICON.traffic_light[da.trafficLight]));
+    }
+    return out;
 }
 
-function symbolShown(id, da) { return !!symbolIcon(id, da); }
-
-/* A short key of what the symbol draws (repaint only when it changes). */
-function symbolKey(id, da) {
-    const ic = symbolIcon(id, da);
-    return ic ? ic.id + (ic.mirror ? 'm' : '') : '-';
+function candidateKey(c) {
+    if (!c) return '-';
+    if (c.src === 'iba') return c.id + (c.mirror ? 'm' : '');
+    return c.name.replace(/^ADASMinState_/, '') + (c.crop ? '@' + c.crop[0] + ',' + c.crop[1] : '');
 }
 
-/* Box size of a symbol drawn `size` px high (pictures are square). */
+/* Box size of a symbol drawn `size` px high (width from the KOMBI box's aspect). */
 function symbolSize(id, size) {
     const h = Math.max(8, Math.round(size));
-    return { w: h, h };
+    const s = SYMBOLS[id];
+    return { w: Math.max(4, Math.round(h * (s ? s.aspect : 1))), h };
 }
 
-/* Every picture id any state can use (the tuner pulls these from the car). */
+/* Every owner's-manual id any state can use (the tuner pulls these from the car). */
 function allIconIds() {
     const out = [];
     Object.keys(ICON).forEach((k) => Object.keys(ICON[k]).forEach((s) => { if (out.indexOf(ICON[k][s]) < 0) out.push(ICON[k][s]); }));
     return out;
 }
 
-/* Loads and caches the IBA pictures ({ w, h, rgba } straight alpha) from a folder. */
-class IconSource {
+/* Reads the KOMBI pictures: the build's da_kombi.pack, else the plain folder. */
+function readKombi(dir) {
+    try {
+        let pack = null;
+        try { pack = require('./kit/pack'); } catch (e) { /* source tree: no kit next to us */ }
+        if (pack) {
+            const j = pack.open(dir).json(KOMBI_FILE);
+            if (j && Object.keys(j).length) return j;
+        }
+        return JSON.parse(fs.readFileSync(path.join(dir, KOMBI_FILE), 'utf8'));
+    } catch (e) {
+        return null;
+    }
+}
+
+/* Loads and caches the pictures ({ w, h, rgba } straight alpha). */
+class PictureSource {
     constructor(o) {
         o = o || {};
         this.dir = o.dir || ICON_DIR;
+        this.kombiDir = o.kombiDir === undefined ? KOMBI_DIR : o.kombiDir;
         this.log = o.log || null;
         this.decode = o.decode || require('./image_decode').decodeImage;
         this._cache = {};
+        this._kombi = undefined;
     }
-    get(id) {
-        if (Object.prototype.hasOwnProperty.call(this._cache, id)) return this._cache[id];
-        let img = null;
+    kombiAvailable() {
+        if (this._kombi === undefined) {
+            this._kombi = this.kombiDir ? readKombi(this.kombiDir) : null;
+            if (this.log) this.log.info('da symbols: ' + (this._kombi ? Object.keys(this._kombi).length + ' KOMBI pictures' : 'no KOMBI pictures, owner\'s manual only'));
+        }
+        return !!this._kombi;
+    }
+    _png(buf) {
         try {
-            const d = this.decode(fs.readFileSync(path.join(this.dir, id + '.png')));
-            if (d && d.w && d.h && d.rgba) img = d;
-        } catch (e) { /* not on this car */ }
-        if (!img && this.log) this.log.warn('da symbols: picture ' + id + ' not found in ' + this.dir);
-        this._cache[id] = img;
+            const d = this.decode(buf);
+            return d && d.w && d.h && d.rgba ? d : null;
+        } catch (e) { return null; }
+    }
+    get(c) {
+        if (!c) return null;
+        const key = c.src + ':' + (c.src === 'iba' ? c.id : c.name);
+        if (Object.prototype.hasOwnProperty.call(this._cache, key)) return this._cache[key];
+        let img = null;
+        if (c.src === 'kombi') {
+            if (this.kombiAvailable() && this._kombi[c.name]) img = this._png(Buffer.from(this._kombi[c.name], 'base64'));
+        } else {
+            try { img = this._png(fs.readFileSync(path.join(this.dir, c.id + '.png'))); } catch (e) { /* not on this car */ }
+            if (!img && this.log) this.log.warn('da symbols: picture ' + c.id + ' not found in ' + this.dir);
+        }
+        this._cache[key] = img;
         return img;
+    }
+    /* The first candidate whose picture exists: { c, img } or null. */
+    pick(cands) {
+        for (let i = 0; i < cands.length; i++) {
+            const img = this.get(cands[i]);
+            if (img) return { c: cands[i], img };
+        }
+        return null;
     }
 }
 
 /*
- * Scales img into cv (cleared) with an area filter on premultiplied alpha, so the
- * 108 px pictures stay smooth at any size. mirror flips them left/right.
+ * Draws img's rect src [sx, sy, sw, sh] into cv's rect [dx, dy, dw, dh] (fractional) with an
+ * area filter on premultiplied alpha; mirror flips the source left/right.
  */
-function drawScaled(cv, img, mirror) {
-    const W = cv.w, H = cv.h, sw = img.w, sh = img.h, s = img.rgba, d = cv.d;
-    const fx = sw / W, fy = sh / H;
-    for (let y = 0; y < H; y++) {
-        const sy0 = y * fy, sy1 = sy0 + fy;
-        for (let x = 0; x < W; x++) {
-            const sx0 = x * fx, sx1 = sx0 + fx;
+function drawImage(cv, img, src, dst, mirror) {
+    const [sx, sy, sw, sh] = src, [dx, dy, dw, dh] = dst;
+    const W = cv.w, H = cv.h, s = img.rgba, d = cv.d, iw = img.w;
+    const fx = sw / dw, fy = sh / dh;
+    const x0 = Math.max(0, Math.floor(dx)), x1 = Math.min(W, Math.ceil(dx + dw));
+    const y0 = Math.max(0, Math.floor(dy)), y1 = Math.min(H, Math.ceil(dy + dh));
+    for (let y = y0; y < y1; y++) {
+        const ty0 = Math.max(y, dy), ty1 = Math.min(y + 1, dy + dh);
+        if (ty1 <= ty0) continue;
+        const sy0 = sy + (ty0 - dy) * fy, sy1 = sy + (ty1 - dy) * fy;
+        for (let x = x0; x < x1; x++) {
+            const tx0 = Math.max(x, dx), tx1 = Math.min(x + 1, dx + dw);
+            if (tx1 <= tx0) continue;
+            const cover = (tx1 - tx0) * (ty1 - ty0);
+            const sx0 = (tx0 - dx) * fx, sx1 = (tx1 - dx) * fx;
             let r = 0, g = 0, b = 0, a = 0, wsum = 0;
-            for (let yy = Math.floor(sy0); yy < Math.ceil(sy1) && yy < sh; yy++) {
+            for (let yy = Math.floor(sy0); yy < Math.ceil(sy1) && yy < sy + sh; yy++) {
                 const wy = Math.min(sy1, yy + 1) - Math.max(sy0, yy);
                 if (wy <= 0) continue;
                 for (let xx = Math.floor(sx0); xx < Math.ceil(sx1) && xx < sw; xx++) {
                     const wx = Math.min(sx1, xx + 1) - Math.max(sx0, xx);
                     if (wx <= 0) continue;
-                    const w = wx * wy, si = (yy * sw + (mirror ? sw - 1 - xx : xx)) * 4, al = s[si + 3] * w;
+                    const col = sx + (mirror ? sw - 1 - xx : xx);
+                    const w = wx * wy, si = (yy * iw + col) * 4, al = s[si + 3] * w;
                     r += s[si] * al; g += s[si + 1] * al; b += s[si + 2] * al; a += al; wsum += w;
                 }
             }
-            const di = (y * W + x) * 4;
-            if (a <= 0 || wsum <= 0) { d[di] = d[di + 1] = d[di + 2] = d[di + 3] = 0; continue; }
+            if (a <= 0 || wsum <= 0) continue;
+            const di = (y * W + x) * 4, sa = (a / wsum) * cover;   // edge pixels partly covered
             d[di] = Math.round(r / a); d[di + 1] = Math.round(g / a); d[di + 2] = Math.round(b / a);
-            d[di + 3] = Math.round(a / wsum);
+            d[di + 3] = Math.round(sa);
         }
     }
 }
 
-/* Paints symbol `id` for state `da` on cv (its box, cleared first). False: nothing to show. */
-function paintSymbol(cv, id, da, icons) {
+/* Where picture choice c of symbol id goes in a W x H box: [dx, dy, dw, dh] and its source rect. */
+function placement(id, c, img, W, H) {
+    const src = c.crop ? c.crop.slice() : [0, 0, img.w, img.h];
+    let scale;
+    if (c.src === 'kombi') scale = H / (SYMBOLS[id] ? SYMBOLS[id].box[1] : src[3]);   // the KOMBI's own scale
+    else scale = Math.min(W / src[2], H / src[3]);                                     // fit
+    const dw = src[2] * scale, dh = src[3] * scale;
+    return { src, dst: [(W - dw) / 2, (H - dh) / 2, dw, dh] };
+}
+
+/* What symbol id draws for state da with these pictures: { c, img } or null. */
+function symbolChoice(id, da, pics) {
+    const cands = symbolCandidates(id, da);
+    return cands.length && pics ? pics.pick(cands) : null;
+}
+
+function symbolShown(id, da) { return symbolCandidates(id, da).length > 0; }
+
+/* A short key of what the symbol draws (repaint only when it changes); '-' = nothing. */
+function symbolKey(id, da, pics) {
+    if (!pics) return candidateKey(symbolCandidates(id, da)[0]);
+    const ch = symbolChoice(id, da, pics);
+    return ch ? candidateKey(ch.c) : '-';
+}
+
+/* Paints symbol id for state da on cv (its box, cleared first). False: nothing to show. */
+function paintSymbol(cv, id, da, pics) {
     cv.clear([0, 0, 0, 0]);
-    const ic = symbolIcon(id, da);
-    if (!ic || !icons) return false;
-    const img = icons.get(ic.id);
-    if (!img) return false;
-    drawScaled(cv, img, !!ic.mirror);
+    const ch = symbolChoice(id, da, pics);
+    if (!ch) return false;
+    const p = placement(id, ch.c, ch.img, cv.w, cv.h);
+    drawImage(cv, ch.img, p.src, p.dst, !!ch.c.mirror);
     return true;
 }
 
 module.exports = {
-    ICON_DIR, ICON, SYMBOLS, SCENARIOS, IconSource, allIconIds,
-    scenarioState, normaliseState, symbolIcon, symbolShown, symbolKey, symbolSize, paintSymbol, drawScaled,
+    ICON_DIR, KOMBI_DIR, KOMBI_FILE, ICON, KOMBI, SYMBOLS, SCENARIOS, PictureSource, IconSource: PictureSource, allIconIds,
+    scenarioState, normaliseState, symbolCandidates, symbolChoice, symbolShown, symbolKey, symbolSize, paintSymbol, drawImage, placement,
 };

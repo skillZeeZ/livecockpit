@@ -1003,67 +1003,88 @@ function testDaSymbolsScenarioAndLayout() {
     unhost() {}
   }
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lc-da-'));
-  // stand-ins for the car's owner's-manual pictures (no BMW files in the repo)
+  // stand-ins only: no BMW pictures in the repo (owner's manual: 108 px squares; KOMBI: their real sizes)
+  const { Canvas } = require(path.join(builtJsDir, 'kit', 'canvas.js'));
+  const block = (w, h, col) => { const c = new Canvas(w, h); c.clear([0, 0, 0, 0]); c.fillRect(Math.round(w * 0.2), Math.round(h * 0.2), Math.round(w * 0.6), Math.round(h * 0.6), col); return c.png(); };
   const iconDir = path.join(dataDir, 'iba');
   fs.mkdirSync(iconDir);
-  const { Canvas } = require(path.join(builtJsDir, 'kit', 'canvas.js'));
-  da.allIconIds().filter((id) => id !== '1876608').forEach((id) => {
-    const c = new Canvas(108, 108); c.clear([0, 0, 0, 0]); c.fillRect(20, 20, 68, 68, [80, 213, 0, 255]);
-    fs.writeFileSync(path.join(iconDir, id + '.png'), c.png());
-  });
-  const r = new OverlayRenderer({ ClusterRender: DaCR, allowPanel: true, dataDir, daIconDir: iconDir });
+  da.allIconIds().filter((id) => id !== '1876608').forEach((id) => fs.writeFileSync(path.join(iconDir, id + '.png'), block(108, 108, [80, 213, 0, 255])));
+  const kombiDir = path.join(dataDir, 'da_kombi');
+  fs.mkdirSync(kombiDir);
+  const kombi = {
+    ADASMinState_ACC_Active: block(114, 62, [120, 200, 0, 255]), ADASMinState_ACC_Inactive: block(114, 62, [120, 120, 120, 255]),
+    ADASMinState_LGAIcon_Active: block(78, 78, [120, 200, 0, 255]), ADASMinState_LGAIcon_Inactive: block(60, 60, [120, 120, 120, 255]),
+    ADASMinState_LGA_Arrow_Left_Inactive: block(41, 48, [120, 120, 120, 255]), ADASMinState_LGA_Arrow_Right_Active: block(44, 56, [120, 200, 0, 255]),
+    tex_ucclights: block(270, 264, [255, 0, 0, 255]),
+  };
+  Object.keys(kombi).forEach((k) => { kombi[k] = kombi[k].toString('base64'); });
+  fs.writeFileSync(path.join(kombiDir, 'pictures.json'), JSON.stringify(kombi));
+  const r = new OverlayRenderer({ ClusterRender: DaCR, allowPanel: true, dataDir, daIconDir: iconDir, daKombiDir: kombiDir });
   r.connect();
   const model = { units: resolveUnits({ unitSystem: 'metric' }, {}), profile: { kind: 'ice', isPhev: false, isCold: false }, telemetry: { speedKmh: 62, gear: 3 }, efficiency: {} };
   const s = { enabled: true, clusterSlotMode: 'panel_only', mapHostMode: 'fullview_dials' };
   r.cr.emit('hosting', 'map', { state: 'live' });
   const vis = (n) => Boolean(r.layers[n] && r.layers[n].visible);
+  const px = (n, x, y) => { const l = r.layers[n], i = (y * l.cv.w + x) * 4; return [l.cv.d[i], l.cv.d[i + 1], l.cv.d[i + 2], l.cv.d[i + 3]]; };
 
   // 1. no signals, no scenario: nothing drawn
   r.render(model, s, 1000);
   assert.deepStrictEqual(r.daSymbolsShown, []);
 
-  // 2. scenario file: DA+ with lane change left pending -> acc, steer, lane at their default places
+  // 2. scenario file: DA+ with lane change left pending -> KOMBI pictures: ACC, grey left arrow, green wheel
   fs.writeFileSync(path.join(dataDir, 'da-scenario.json'), JSON.stringify({ scenario: 'lc_left_pending' }));
   r._daScenarioPoll = -Infinity;
   r.render(model, s, 1020);
-  assert.deepStrictEqual(r.daSymbolsShown, ['acc:1585714', 'steer:1585721', 'lane:1449127']);
-  assert.ok(vis('da_acc') && vis('da_steer') && vis('da_lane') && !vis('da_traffic_light'));
-  assert.deepStrictEqual(r.layers.da_steer.rect, { x: 462, y: 246, w: 54, h: 54 });
-  const px = r.layers.da_steer.cv.d; const mid = (27 * 54 + 27) * 4;
-  assert.deepStrictEqual([px[mid], px[mid + 1], px[mid + 2], px[mid + 3]], [80, 213, 0, 255], 'picture scaled into the layer');
-  assert.strictEqual(px[3], 0, 'transparent outside the picture');
-  const steerImg = images.find((i) => i.ref === r.layers.da_steer.ref);
-  assert.strictEqual(steerImg.target, 'panel');
+  assert.deepStrictEqual(r.daSymbolsShown, ['acc:ACC_Active', 'lc_left:LGA_Arrow_Left_Inactive', 'steer:LGAIcon_Active', 'lane:1449127']);
+  assert.ok(vis('da_acc') && vis('da_steer') && vis('da_lc_left') && !vis('da_lc_right') && !vis('da_traffic_light'));
+  assert.deepStrictEqual(r.layers.da_steer.rect, { x: 476, y: 244, w: 56, h: 56 });
+  assert.deepStrictEqual(r.layers.da_acc.rect, { x: 372, y: 254, w: 74, h: 40 }, 'ACC box keeps the KOMBI aspect (114 x 62)');
+  assert.deepStrictEqual(px('da_steer', 28, 28), [120, 200, 0, 255], 'wheel scaled into the layer');
+  assert.strictEqual(px('da_steer', 0, 0)[3], 0, 'transparent outside the picture');
+  // the 78 px wheel sits at its KOMBI scale (78/89 of the box), centred: its edge (20 % in) lands near 0.2*78*56/89 + (56-49)/2
+  const edge = Math.round((56 - 78 * 56 / 89) / 2 + 0.2 * 78 * 56 / 89);
+  assert.strictEqual(px('da_steer', edge - 2, 28)[3], 0);
+  assert.strictEqual(px('da_steer', edge + 2, 28)[3], 255);
+  assert.strictEqual(images.find((i) => i.ref === r.layers.da_steer.ref).target, 'panel');
 
-  // 3. telemetry.da is used when there is no scenario; a moved/resized symbol follows cutouts.json
+  // 3. telemetry.da is used when there is no scenario; a moved/resized symbol follows cutouts.json;
+  //    the traffic light is one cell of the KOMBI sprite sheet
   fs.unlinkSync(path.join(dataDir, 'da-scenario.json'));
-  fs.writeFileSync(path.join(dataDir, 'cutouts.json'), JSON.stringify({ cutouts: [], symbols: { traffic_light: { x: 700, y: 400, size: 60 }, lane: { on: false } } }));
+  fs.writeFileSync(path.join(dataDir, 'cutouts.json'), JSON.stringify({ cutouts: [], symbols: { traffic_light: { x: 700, y: 400, size: 66 }, lane: { on: false } } }));
   r._daScenarioPoll = -Infinity; r.maskCutouts._lastPoll = -Infinity;
   const m2 = Object.assign({}, model, { telemetry: Object.assign({}, model.telemetry, { da: { acc: 'ready', lane: 'active', trafficLight: 'red' } }) });
   r.render(m2, s, 1040);
-  assert.deepStrictEqual(r.daSymbolsShown, ['acc:1585717', 'traffic_light:1876607']);
-  assert.deepStrictEqual(r.layers.da_traffic_light.rect, { x: 700, y: 400, w: 60, h: 60 });
+  assert.deepStrictEqual(r.daSymbolsShown, ['acc:ACC_Inactive', 'traffic_light:tex_ucclights@0,0']);
+  assert.deepStrictEqual(r.layers.da_traffic_light.rect, { x: 700, y: 400, w: 45, h: 66 });
   assert.ok(!vis('da_lane'), 'a switched-off symbol is not drawn');
 
-  // 3b. a picture missing on the car (green light here): that symbol stays hidden
-  const m3 = Object.assign({}, m2, { telemetry: Object.assign({}, m2.telemetry, { da: { acc: 'ready', trafficLight: 'green' } }) });
+  // 3b. a KOMBI picture missing (override) -> the owner's manual one; both missing (IBA green light
+  //     here, KOMBI green is present) -> KOMBI; owner's manual only and missing -> hidden
+  const m3 = Object.assign({}, m2, { telemetry: Object.assign({}, m2.telemetry, { da: { acc: 'override', trafficLight: 'green' } }) });
   r.render(m3, s, 1050);
-  assert.deepStrictEqual(r.daSymbolsShown, ['acc:1585717']);
-  assert.ok(!vis('da_traffic_light'));
+  assert.deepStrictEqual(r.daSymbolsShown, ['acc:1585715', 'traffic_light:tex_ucclights@90,132']);
 
   // 4. map not hosted (native) -> symbols hidden
   r.render(m2, Object.assign({}, s, { mapHostMode: 'native' }), 1060);
   assert.deepStrictEqual(r.daSymbolsShown, []);
   assert.ok(!vis('da_acc') && !vis('da_traffic_light'));
 
-  // 5. every scenario paints something sane
+  // 5. without KOMBI pictures: owner's manual only (wheel with the arrow, mirrored for right; no arrow layers)
+  const pics = new da.PictureSource({ dir: iconDir, kombiDir: path.join(dataDir, 'none') });
+  const st = da.scenarioState('lc_right');
+  assert.strictEqual(da.symbolKey('steer', st, pics), '1585720m');
+  assert.strictEqual(da.symbolKey('lc_right', st, pics), '-');
+  assert.strictEqual(da.symbolKey('traffic_light', da.scenarioState('tl_green'), pics), '-', 'missing picture: nothing');
+  assert.strictEqual(da.symbolKey('traffic_light', da.scenarioState('tl_yellow'), pics), '-', 'the manual has no yellow light');
+
+  // 6. every scenario is sane
   Object.keys(da.SCENARIOS).forEach((id) => {
-    const st = da.scenarioState(id);
-    Object.keys(da.SYMBOLS).forEach((sym) => { da.symbolKey(sym, st); });
+    const sc = da.scenarioState(id);
+    Object.keys(da.SYMBOLS).forEach((sym) => { da.symbolKey(sym, sc, pics); da.symbolKey(sym, sc); });
   });
   assert.deepStrictEqual(da.normaliseState({ acc: 'bogus', laneChange: { dir: 'up' } }), { acc: 'off', steer: 'off', laneChange: null, lane: 'off', trafficLight: null });
-  assert.deepStrictEqual(da.symbolIcon('steer', da.scenarioState('lc_right')), { id: '1585720', mirror: true }, 'right = mirrored left arrow');
-  assert.deepStrictEqual(da.symbolIcon('steer', da.scenarioState('hands_on')), { id: '1449244' });
+  assert.deepStrictEqual(da.symbolCandidates('lc_right', da.scenarioState('lc_right')), [{ src: 'kombi', name: 'ADASMinState_LGA_Arrow_Right_Active', crop: null }]);
+  assert.deepStrictEqual(da.symbolCandidates('lc_left', da.scenarioState('lc_right')), []);
   fs.rmSync(dataDir, { recursive: true, force: true });
 }
 

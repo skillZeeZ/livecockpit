@@ -700,9 +700,10 @@ $('scenario').addEventListener('change', (e) => {
 });
 $('carScenario').addEventListener('change', pushScenario);
 function iconNote(missing) {
-  $('iconNote').textContent = missing
-    ? missing + ' Symbol-Bilder fehlen noch. Laptop per ENET ans Auto und „Original-Symbole vom Auto laden“ drücken.'
-    : 'Original-Symbole geladen. Sie liegen nur lokal auf dem PC, nicht im Git.';
+  const k = state.kombi ? 'Kombi-Symbole aus apps/livecockpit/da_kombi aktiv. ' : 'Keine Kombi-Symbole (tools/da-kombi/extract.js), es gelten die Bilder der Betriebsanleitung. ';
+  $('iconNote').textContent = k + (missing
+    ? missing + ' Bilder der Betriebsanleitung fehlen noch (Spurverlassen, Rückfall): Laptop per ENET ans Auto und „Original-Symbole vom Auto laden“ drücken.'
+    : 'Bilder der Betriebsanleitung geladen. Alles liegt nur lokal auf dem PC, nicht im Git.');
 }
 $('pullIcons').addEventListener('click', async () => {
   setCar('Symbole laden …');
@@ -832,6 +833,7 @@ window.addEventListener('beforeunload', (e) => { if (dirty) { e.preventDefault()
   $('carInfo').textContent = 'root@' + info.host + (info.key ? ' · Key ' + info.key : ' · kein SSH-Key gefunden');
   initGL(info.shaders);
   state.symMeta = info.symbols || {};
+  state.kombi = !!info.kombi;
   iconNote(info.iconsMissing || 0);
   const sel = $('scenario');
   for (const [id, label] of Object.entries(info.scenarios || {})) {

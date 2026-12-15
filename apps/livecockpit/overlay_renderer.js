@@ -1006,7 +1006,7 @@ class OverlayRenderer {
         installStockBmwFonts(fontsMod, { cacheDir: o.dataDir, fontDir: o.fontDir, log: this.log });
         this.maskCutouts = new MaskCutouts({ dataDir: o.dataDir, file: o.cutoutsFile, log: this.log });
         this.daScenarioFile = o.dataDir ? path.join(o.dataDir, DA_SCENARIO_FILE) : null;
-        this.daIcons = new daSymbols.IconSource({ dir: o.daIconDir, log: this.log });
+        this.daIcons = new daSymbols.PictureSource({ dir: o.daIconDir, kombiDir: o.daKombiDir, log: this.log });
         this._daScenario = null;
         this._daScenarioMtime = -1;
         this._daScenarioPoll = -Infinity;
@@ -1347,7 +1347,8 @@ class OverlayRenderer {
             const sz = daSymbols.symbolSize(id, cfg.size);
             const l = this._ensureOrLocal(name, { target: 'panel', klass: 'overlay', x: cfg.x, y: cfg.y, w: sz.w, h: sz.h, visible: true, z: 14 });
             if (!l) continue;
-            const key = daSymbols.symbolKey(id, da);
+            const key = daSymbols.symbolKey(id, da, this.daIcons);
+            if (key === '-') { this._setVisible(name, false); continue; }
             if (l.daKey !== key) {
                 l.daPainted = daSymbols.paintSymbol(l.cv, id, da, this.daIcons);
                 l.daKey = key;

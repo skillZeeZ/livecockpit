@@ -40,8 +40,10 @@ const DEFAULT_SOFT = 12;
  * the digital speed, the lane symbol inside the speedometer near "140", the
  * traffic light above the speed-limit sign. A first guess; tune with the tuner. */
 const DEFAULT_SYMBOLS = {
-    acc: { x: 404, y: 246, size: 54, on: true },
-    steer: { x: 462, y: 246, size: 54, on: true },
+    acc: { x: 372, y: 254, size: 40, on: true },
+    lc_left: { x: 446, y: 254, size: 36, on: true },
+    steer: { x: 476, y: 244, size: 56, on: true },
+    lc_right: { x: 536, y: 254, size: 36, on: true },
     lane: { x: 232, y: 148, size: 50, on: true },
     traffic_light: { x: 596, y: 486, size: 64, on: true },
 };
