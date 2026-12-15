@@ -1037,26 +1037,26 @@ function testDaSymbolsScenarioAndLayout() {
   fs.writeFileSync(path.join(dataDir, 'da-scenario.json'), JSON.stringify({ scenario: 'lc_left_pending' }));
   r._daScenarioPoll = -Infinity;
   r.render(model, s, 1020);
-  assert.deepStrictEqual(r.daSymbolsShown, ['acc:ACC_Active', 'lc_left:LGA_Arrow_Left_Inactive', 'steer:LGAIcon_Active', 'lane:1449127']);
+  assert.deepStrictEqual(r.daSymbolsShown, ['acc:ACC_Active', 'lc_left:LGA_Arrow_Left_Inactive', 'steer:LGAIcon_Active']);
   assert.ok(vis('da_acc') && vis('da_steer') && vis('da_lc_left') && !vis('da_lc_right') && !vis('da_traffic_light'));
-  assert.deepStrictEqual(r.layers.da_steer.rect, { x: 476, y: 244, w: 56, h: 56 });
-  assert.deepStrictEqual(r.layers.da_acc.rect, { x: 372, y: 254, w: 74, h: 40 }, 'ACC box keeps the KOMBI aspect (114 x 62)');
-  assert.deepStrictEqual(px('da_steer', 28, 28), [120, 200, 0, 255], 'wheel scaled into the layer');
+  assert.deepStrictEqual(r.layers.da_steer.rect, { x: 477, y: 430, w: 90, h: 90 });
+  assert.deepStrictEqual(r.layers.da_acc.rect, { x: 366, y: 457, w: 90, h: 49 }, 'ACC box keeps the KOMBI aspect (114 x 62)');
+  assert.deepStrictEqual(px('da_steer', 45, 45), [120, 200, 0, 255], 'wheel scaled into the layer');
   assert.strictEqual(px('da_steer', 0, 0)[3], 0, 'transparent outside the picture');
   // the 78 px wheel sits at its KOMBI scale (78/89 of the box), centred: its edge (20 % in) lands near 0.2*78*56/89 + (56-49)/2
-  const edge = Math.round((56 - 78 * 56 / 89) / 2 + 0.2 * 78 * 56 / 89);
-  assert.strictEqual(px('da_steer', edge - 2, 28)[3], 0);
-  assert.strictEqual(px('da_steer', edge + 2, 28)[3], 255);
+  const edge = Math.round((90 - 78 * 90 / 89) / 2 + 0.2 * 78 * 90 / 89);
+  assert.strictEqual(px('da_steer', edge - 2, 45)[3], 0);
+  assert.strictEqual(px('da_steer', edge + 2, 45)[3], 255);
   assert.strictEqual(images.find((i) => i.ref === r.layers.da_steer.ref).target, 'panel');
 
   // 2b. ECO PRO: ACC / wheel / arrows move to their "eco" place (default 110 px higher); back in comfort
   const mEco = Object.assign({}, model, { telemetry: Object.assign({}, model.telemetry, { driveMode: 'eco' }) });
   r.render(mEco, s, 1025);
-  assert.deepStrictEqual(r.layers.da_steer.rect, { x: 476, y: 134, w: 56, h: 56 });
-  assert.deepStrictEqual(r.layers.da_acc.rect, { x: 372, y: 144, w: 74, h: 40 });
+  assert.deepStrictEqual(r.layers.da_steer.rect, { x: 477, y: 320, w: 90, h: 90 });
+  assert.deepStrictEqual(r.layers.da_acc.rect, { x: 366, y: 347, w: 90, h: 49 });
   const mCom = Object.assign({}, model, { telemetry: Object.assign({}, model.telemetry, { driveMode: 'comfort' }) });
   r.render(mCom, s, 1030);
-  assert.deepStrictEqual(r.layers.da_steer.rect, { x: 476, y: 244, w: 56, h: 56 });
+  assert.deepStrictEqual(r.layers.da_steer.rect, { x: 477, y: 430, w: 90, h: 90 });
 
   // 3. telemetry.da is used when there is no scenario; a moved/resized symbol follows cutouts.json;
   //    the traffic light is one cell of the KOMBI sprite sheet

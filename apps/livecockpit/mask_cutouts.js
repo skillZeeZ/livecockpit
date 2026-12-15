@@ -34,17 +34,17 @@ const TARGET_H = 720;
 const DEFAULT_CUTOUTS = [];
 const DEFAULT_SOFT = 12;
 
-/* Where the KOMBI draws them in its own layout: ACC + steering wheel left above
- * the digital speed, the lane symbol inside the speedometer near "140", the
- * traffic light above the speed-limit sign. A first guess; tune with the tuner. */
+/* Tuned on the reference car (G31, 15.12.2026) over the KOMBI's own symbols in
+ * COMFORT / SPORT / ADAPTIVE: ACC + DA+ wheel below the speed rule, the traffic
+ * light above the speed-limit sign; lane departure off (the KOMBI's own telltale). */
 const DEFAULT_SYMBOLS = {
-    acc: { x: 372, y: 254, size: 40, on: true },
-    lc_left: { x: 446, y: 254, size: 36, on: true },
-    steer: { x: 476, y: 244, size: 56, on: true },
-    lc_right: { x: 536, y: 254, size: 36, on: true },
+    acc: { x: 366, y: 457, size: 49, on: true },
+    lc_left: { x: 453, y: 459, size: 36, on: true },
+    steer: { x: 477, y: 430, size: 90, on: true },
+    lc_right: { x: 562, y: 459, size: 36, on: true },
     /* "eco": where they sit in ECO PRO (the KOMBI moves them above the speed rule there) */
-    lane: { x: 232, y: 148, size: 50, on: true },
-    traffic_light: { x: 596, y: 486, size: 64, on: true },
+    lane: { x: 232, y: 148, size: 50, on: false },
+    traffic_light: { x: 502, y: 485, size: 104, on: true },
 };
 /* ECO PRO places (x, y, size), default: 110 px higher. Symbols without one keep their place. */
 const ECO_DY = -110;
