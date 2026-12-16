@@ -11,6 +11,7 @@
  */
 
 const fs = require('fs');
+const { SpeedStats } = require('./speed_stats');
 const path = require('path');
 const { ReadOnlyDiag } = require('./kit/readonly-diag');
 const { DidReader } = require('./kit/dids');
@@ -1592,6 +1593,7 @@ class SignalHub {
         this.navTracker = new NavTracker(this.opts);
         this.mediaTracker = new MediaTracker();
         this.leadTracker = new LeadVehicleTracker();
+        this.speedStats = new SpeedStats(this.log);   // top speed per drive, for Send logs
         this.onSpeedChange = null;
         this.onCallStateChange = null;
         this.callState = 0;
@@ -1694,6 +1696,7 @@ class SignalHub {
             statusCarSpeed2: (v) => {
                 const val = sc('speed', v && v.speedVehicleCentreOfGravity);
                 if (val !== null) {
+                    this.speedStats.feed(val, v.speedVehicleCentreOfGravity, Date.now());
                     const prevSpd = this.live.speedKmh;
                     this.live.speedKmh = val;
                     markReal();

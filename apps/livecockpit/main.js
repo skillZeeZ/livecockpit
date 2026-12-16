@@ -208,6 +208,7 @@ function createBackgroundRuntime(bg) {
                 cpSafe: cpSafe.status(),
                 renderer: { ready: renderer.ready, connected: renderer.connected, refused: renderer.refused, slotStatus: renderer.slotStatus, summary: pick },
                 uds: (hub.uds && hub.uds.stats) || null,
+                speed: hub.speedStats ? hub.speedStats.stats() : null,
                 node: process.version,
                 uptimeSec: Math.round(process.uptime()),
                 rssMB: Math.round(process.memoryUsage().rss / 1048576),
