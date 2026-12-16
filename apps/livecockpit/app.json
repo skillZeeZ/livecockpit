@@ -2,7 +2,7 @@
   "id": "livecockpit",
   "title": "LiveCockpit",
   "description": "LiveCockpit für BMW iDrive 7 (KOMBI4): große CarPlay-Karte im Kombiinstrument mit Aussparung um die Rundinstrumente, digitale Geschwindigkeit und Trip-Karte.",
-  "version": "0.1.47",
+  "version": "0.1.48",
   "autostart": true,
   "internet": true,
   "license": "GPL-3.0-only",
@@ -2021,6 +2021,23 @@
       ]
     },
     {
+      "key": "speedDigitNudgeY",
+      "label": "Speed number + gear Y offset",
+      "type": "number",
+      "unit": "px",
+      "default": 0,
+      "steps": [
+        -40,
+        -20,
+        -10,
+        -5,
+        0,
+        5,
+        10,
+        20
+      ]
+    },
+    {
       "key": "gearNudgeX",
       "label": "Gear digit X offset",
       "type": "number",
@@ -2075,6 +2092,10 @@
         [
           "speed_overlay",
           "Digital speed (number + line)"
+        ],
+        [
+          "speed_digits",
+          "Speed number + gear (line stays)"
         ],
         [
           "gear_d",

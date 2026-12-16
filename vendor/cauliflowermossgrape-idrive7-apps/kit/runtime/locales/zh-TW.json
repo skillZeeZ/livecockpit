@@ -405,6 +405,8 @@
   "Media card ambient album backdrop": "多媒體卡片弧形封面背景",
   "Sport (YouSheBiaoTiHei)": "運動字體 (優設標題黑)",
   "Gear display": "當前檔位顯示",
+  "Speed number + gear (line stays)": "數字車速 + 當前檔位",
+  "Speed number + gear Y offset": "數字車速 + 當前檔位 Y 偏移",
   "TRIP AVG": "行程平均能耗",
   "Small/native map zoom": "小地圖/原廠地圖縮放倍率",
   "1.0x (Wide, full view)": "1.0x (廣角全視野)",

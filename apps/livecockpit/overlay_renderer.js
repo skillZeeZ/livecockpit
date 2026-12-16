@@ -427,10 +427,13 @@ function bmwSpeedUnitSize(sz) { return clamp(Math.round(sz * BMW_SPEED_GEOM.unit
  * Pixel layout of the BMW-style speed layer for digit font size `sz`. `ruleAnim` (0..1) slides the
  * rule from above the digits (0, Eco) to below them (1, other modes); digits/unit stay put.
  */
-function bmwSpeedLayout(sz, ruleAnim) {
+function bmwSpeedLayout(sz, ruleAnim, digitDy) {
     const G = BMW_SPEED_GEOM;
     const r = (f) => Math.round(sz * f);
     const a = clamp(typeof ruleAnim === 'number' && isFinite(ruleAnim) ? ruleAnim : 0, 0, 1);
+    // user offset of the digits + km/h (and so the gear, which follows the digit baseline), not the rule;
+    // only with the rule below (not ECO PRO, where the rule sits right above the digits)
+    const dy = Math.round((typeof digitDy === 'number' && isFinite(digitDy) ? digitDy : 0) * a);
     const ruleFrac = G.ruleAbove + (G.ruleBelow - G.ruleAbove) * a;
     const shift = (G.digitShift || 0) * a;   // digit/unit move up a touch as the rule goes below
     // km/h sits as a superscript (up) in Eco; in the other modes it drops down to the number's
@@ -438,8 +441,8 @@ function bmwSpeedLayout(sz, ruleAnim) {
     const unitFrac = G.unitBaseline + (G.digitBaseline - G.unitBaseline) * a;
     return {
         w: r(G.w), h: r(G.h),
-        digitY: r(G.digitBaseline - shift), digitRight: r(G.digitRight),
-        unitRight: r(G.unitRight), unitY: r(unitFrac - shift), unitSz: bmwSpeedUnitSize(sz),
+        digitY: r(G.digitBaseline - shift) + dy, digitRight: r(G.digitRight),
+        unitRight: r(G.unitRight), unitY: r(unitFrac - shift) + dy, unitSz: bmwSpeedUnitSize(sz),
         ruleY: r(ruleFrac), ruleX0: r(G.ruleX0), ruleX1: r(G.ruleX1),
     };
 }
@@ -1955,6 +1958,7 @@ class OverlayRenderer {
 
             // 1a2. Motorsport Digital Speed Overlay (334..630, 318..426 by default; OEM-style right unit + GPU text layer)
             if (showClusterSpeed) {
+                this._speedDigitDy = clamp(Math.round(Number(s.speedDigitNudgeY) || 0), -60, 40);
                 const spNx = clamp(Number(s.speedOverlayNudgeX) || 0, -300, 960);
                 const spNy = clamp((Number(s.speedOverlayNudgeY) || 0) + (speedFontStyle === 'bmw' ? modeSpeedNudgeY(this._lastDriveMode) : 0), -300, 220);
                 const spCustom = Boolean(layoutState && layoutState.customKeys && layoutState.customKeys.speed);
@@ -1978,7 +1982,7 @@ class OverlayRenderer {
                 const unitStrSpd = (showSpdUnit && spdFmt.unit) ? String(spdFmt.unit) : '';
                 const bmwSpd = speedFontStyle === 'bmw';
                 // BMW style: own layer size so rule/digits/unit land exactly on the stock readout
-                const spLayout = bmwSpd ? bmwSpeedLayout(clamp(effFontSz, 48, 112), this._speedRuleAnim) : null;
+                const spLayout = bmwSpd ? bmwSpeedLayout(clamp(effFontSz, 48, 112), this._speedRuleAnim, this._speedDigitDy) : null;
                 const spRect = spLayout ? { x: spRect0.x, y: spRect0.y, w: spLayout.w, h: spLayout.h } : spRect0;
                 const unitSzSpd = bmwSpd ? bmwSpeedUnitSize(effFontSz) : clamp(Math.round(effFontSz * 0.29), 18, 30);
                 const padXSpd = bmwSpd ? 10 : (plateOnSpd ? 16 : 10);
@@ -1994,7 +1998,7 @@ class OverlayRenderer {
                 if (gpuTextOn) {
                     if (speedPlate !== 'none' || showSpdUnit) {
                         const lSpd = this._ensureOrLocal('speed', Object.assign({ target: 'panel', visible: true, z: 11 }, spRect));
-                        const spKey = ['GPU', spdFmt.unit, effFontSz, speedFontStyle, showSpdUnit ? 1 : 0, speedPlate, spRect.w, spRect.h, (bmwSpd ? Math.round(this._speedRuleAnim * 24) + (this._lastDriveMode === 'sport' ? 's' : '') : 0)].join('|');
+                        const spKey = ['GPU', spdFmt.unit, effFontSz, speedFontStyle, showSpdUnit ? 1 : 0, speedPlate, spRect.w, spRect.h, (bmwSpd ? Math.round(this._speedRuleAnim * 24) + (this._lastDriveMode === 'sport' ? 's' : '') : 0), this._speedDigitDy].join('|');
                         if (spKey !== lSpd._renderedKey || (this.cr && !lSpd.prevBuf)) {
                             this._paintClusterSpeed(lSpd.cv, spdFmt, showSpdUnit, effFontSz, speedPlate, speedFontStyle, true);
                             lSpd._renderedKey = spKey;
@@ -2007,7 +2011,7 @@ class OverlayRenderer {
                 } else {
                     this._setSpeedGpuVisible(false);
                     const lSpd = this._ensureOrLocal('speed', Object.assign({ target: 'panel', visible: true, z: 12 }, spRect));
-                    const spKey = [spdFmt.value, spdFmt.unit, effFontSz, speedFontStyle, showSpdUnit ? 1 : 0, speedPlate, spRect.w, spRect.h, (bmwSpd ? Math.round(this._speedRuleAnim * 24) + (this._lastDriveMode === 'sport' ? 's' : '') : 0)].join('|');
+                    const spKey = [spdFmt.value, spdFmt.unit, effFontSz, speedFontStyle, showSpdUnit ? 1 : 0, speedPlate, spRect.w, spRect.h, (bmwSpd ? Math.round(this._speedRuleAnim * 24) + (this._lastDriveMode === 'sport' ? 's' : '') : 0), this._speedDigitDy].join('|');
                     if (spKey !== lSpd._renderedKey || (this.cr && !lSpd.prevBuf)) {
                         this._paintClusterSpeed(lSpd.cv, spdFmt, showSpdUnit, effFontSz, speedPlate, speedFontStyle, false);
                         lSpd._renderedKey = spKey;
@@ -2304,10 +2308,10 @@ class OverlayRenderer {
                     const gmGearSz = clamp(Math.round(((layoutState.widgets.speed && layoutState.widgets.speed.fontSize) || 84) * speedScale * (speedFontStyle === 'bmw' ? BMW_SPEED_SCALE : 1)), 48, 112);
                     const gmFontKey = speedFontKey(speedFontStyle);
                     // mirror the speed block: same rule length/height + gear baseline, anchored to the speed layer
-                    const gmL = bmwSpeedLayout(gmGearSz, this._speedRuleAnim);
+                    const gmL = bmwSpeedLayout(gmGearSz, this._speedRuleAnim, this._speedDigitDy);
                     const spR = (this._lastSpeedCtx && this._lastSpeedCtx.spRect) || null;
                     const gmYOff = spR ? (spR.y - lRw.rect.y) : Math.round((lRw.rect.h - gmL.h) / 2);
-                    const rwKey = 'G|' + [gmLabel, gmGear, gmAccent, gmGearSz, gmFontKey, gmYOff, this._lastDriveMode, Math.round(this._speedRuleAnim * 24)].join('|');
+                    const rwKey = 'G|' + [gmLabel, gmGear, gmAccent, gmGearSz, gmFontKey, gmYOff, this._lastDriveMode, Math.round(this._speedRuleAnim * 24), this._speedDigitDy].join('|');
                     if (rwKey !== this.lastRightWidgetKey || !lRw.prevBuf) {
                         this._paintGearModeBlock(lRw.cv, gmLabel, gmGear, gmAccent, gmGearSz, gmFontKey, gmL, gmYOff);
                         this.lastRightWidgetKey = rwKey;
@@ -4094,7 +4098,7 @@ class OverlayRenderer {
         if (isBmw) {
             // drawn exactly over the stock KOMBI4 speed (see BMW_SPEED_GEOM); the rule slides
             // above the digits in Eco and below them in the other modes (this._speedRuleAnim).
-            const L = bmwSpeedLayout(sz, this._speedRuleAnim);
+            const L = bmwSpeedLayout(sz, this._speedRuleAnim, this._speedDigitDy);
             paintBmwSpeedRule(cv, L.ruleY, L.ruleX0, Math.min(cv.w, L.ruleX1), ruleColorFor(this._lastDriveMode));
             if (!skipDigits) {
                 drawTextClean(cv, valStr, L.digitRight, L.digitY, sz, OEM.value, { font: fKey, align: 'right' });

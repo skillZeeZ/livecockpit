@@ -414,6 +414,8 @@ DE = {
     'Media card ambient album backdrop': 'Albumcover als Hintergrund der Medienkarte',
     'Sport (YouSheBiaoTiHei)': 'Sport (YouSheBiaoTiHei)',
     'Gear display': 'Ganganzeige',
+    'Speed number + gear (line stays)': 'Tempo-Zahl + Gang (Strich bleibt)',
+    'Speed number + gear Y offset': 'Tempo-Zahl + Gang Y verschieben',
     'TRIP AVG': 'TRIP Ø',
     'Small/native map zoom': 'Zoom kleine Karte',
     '1.0x (Wide, full view)': '1,0x (alles sichtbar)',
