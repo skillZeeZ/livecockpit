@@ -26,6 +26,9 @@ Ohne diese Adresse findet der MGU Store nichts: Die Pakete liegen nicht in öffe
    `https://skillzeez.github.io/livecockpit/c/<…>.json`
 2. iDrive mit WLAN oder Handy-Hotspot verbinden, **MGU Store → Sources → Quelle hinzufügen → HTTPS** und
    die Adresse eintragen. **Die Adresse nicht weitergeben**, sie gilt nur für dieses Auto.
+   **Schneller per SSH (Betreiber):** `node tools/gate/add-source.js <Freigabecode oder VIN> --host <MGU-IP>`
+   trägt die Quelle direkt im MGU Store des Autos ein (über dessen Updater-Socket, wie „Quelle hinzufügen“).
+   Mit `--print` gibt es stattdessen eine Zeile zum Einfügen in ein offenes SSH-Fenster am Auto aus.
 3. **Nur wenn „Karten im Kombi“ schon aus der Quelle `idrive-apps` installiert ist:** diese Quelle im
    MGU Store unter **Sources** entfernen. **Keine App deinstallieren**: Was installiert ist, bleibt installiert.
    LiveCockpit bringt eigene Ausgaben von „Cluster renderer“, „Maps on cluster“ und „Karten im Kombi“ mit
