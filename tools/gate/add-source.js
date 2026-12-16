@@ -30,9 +30,10 @@ const PRIVATE_DIR = process.env.LIVECOCKPIT_PRIVATE || path.join(os.homedir(), '
 const DEFAULT_HOST = '169.254.68.60';
 const DEFAULT_KEY = 'C:/Users/Abdu/Desktop/MGU-SSH/data/assets/05_SSH_ROOT_KEY.pem';
 
-/* Runs on the head unit (its Node), argv[2] = the catalog address. Old-Node safe. */
+/* Runs on the head unit (its Node), last argument = the catalog address. Old-Node safe.
+ * A copy (base64) is in the booking admin (vectratech-mobility.github.de terminbuchung/admin.js, LC_ADD_B64): keep both in step. */
 const ON_CAR = [
-    "var fs = require('fs'), net = require('net'), url = process.argv[2], OAP = '/var/opt/public/oap', secret = '';",
+    "var fs = require('fs'), net = require('net'), url = process.argv[process.argv.length - 1], OAP = '/var/opt/public/oap', secret = '';",
     "try { fs.readdirSync(OAP).forEach(function (d) { if (secret) return; try { secret = fs.readFileSync(OAP + '/' + d + '/data/updater-secret', 'utf8').trim(); } catch (e) {} }); } catch (e) {}",
     "if (!secret) { console.log('FEHLER: kein MGU Store gefunden (updater-secret fehlt)'); process.exit(2); }",
     "var s = net.createConnection('/dev/shm/mgu-updater/updater.sock'), buf = '';",
@@ -45,6 +46,10 @@ const ON_CAR = [
     "  var src = (m.sources || []).filter(function (x) { return x && (x.url === url || x.label === url); })[0];",
     "  console.log('OK: Quelle eingetragen' + (src ? ' (' + src.id + ')' : '') + ' - der Store liest sie jetzt ein'); process.exit(0); } });",
 ].join('\n');
+
+function pasteLine(url) {
+    return `node -e "eval(Buffer.from('${Buffer.from(ON_CAR).toString('base64')}','base64').toString())" '${url}'`;
+}
 
 function die(msg) { process.stderr.write(msg + '\n'); process.exit(1); }
 
@@ -71,10 +76,8 @@ function main() {
     const { code, url } = catalogFor(target);
     process.stdout.write('Fahrzeug ' + gate.formatCode(code) + '\nQuelle  ' + url + '\n');
     if (print) {
-        // one line for an SSH session on the car (the script as a base64 blob, no quoting trouble)
-        const b64 = Buffer.from(ON_CAR).toString('base64');
-        process.stdout.write('\nIm SSH-Fenster am Auto einfügen:\n' +
-            "echo " + b64 + " | base64 -d > /tmp/lc-add.js && node /tmp/lc-add.js '" + url + "'; rm -f /tmp/lc-add.js\n");
+        // one line for an SSH session on the car: the script as base64, decoded by the car's own Node (no base64 tool needed)
+        process.stdout.write('\nIm SSH-Fenster am Auto einfügen:\n' + pasteLine(url) + '\n');
         return;
     }
     const r = childProcess.spawnSync('ssh', ['-i', identity, '-o', 'ConnectTimeout=8', '-o', 'StrictHostKeyChecking=accept-new',
