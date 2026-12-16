@@ -1,5 +1,21 @@
 # Changelog
 
+## LiveCockpit 0.1.46
+
+Sammelupdate seit 0.1.35:
+
+- **Fahrerassistenz-Symbole über der FullView-Karte:** ACC (Abstandstempomat) und das Lenkrad des
+  Driving Assistant werden wie im Kombi angezeigt, grau wenn bereit, grün wenn aktiv, beim Übertreten
+  weiß, gelb/rot bei Lenkrad-Warnungen. Dazu die Spurwechsel-Pfeile. Die Symbole folgen dem Fahrmodus
+  (in ECO PRO über der Tachoskala).
+- **Tempo und P/N/D in der Kombi-Schrift.**
+- **Ohne verbundenes Handy** wird das ganze Layout ausgeblendet (keine leere Karte).
+- **M-Logo-Aussparung** wieder korrekt (cluster-render 2.9.19).
+- Schalter, um die Kartenanzeige im Kombi abzuschalten; doppelte Tempoanzeige behoben; schnellerer
+  erster Frame.
+- **„Logs senden“** schickt jetzt auch die Assistenz-Signale mit (hilft bei der Ampel-Anzeige, die noch
+  folgt).
+
 ## LiveCockpit 0.1.19
 
 - **Alle BMW-Fonts des Autos werden gespiegelt (FullView-Companion 1.2.1).** Bisher wurden nur
