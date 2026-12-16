@@ -51,7 +51,10 @@ const ON_CAR = [
 ].join('\n');
 
 function pasteLine(url) {
-    return `node -e "eval(Buffer.from('${Buffer.from(ON_CAR).toString('base64')}','base64').toString())" '${url}'`;
+    // the head unit's busybox shell takes at most ~1000 characters per input line (a longer paste is cut and leaves an open quote),
+    // so the base64 is split into lines of 600 joined with '+ inside the double-quoted script
+    const b64 = Buffer.from(ON_CAR).toString('base64').match(/.{1,600}/g).join("'+\n'");
+    return `node -e "eval(Buffer.from('${b64}','base64').toString())" '${url}'`;
 }
 
 function die(msg) { process.stderr.write(msg + '\n'); process.exit(1); }
