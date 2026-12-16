@@ -1012,12 +1012,17 @@ function testDaSignalLog() {
   const fld = (bars, stw, line, arrowL) => ({ activeCruiseControl: { symbolACC: 'LDM_CAR_OFF', barsColorACC: bars },
     trafficJamAssist: { steeringWheel: stw, laneMarkingLeft: line, laneMarkingRight: line, arrowLeft: arrowL || 'LDM_SWA_ARROW_OFF', arrowRight: 'LDM_SWA_ARROW_OFF' } });
   assert.deepStrictEqual(daStateFromFld(fld('LDM_OFF', 'LDM_STW_OFF', 'LDM_LINE_OFF')),
-    { acc: 'off', steer: 'off', laneChange: null, lane: 'off', trafficLight: null });
+    { acc: 'off', steer: 'off', laneChange: null, laneLine: null, lane: 'off', trafficLight: null });
   assert.deepStrictEqual(daStateFromFld(fld('LDM_STANDBY', 'LDM_STW_GREY', 'LDM_LINE_GREY_CONTINOUS')),
-    { acc: 'ready', steer: 'ready', laneChange: null, lane: 'ready', trafficLight: null });
+    { acc: 'ready', steer: 'ready', laneChange: null, laneLine: null, lane: 'ready', trafficLight: null });
   const act = daStateFromFld(fld('LDM_ACTIVE', 'LDM_STW_GREEN', 'LDM_LINE_GREEN_CONTINOUS', 'LDM_SWA_ARROW_HIGHLIGHTED'));
   assert.strictEqual(act.acc, 'active'); assert.strictEqual(act.steer, 'active');
   assert.deepStrictEqual(act.laneChange, { dir: 'left', phase: 'active' });
+  // lane change as logged 2026-12-16: arrow STANDARD (= green) + that side's marking GREY_INTERRUPTED (= grey line)
+  const chg = daStateFromFld({ activeCruiseControl: { barsColorACC: 'LDM_ACTIVE' }, trafficJamAssist: { steeringWheel: 'LDM_STW_GREEN',
+    laneMarkingLeft: 'LDM_LINE_GREEN_CONTINOUS', laneMarkingRight: 'LDM_LINE_GREY_INTERRUPTED', arrowLeft: 'LDM_SWA_ARROW_OFF', arrowRight: 'LDM_SWA_ARROW_STANDARD' } });
+  assert.deepStrictEqual(chg.laneChange, { dir: 'right', phase: 'active' });
+  assert.strictEqual(chg.laneLine, 'right');
   const over = daStateFromFld(fld('LDM_PASSOVER', 'LDM_STW_YELLOW', 'LDM_LINE_OFF'));
   assert.strictEqual(over.acc, 'override'); assert.strictEqual(over.steer, 'warn');
   // rotates once past MAX_BYTES
@@ -1059,7 +1064,7 @@ function testDaSymbolsScenarioAndLayout() {
   const kombi = {
     ADASMinState_ACC_Active: block(114, 62, [120, 200, 0, 255]), ADASMinState_ACC_Inactive: block(114, 62, [120, 120, 120, 255]),
     ADASMinState_LGAIcon_Active: block(78, 78, [120, 200, 0, 255]), ADASMinState_LGAIcon_Inactive: block(60, 60, [120, 120, 120, 255]),
-    ADASMinState_LGA_Arrow_Left_Inactive: block(41, 48, [120, 120, 120, 255]), ADASMinState_LGA_Arrow_Right_Active: block(44, 56, [120, 200, 0, 255]),
+    ADASMinState_LGA_Arrow_Left_Inactive: block(41, 48, [120, 120, 120, 255]), ADASMinState_LGA_Arrow_Left_Active: block(45, 56, [120, 200, 0, 255]), ADASMinState_LGA_Line_Left: block(29, 120, [150, 150, 150, 255]), ADASMinState_LGA_Arrow_Right_Active: block(44, 56, [120, 200, 0, 255]),
     tex_ucclights: block(270, 264, [255, 0, 0, 255]),
   };
   Object.keys(kombi).forEach((k) => { kombi[k] = kombi[k].toString('base64'); });
@@ -1076,31 +1081,32 @@ function testDaSymbolsScenarioAndLayout() {
   r.render(model, s, 1000);
   assert.deepStrictEqual(r.daSymbolsShown, []);
 
-  // 2. scenario file: DA+ with lane change left pending -> KOMBI pictures: ACC, grey left arrow, green wheel
-  fs.writeFileSync(path.join(dataDir, 'da-scenario.json'), JSON.stringify({ scenario: 'lc_left_pending' }));
+  // 2. scenario file: DA+ changing lanes to the left -> KOMBI pictures: ACC, green left arrow, green wheel
+  //    (its own place, steer_on), grey line on the left
+  fs.writeFileSync(path.join(dataDir, 'da-scenario.json'), JSON.stringify({ scenario: 'lc_left' }));
   r._daScenarioPoll = -Infinity;
   r.render(model, s, 1020);
-  assert.deepStrictEqual(r.daSymbolsShown, ['acc:ACC_Active', 'lc_left:LGA_Arrow_Left_Inactive', 'steer:LGAIcon_Active']);
-  assert.ok(vis('da_acc') && vis('da_steer') && vis('da_lc_left') && !vis('da_lc_right') && !vis('da_traffic_light'));
-  assert.deepStrictEqual(r.layers.da_steer.rect, { x: 477, y: 430, w: 90, h: 90 });
+  assert.deepStrictEqual(r.daSymbolsShown, ['acc:ACC_Active', 'lc_left:LGA_Arrow_Left_Active', 'steer_on:LGAIcon_Active', 'line_left:LGA_Line_Left']);
+  assert.ok(vis('da_acc') && vis('da_steer_on') && !vis('da_steer') && vis('da_lc_left') && !vis('da_lc_right') && vis('da_line_left') && !vis('da_traffic_light'));
+  assert.deepStrictEqual(r.layers.da_steer_on.rect, { x: 477, y: 430, w: 90, h: 90 });
   assert.deepStrictEqual(r.layers.da_acc.rect, { x: 368, y: 456, w: 90, h: 49 }, 'ACC box keeps the KOMBI aspect (114 x 62)');
-  assert.deepStrictEqual(px('da_steer', 45, 45), [120, 200, 0, 255], 'wheel scaled into the layer');
-  assert.strictEqual(px('da_steer', 0, 0)[3], 0, 'transparent outside the picture');
-  // every wheel state is drawn at the grey wheel's KOMBI size (60/89 of the box), centred: the
-  // green 78 px picture's edge (20 % in) lands near (90 - 60*90/89)/2 + 0.2*60*90/89
-  const edge = Math.round((90 - 60 * 90 / 89) / 2 + 0.2 * 60 * 90 / 89);
-  assert.strictEqual(px('da_steer', edge - 2, 45)[3], 0);
-  assert.strictEqual(px('da_steer', edge + 2, 45)[3], 255);
-  assert.strictEqual(images.find((i) => i.ref === r.layers.da_steer.ref).target, 'panel');
+  assert.deepStrictEqual(px('da_steer_on', 45, 45), [120, 200, 0, 255], 'wheel scaled into the layer');
+  assert.strictEqual(px('da_steer_on', 0, 0)[3], 0, 'transparent outside the picture');
+  // the green wheel at the KOMBI's own size (78/89 of the box), centred: its edge (20 % in) lands near
+  // (90 - 78*90/89)/2 + 0.2*78*90/89
+  const edge = Math.round((90 - 78 * 90 / 89) / 2 + 0.2 * 78 * 90 / 89);
+  assert.strictEqual(px('da_steer_on', edge - 2, 45)[3], 0);
+  assert.strictEqual(px('da_steer_on', edge + 2, 45)[3], 255);
+  assert.strictEqual(images.find((i) => i.ref === r.layers.da_steer_on.ref).target, 'panel');
 
   // 2b. ECO PRO: ACC / wheel / arrows move to their "eco" place (tuned ECO PRO places); back in comfort
   const mEco = Object.assign({}, model, { telemetry: Object.assign({}, model.telemetry, { driveMode: 'eco' }) });
   r.render(mEco, s, 1025);
-  assert.deepStrictEqual(r.layers.da_steer.rect, { x: 477, y: 259, w: 90, h: 90 });
+  assert.deepStrictEqual(r.layers.da_steer_on.rect, { x: 477, y: 259, w: 90, h: 90 });
   assert.deepStrictEqual(r.layers.da_acc.rect, { x: 366, y: 285, w: 90, h: 49 });
   const mCom = Object.assign({}, model, { telemetry: Object.assign({}, model.telemetry, { driveMode: 'comfort' }) });
   r.render(mCom, s, 1030);
-  assert.deepStrictEqual(r.layers.da_steer.rect, { x: 477, y: 430, w: 90, h: 90 });
+  assert.deepStrictEqual(r.layers.da_steer_on.rect, { x: 477, y: 430, w: 90, h: 90 });
 
   // 3. telemetry.da is used when there is no scenario; a moved/resized symbol follows cutouts.json;
   //    the traffic light is one cell of the KOMBI sprite sheet
@@ -1127,7 +1133,8 @@ function testDaSymbolsScenarioAndLayout() {
   // 5. without KOMBI pictures: owner's manual only (wheel with the arrow, mirrored for right; no arrow layers)
   const pics = new da.PictureSource({ dir: iconDir, kombiDir: path.join(dataDir, 'none') });
   const st = da.scenarioState('lc_right');
-  assert.strictEqual(da.symbolKey('steer', st, pics), '1585720m');
+  assert.strictEqual(da.symbolKey('steer_on', st, pics), '1585720m');
+  assert.strictEqual(da.symbolKey('steer', st, pics), '-', 'the grey wheel only when ready');
   assert.strictEqual(da.symbolKey('lc_right', st, pics), '-');
   assert.strictEqual(da.symbolKey('traffic_light', da.scenarioState('tl_green'), pics), '-', 'missing picture: nothing');
   assert.strictEqual(da.symbolKey('traffic_light', da.scenarioState('tl_yellow'), pics), '-', 'the manual has no yellow light');
@@ -1137,7 +1144,7 @@ function testDaSymbolsScenarioAndLayout() {
     const sc = da.scenarioState(id);
     Object.keys(da.SYMBOLS).forEach((sym) => { da.symbolKey(sym, sc, pics); da.symbolKey(sym, sc); });
   });
-  assert.deepStrictEqual(da.normaliseState({ acc: 'bogus', laneChange: { dir: 'up' } }), { acc: 'off', steer: 'off', laneChange: null, lane: 'off', trafficLight: null });
+  assert.deepStrictEqual(da.normaliseState({ acc: 'bogus', laneChange: { dir: 'up' } }), { acc: 'off', steer: 'off', laneChange: null, laneLine: null, lane: 'off', trafficLight: null });
   assert.deepStrictEqual(da.symbolCandidates('lc_right', da.scenarioState('lc_right')), [{ src: 'kombi', name: 'ADASMinState_LGA_Arrow_Right_Active', crop: null }]);
   assert.deepStrictEqual(da.symbolCandidates('lc_left', da.scenarioState('lc_right')), []);
   fs.rmSync(dataDir, { recursive: true, force: true });

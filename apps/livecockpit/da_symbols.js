@@ -44,6 +44,8 @@ const KOMBI = {
     steer: { active: 'ADASMinState_LGAIcon_Active', ready: 'ADASMinState_LGAIcon_Inactive', warn: 'ADASMinState_LGAIcon_HOR', critical: 'ADASMinState_LGAIcon_TOR' },
     lc_left: { active: 'ADASMinState_LGA_Arrow_Left_Active', pending: 'ADASMinState_LGA_Arrow_Left_Inactive', critical: 'ADASMinState_LGA_Arrow_Left_TOR' },
     lc_right: { active: 'ADASMinState_LGA_Arrow_Right_Active', pending: 'ADASMinState_LGA_Arrow_Right_Inactive', critical: 'ADASMinState_LGA_Arrow_Right_TOR' },
+    line_left: 'ADASMinState_LGA_Line_Left',
+    line_right: 'ADASMinState_LGA_Line_Right',
 };
 /* tex_ucclights: 3 x 2 cells of 90 x 132 (lamps with glow), drawn over the housing as the
  * KOMBI does: tex_uccBG holds two layers of 61 x 102, the dark body (left) and the light
@@ -56,17 +58,21 @@ const LIGHT_CELL = { red: [0, 0], red_yellow: [1, 0], off: [2, 0], green: [1, 1]
 const SYMBOLS = {
     acc: { label: 'Abstandstempomat (ACC)', box: [114, 62] },
     lc_left: { label: 'Spurwechsel-Pfeil links', box: [45, 56] },
-    // the KOMBI draws the green/yellow/red wheel larger (78/89 px) than the grey one (60 px);
-    // LiveCockpit keeps every state at the grey wheel's size and place, only the colour changes
-    steer: { label: 'Lenkassistent (DA+ Lenkrad)', box: [89, 89], kombiW: 60 },
+    // the grey (ready) wheel; the KOMBI draws the green/yellow/red one larger (78/89 px against 60 px),
+    // so that one has its own place and size (steer_on)
+    steer: { label: 'Lenkassistent bereit (graues Lenkrad)', box: [89, 89], kombiW: 60 },
+    steer_on: { label: 'Lenkassistent aktiv (grünes/gelbes/rotes Lenkrad)', box: [89, 89] },
     lc_right: { label: 'Spurwechsel-Pfeil rechts', box: [45, 56] },
+    // the grey line the KOMBI shows beside the wheel on the lane-change side once the indicator is set
+    line_left: { label: 'Spurwechsel-Linie links (Blinker)', box: [29, 120] },
+    line_right: { label: 'Spurwechsel-Linie rechts (Blinker)', box: [28, 120] },
     lane: { label: 'Spurverlassenswarnung', box: [108, 108] },
     traffic_light: { label: 'Ampel', box: [90, 132] },
 };
 Object.keys(SYMBOLS).forEach((k) => { SYMBOLS[k].aspect = SYMBOLS[k].box[0] / SYMBOLS[k].box[1]; });
 
-const OFF = { acc: 'off', steer: 'off', laneChange: null, lane: 'off', trafficLight: null };
-const LC = (dir, phase) => ({ acc: 'active', steer: 'active', lane: 'active', laneChange: { dir, phase } });
+const OFF = { acc: 'off', steer: 'off', laneChange: null, laneLine: null, lane: 'off', trafficLight: null };
+const LC = (dir, phase) => ({ acc: 'active', steer: 'active', lane: 'active', laneChange: { dir, phase }, laneLine: dir });
 
 /* Test situations for the tuner (and the on-car preview file). */
 const SCENARIOS = {
@@ -80,10 +86,12 @@ const SCENARIOS = {
     da_plus_steer_ready: { label: 'DA+: Lenken bereit (grau)', state: { acc: 'active', steer: 'ready', lane: 'ready' } },
     hands_on: { label: 'DA+: Hände ans Lenkrad (gelb)', state: { acc: 'active', steer: 'warn', lane: 'active' } },
     hands_on_critical: { label: 'DA+: Hände ans Lenkrad (rot)', state: { acc: 'active', steer: 'critical', lane: 'active' } },
-    lc_left_pending: { label: 'Spurwechsel links – wartet', state: LC('left', 'pending') },
-    lc_left: { label: 'Spurwechsel links – aktiv', state: LC('left', 'active') },
-    lc_right_pending: { label: 'Spurwechsel rechts – wartet', state: LC('right', 'pending') },
-    lc_right: { label: 'Spurwechsel rechts – aktiv', state: LC('right', 'active') },
+    lc_left_line: { label: 'Spurwechsel links – Blinker (graue Linie)', state: { acc: 'active', steer: 'active', lane: 'active', laneLine: 'left' } },
+    lc_left: { label: 'Spurwechsel links – aktiv (grüner Pfeil + Linie)', state: LC('left', 'active') },
+    lc_left_pending: { label: 'Spurwechsel links – grauer Pfeil', state: LC('left', 'pending') },
+    lc_right_line: { label: 'Spurwechsel rechts – Blinker (graue Linie)', state: { acc: 'active', steer: 'active', lane: 'active', laneLine: 'right' } },
+    lc_right: { label: 'Spurwechsel rechts – aktiv (grüner Pfeil + Linie)', state: LC('right', 'active') },
+    lc_right_pending: { label: 'Spurwechsel rechts – grauer Pfeil', state: LC('right', 'pending') },
     lane_only: { label: 'Nur Spurverlassenswarnung', state: { lane: 'active' } },
     lane_warn: { label: 'Spurverlassenswarnung löst aus (gelb)', state: { lane: 'warn' } },
     tl_red: { label: 'Ampel rot (+ ACC)', state: { acc: 'active', trafficLight: 'red' } },
@@ -107,6 +115,7 @@ function normaliseState(da) {
         acc: pick(d.acc, ['off', 'ready', 'active', 'warn', 'override']),
         steer: pick(d.steer, ['off', 'ready', 'active', 'warn', 'critical']),
         laneChange: lc,
+        laneLine: d.laneLine === 'left' || d.laneLine === 'right' ? d.laneLine : null,
         lane: pick(d.lane, ['off', 'ready', 'active', 'warn']),
         trafficLight: Object.keys(LIGHT_CELL).indexOf(d.trafficLight) >= 0 ? d.trafficLight : null,
     };
@@ -123,7 +132,11 @@ function symbolCandidates(id, da) {
     const out = [];
     const add = (c) => { if (c) out.push(c); };
     if (id === 'acc' && da.acc !== 'off') { add(K(KOMBI.acc[da.acc])); add(I(ICON.acc[da.acc])); }
-    if (id === 'steer' && da.steer !== 'off') {
+    if (id === 'line_left' || id === 'line_right') {
+        if (da.laneLine && da.steer !== 'off' && id === 'line_' + da.laneLine) add(K(KOMBI[id]));
+    }
+    // grey wheel in its own place; green / yellow / red in steer_on's (the KOMBI draws those larger)
+    if ((id === 'steer' && da.steer === 'ready') || (id === 'steer_on' && da.steer !== 'off' && da.steer !== 'ready')) {
         add(K(KOMBI.steer[da.steer]));
         // owner's manual: one picture of the wheel with the lane-change arrow
         if (da.laneChange && da.steer === 'active') add(I(ICON.laneChange[da.laneChange.phase], da.laneChange.dir === 'right'));

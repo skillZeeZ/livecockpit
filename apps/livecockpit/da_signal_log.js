@@ -119,7 +119,9 @@ function pickFunctionalLibrary(v, keep) {
  */
 const ACC_OF = { LDM_STANDBY: 'ready', LDM_ACTIVE: 'active', LDM_PASSOVER: 'override', LDM_CRITICAL: 'warn' };
 const STEER_OF = { LDM_STW_GREY: 'ready', LDM_STW_GREEN: 'active', LDM_STW_YELLOW: 'warn', LDM_STW_RED: 'critical' };
-const ARROW_PHASE = { LDM_SWA_ARROW_STANDARD: 'pending', LDM_SWA_ARROW_REDUCED: 'pending', LDM_SWA_ARROW_HIGHLIGHTED: 'active', LDM_SWA_ARROW_INTENSE: 'active' };
+// lane change (drive 2026-12-16): the arrow on the change side is STANDARD = the KOMBI's green arrow, and that
+// side's lane marking turns GREY_INTERRUPTED = the grey line beside the wheel (shown from the indicator on)
+const ARROW_PHASE = { LDM_SWA_ARROW_STANDARD: 'active', LDM_SWA_ARROW_HIGHLIGHTED: 'active', LDM_SWA_ARROW_INTENSE: 'active', LDM_SWA_ARROW_REDUCED: 'pending' };
 function lineState(v) { return /GREEN/.test(v || '') ? 'active' : /GREY/.test(v || '') ? 'ready' : 'off'; }
 function daStateFromFld(v) {
     if (!v || typeof v !== 'object') return null;
@@ -132,10 +134,14 @@ function daStateFromFld(v) {
         if (ph && (!laneChange || ph === 'active')) laneChange = { dir, phase: ph };
     }
     const l = lineState(sta.laneMarkingLeft), r = lineState(sta.laneMarkingRight);
+    const gapL = /GREY_INTERRUPTED/.test(sta.laneMarkingLeft || ''), gapR = /GREY_INTERRUPTED/.test(sta.laneMarkingRight || '');
+    let laneLine = gapL && !gapR ? 'left' : gapR && !gapL ? 'right' : null;
+    if (gapL && gapR) laneLine = laneChange ? laneChange.dir : null;
     return {
         acc: ACC_OF[acc.barsColorACC] || 'off',
         steer,
         laneChange,
+        laneLine,
         lane: l === 'active' || r === 'active' ? 'active' : (l === 'ready' || r === 'ready' ? 'ready' : 'off'),
         trafficLight: null,
     };

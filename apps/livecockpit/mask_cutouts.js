@@ -41,7 +41,12 @@ const DEFAULT_SYMBOLS = {
     acc: { x: 368, y: 456, size: 49, on: true, grey: 35, eco: { x: 366, y: 285, size: 49 } },
     lc_left: { x: 453, y: 459, size: 36, on: true, eco: { x: 453, y: 288, size: 36 } },
     steer: { x: 477, y: 430, size: 90, on: true, eco: { x: 477, y: 259, size: 90 } },
+    // green wheel: same box as the grey one, the KOMBI's picture is larger in it (78 vs 60 px)
+    steer_on: { x: 477, y: 430, size: 90, on: true, eco: { x: 477, y: 259, size: 90 } },
     lc_right: { x: 562, y: 459, size: 36, on: true, eco: { x: 562, y: 288, size: 36 } },
+    // grey indicator line beside the wheel (first guess, to be tuned on the car)
+    line_left: { x: 440, y: 415, size: 120, on: true, eco: { x: 440, y: 244, size: 120 } },
+    line_right: { x: 580, y: 415, size: 120, on: true, eco: { x: 580, y: 244, size: 120 } },
     /* "eco": where they sit in ECO PRO (the KOMBI moves them above the speed rule there) */
     lane: { x: 232, y: 148, size: 50, on: false },
     traffic_light: { x: 502, y: 485, size: 104, on: true },
@@ -119,6 +124,13 @@ function parseSymbols(s) {
         else if (d.eco) p.eco = ecoDef;
         out[k] = p;
     });
+    // a file from before steer_on existed: the green wheel takes the (tuned) grey wheel's place
+    if (s.steer && typeof s.steer === 'object' && !(s.steer_on && typeof s.steer_on === 'object')) {
+        const st = out.steer;
+        out.steer_on = Object.assign({}, st, { grey: undefined });
+        delete out.steer_on.grey;
+        if (st.eco) out.steer_on.eco = Object.assign({}, st.eco);
+    }
     return out;
 }
 
