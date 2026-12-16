@@ -14,11 +14,21 @@
  * Store's own "Add source" sends (mgu-store native/mgu-updater/README.md, "The socket"). The updater
  * then reads the source, so LiveCockpit shows up in the Store right away.
  *
+ * install: installs LiveCockpit from the laptop, no internet needed on the car (as mgu-store's first-install --from does):
+ *   node tools/gate/add-source.js install <CODE | VIN | catalog URL> --host <MGU IP> --identity <key> [--all] [--check] [--download] [--offline]
+ * fetches the car's catalog and the packages of livecockpit and what it requires (--all: every component) into
+ * ~/livecockpit-pakete/<key>/ (sha256 checked; --download: only that, --offline: only from there), copies them over
+ * SSH to /var/opt/lc-install-<rand>/ and installs each with the Store's deploy tool
+ * (mgu-deploy.sh install --skip-older, tools --other-source as the updater does), requirements first, then adds the source
+ * so the Store offers updates once the car is online. --check: the deploy tool's check only.
+ *
  * --print: only print the address and a command to paste into an SSH session on the car.
  * Adding a source that is already there is harmless (the updater answers with its state).
  */
 const childProcess = require('child_process');
+const crypto = require('crypto');
 const fs = require('fs');
+const https = require('https');
 const os = require('os');
 const path = require('path');
 
@@ -64,34 +74,195 @@ function readPepper() {
     try { return fs.readFileSync(path.join(PRIVATE_DIR, 'catalog-pepper.txt'), 'utf8').trim(); } catch (e) { return die('no CATALOG_PEPPER (env) and no ' + path.join(PRIVATE_DIR, 'catalog-pepper.txt')); }
 }
 
+/* A code, a VIN, or the catalog address itself (https://...json: no pepper needed, e.g. on a laptop without livecockpit-private). */
 function catalogFor(arg) {
+    if (/^https:\/\/[^\s'"]+\.json$/.test(String(arg || ''))) return { code: null, url: String(arg) };
     const isVin = String(arg || '').replace(/[^0-9A-Za-z]/g, '').length === 17;
     const code = isVin ? gate.codeFromVin(arg) : gate.normalizeCode(arg);
-    if (!code) die('neither an approval code nor a VIN: ' + arg);
+    if (!code) die('weder Freigabecode noch VIN noch Katalog-Adresse: ' + arg);
     return { code, url: keys.catalogUrl(REPO, keys.catalogKey(readPepper(), code)) };
 }
 
-function main() {
+function sshArgs(o, remote) {
+    return ['-i', o.identity, '-o', 'ConnectTimeout=8', '-o', 'StrictHostKeyChecking=accept-new', '-o', 'BatchMode=yes',
+        'root@' + o.host, remote];
+}
+
+/* remote: one command without double quotes or backslashes (Windows passes it through its own quoting); input goes to its stdin. */
+function ssh(o, remote, input, capture) {
+    const r = childProcess.spawnSync('ssh', sshArgs(o, remote), {
+        input: input === undefined ? '' : input, maxBuffer: 64 * 1024 * 1024, windowsHide: true,
+        stdio: ['pipe', capture ? 'pipe' : 'inherit', 'inherit'], encoding: capture ? 'utf8' : undefined,
+    });
+    if (r.error) die('ssh: ' + r.error.message);
+    if (r.status === 255) die('FEHLER: keine SSH-Verbindung zu root@' + o.host + ' (IP, Kabel, Schlüssel ' + o.identity + ' prüfen)');
+    return { status: r.status === null ? 1 : r.status, stdout: capture ? r.stdout || '' : '' };
+}
+
+function addSource(o, url) {
+    const r = ssh(o, "node - '" + url + "'", ON_CAR, true);
+    process.stdout.write(r.stdout);
+    return r.status;
+}
+
+/* ---- install from the laptop ----------------------------------------------------------- */
+
+const DEPLOY = '/var/opt/mgu-deploy/mgu-deploy.sh';
+const CACHE = process.env.LIVECOCKPIT_CACHE || path.join(os.homedir(), 'livecockpit-pakete');
+const SAFE_NAME = /^[A-Za-z0-9][A-Za-z0-9@._+-]*\.tgz$/;
+
+function fetchBuf(url, hops) {
+    return new Promise((resolve, reject) => {
+        https.get(url, { headers: { 'User-Agent': 'livecockpit-install' } }, (res) => {
+            if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location && (hops || 0) < 5) {
+                res.resume();
+                resolve(fetchBuf(new URL(res.headers.location, url).toString(), (hops || 0) + 1));
+                return;
+            }
+            if (res.statusCode !== 200) { res.resume(); reject(new Error('HTTP ' + res.statusCode + ' für ' + url)); return; }
+            const parts = [];
+            res.on('data', (d) => parts.push(d));
+            res.on('end', () => resolve(Buffer.concat(parts)));
+            res.on('error', reject);
+        }).on('error', reject);
+    });
+}
+
+const sha256 = (buf) => crypto.createHash('sha256').update(buf).digest('hex');
+
+/* livecockpit and what it requires (as far as the catalog has it), requirements first; --all: every component. */
+function pick(components, all) {
+    const byId = new Map(components.map((c) => [c.id, c]));
+    const order = [];
+    const seen = new Set();
+    const visit = (id) => {
+        const c = byId.get(id);
+        if (!c || seen.has(id)) return;
+        seen.add(id);
+        Object.keys(c.requires || {}).forEach(visit);
+        order.push(c);
+    };
+    if (all) components.forEach((c) => visit(c.id)); else visit('livecockpit');
+    return order;
+}
+
+async function installMain(args, o, target) {
+    const all = args.indexOf('--all') >= 0;
+    const offline = args.indexOf('--offline') >= 0;
+    const checkOnly = args.indexOf('--check') >= 0;
+    const { code, url } = catalogFor(target);
+    const key = url.split('/').pop().replace(/\.json$/, '');
+    const dir = path.join(CACHE, key);
+    fs.mkdirSync(dir, { recursive: true });
+    process.stdout.write((code ? 'Fahrzeug ' + gate.formatCode(code) + '\n' : '') + 'Quelle  ' + url + '\nPakete  ' + dir + '\n\n');
+
+    // 1) the car's catalog: fresh from the web, else the copy from the last run (offline at the car)
+    const catFile = path.join(dir, 'catalog.json');
+    let catalog = null;
+    if (!offline) {
+        try {
+            const buf = await fetchBuf(url);
+            catalog = JSON.parse(buf.toString('utf8'));
+            fs.writeFileSync(catFile, buf);
+        } catch (e) {
+            process.stdout.write('Kein Internet für den Katalog (' + e.message + ') - nehme die gespeicherte Kopie.\n');
+        }
+    }
+    if (!catalog) {
+        try { catalog = JSON.parse(fs.readFileSync(catFile, 'utf8')); } catch (e) {
+            die('FEHLER: kein Katalog - einmal mit Internet ausführen (lädt alles vor), dann geht es auch offline am Auto.');
+        }
+    }
+    const list = pick(Array.isArray(catalog.components) ? catalog.components : [], all);
+    if (!list.some((c) => c.id === 'livecockpit')) die('FEHLER: LiveCockpit steht nicht im Katalog dieses Autos (freigegeben?)');
+
+    // 2) the packages, each checked against the catalog's size and sha256
+    const files = [];
+    for (const c of list) {
+        const a = c.artifact || {};
+        if (!SAFE_NAME.test(a.name || '') || !/^[0-9a-f]{64}$/.test(a.sha256 || '')) die('FEHLER: Katalogeintrag ' + c.id + ' ohne gültiges Paket');
+        const file = path.join(dir, a.name);
+        let buf = null;
+        try { buf = fs.readFileSync(file); } catch (e) {}
+        if (!buf || sha256(buf) !== a.sha256) {
+            if (offline) die('FEHLER: ' + a.name + ' fehlt im Paketordner - einmal mit Internet ausführen.');
+            process.stdout.write('lade ' + a.name + ' (' + Math.round((a.size || 0) / 1048576) + ' MB) ...\n');
+            buf = await fetchBuf(a.url);
+            if ((a.size && buf.length !== a.size) || sha256(buf) !== a.sha256) die('FEHLER: ' + a.name + ' passt nicht zum Katalog (Größe/sha256)');
+            fs.writeFileSync(file, buf);
+        }
+        files.push({ c, name: a.name, buf });
+    }
+    process.stdout.write('Pakete bereit: ' + files.map((f) => f.c.id + '@' + f.c.version).join(', ') + '\n');
+    if (args.indexOf('--download') >= 0) { process.stdout.write('Nur geladen (--download). Am Auto: dasselbe ohne --download, auch ohne Internet.\n'); return 0; }
+
+    // 3) on the car: the deploy tool must be there (MGU Store first-install)
+    const pre = ssh(o, '[ -f ' + DEPLOY + ' ] && [ -x /usr/bin/node ] && echo ok || echo none', '', true);
+    if (pre.stdout.trim() !== 'ok') die('FEHLER: auf dem Auto ist kein MGU Store (' + DEPLOY + ' fehlt) - zuerst first-install, Headunit neu starten.');
+    const K = '/var/opt/lc-install-' + crypto.randomBytes(5).toString('hex');
+    if (ssh(o, 'mkdir -m 700 ' + K, '').status !== 0) die('FEHLER: konnte ' + K + ' nicht anlegen');
+    let status = 1;
+    try {
+        for (const f of files) {
+            process.stdout.write('übertrage ' + f.name + ' ...\n');
+            // throw, not die: die exits before the finally below clears the folder on the car
+            if (ssh(o, 'cat > ' + K + "/'" + f.name + "'", f.buf).status !== 0) throw new Error('Übertragung von ' + f.name + ' abgebrochen');
+        }
+        // 4) install, requirements first; each its own transaction. 2 = refused before changing anything: left out, the rest goes on.
+        const lines = ['K=' + K, 'fail=0', 'left=0'];
+        if (checkOnly) {
+            lines.push('sh ' + DEPLOY + ' check' + files.map((f) => " --artifact $K/'" + f.name + "'").join('') + ' || fail=$?');
+        } else {
+            files.forEach((f) => {
+                lines.push('if [ $fail -eq 0 ]; then',
+                    "echo '== " + f.c.id + '@' + f.c.version + "'",
+                    'sh ' + DEPLOY + " install --artifact $K/'" + f.name + "' --skip-older" + (f.c.kind === 'tool' ? ' --other-source' : '') + ' --yes',
+                    'st=$?',
+                    "if [ $st -eq 2 ]; then echo 'AUSGELASSEN: " + f.c.id + " (vom Deploy-Tool abgelehnt, nichts geändert)'; left=1; elif [ $st -ne 0 ]; then fail=$st; fi",
+                    'fi');
+            });
+        }
+        lines.push('[ $fail -ne 0 ] && exit $fail', '[ $left -ne 0 ] && exit 10', 'exit 0');
+        const script = lines.join('\n') + '\n';
+        status = ssh(o, 'sh -s', script).status;
+    } finally {
+        ssh(o, 'rm -rf ' + K, '');
+    }
+    if (status !== 0 && status !== 10) die('\nFEHLER: Installation abgebrochen (Exit ' + status + '). Was schon drauf ist, bleibt; das Deploy-Tool rollt nur das fehlgeschlagene Paket zurück.');
+    if (checkOnly) { process.stdout.write('\nPrüfung ok - nichts installiert (--check).\n'); return 0; }
+
+    // 5) the source, so the Store shows updates once the car is online
+    process.stdout.write('\nQuelle im Store eintragen (für spätere Updates):\n');
+    if (addSource(o, url) !== 0) process.stdout.write('Hinweis: Quelle nicht eingetragen - LiveCockpit läuft trotzdem; Quelle später nachtragen (ohne "install").\n');
+    process.stdout.write(status === 10 ? '\nFERTIG, ABER: mindestens ein Paket wurde ausgelassen (siehe AUSGELASSEN oben) - LiveCockpit braucht es evtl.; im Store prüfen.\n' : '\nFERTIG: LiveCockpit ist installiert.\n');
+    return 0;
+}
+
+const USAGE = [
+    'usage: node tools/gate/add-source.js <CODE | VIN | Katalog-URL> [--host <MGU IP>] [--identity <key>] [--print]',
+    '       node tools/gate/add-source.js install <CODE | VIN | Katalog-URL> --host <MGU IP> --identity <key> [--all] [--check] [--download] [--offline]',
+].join('\n');
+
+async function main() {
     const args = process.argv.slice(2);
     const opt = (name, def) => { const i = args.indexOf(name); return i >= 0 && args[i + 1] ? args.splice(i, 2)[1] : def; };
-    const host = opt('--host', DEFAULT_HOST);
-    const identity = opt('--identity', DEFAULT_KEY);
-    const print = args.indexOf('--print') >= 0;
-    const target = args.filter((a) => !a.startsWith('--'))[0];
-    if (!target) die('usage: node tools/gate/add-source.js <CODE | VIN> [--host <MGU IP>] [--identity <key>] [--print]');
+    const o = { host: opt('--host', DEFAULT_HOST), identity: opt('--identity', DEFAULT_KEY) };
+    const words = args.filter((a) => !a.startsWith('--'));
+    if (words[0] === 'install') {
+        if (!words[1]) die(USAGE);
+        process.exit(await installMain(args, o, words[1]));
+    }
+    const target = words[0];
+    if (!target) die(USAGE);
     const { code, url } = catalogFor(target);
-    process.stdout.write('Fahrzeug ' + gate.formatCode(code) + '\nQuelle  ' + url + '\n');
-    if (print) {
+    process.stdout.write((code ? 'Fahrzeug ' + gate.formatCode(code) + '\n' : '') + 'Quelle  ' + url + '\n');
+    if (args.indexOf('--print') >= 0) {
         // one line for an SSH session on the car: the script as base64, decoded by the car's own Node (no base64 tool needed)
-        process.stdout.write('\n1) Am PC per SSH auf die Headunit:\nssh -i "' + identity + '" root@' + host +
+        process.stdout.write('\n1) Am PC per SSH auf die Headunit:\nssh -i "' + o.identity + '" root@' + o.host +
             '\n\n2) Wenn die Eingabe root@...# zeigt, DORT einfügen (nicht in PowerShell am PC):\n' + pasteLine(url) + '\n');
         return;
     }
-    const r = childProcess.spawnSync('ssh', ['-i', identity, '-o', 'ConnectTimeout=8', '-o', 'StrictHostKeyChecking=accept-new',
-        'root@' + host, "node - '" + url + "'"], { input: ON_CAR, encoding: 'utf8' });
-    if (r.error) die('ssh: ' + r.error.message);
-    process.stdout.write((r.stdout || '') + (r.status ? (r.stderr || '') : ''));
-    process.exit(r.status || 0);
+    process.exit(addSource(o, url));
 }
 
-main();
+main().catch((e) => die('FEHLER: ' + (e && e.message || e)));
