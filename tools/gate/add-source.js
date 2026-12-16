@@ -33,10 +33,13 @@ const DEFAULT_KEY = 'C:/Users/Abdu/Desktop/MGU-SSH/data/assets/05_SSH_ROOT_KEY.p
 /* Runs on the head unit (its Node), last argument = the catalog address. Old-Node safe.
  * A copy (base64) is in the booking admin (vectratech-mobility.github.de terminbuchung/admin.js, LC_ADD_B64): keep both in step. */
 const ON_CAR = [
-    "var fs = require('fs'), net = require('net'), url = process.argv[process.argv.length - 1], OAP = '/var/opt/public/oap', secret = '';",
+    "var fs = require('fs'), net = require('net'), url = process.argv[process.argv.length - 1], OAP = '/var/opt/public/oap', SOCK = '/dev/shm/mgu-updater/updater.sock', secret = '';",
+    "if (process.platform !== 'linux') { console.log('FEHLER: Das ist der PC, nicht das Auto. Zuerst per SSH auf die Headunit (ssh -i <Schluessel> root@<MGU-IP>), dann diese Zeile DORT einfuegen.'); process.exit(6); }",
+    "if (!fs.existsSync(OAP)) { console.log('FEHLER: Das ist keine iDrive-Headunit (kein ' + OAP + '). Per SSH auf der richtigen IP (MGU IP aus dem SSH-Freischalten)?'); process.exit(6); }",
     "try { fs.readdirSync(OAP).forEach(function (d) { if (secret) return; try { secret = fs.readFileSync(OAP + '/' + d + '/data/updater-secret', 'utf8').trim(); } catch (e) {} }); } catch (e) {}",
-    "if (!secret) { console.log('FEHLER: kein MGU Store gefunden (updater-secret fehlt)'); process.exit(2); }",
-    "var s = net.createConnection('/dev/shm/mgu-updater/updater.sock'), buf = '';",
+    "if (!secret) { try { secret = fs.readFileSync('/run/mgu-updater/web-secret', 'utf8').trim(); } catch (e) {} }",
+    "if (!secret) { console.log(fs.existsSync(SOCK) ? 'FEHLER: Der MGU-Store-Updater laeuft, hat dem Store aber noch keinen Schluessel gegeben (updater-secret fehlt). Headunit neu starten, dann nochmal.' : 'FEHLER: Der MGU-Store-Updater laeuft nicht. Ist der MGU Store installiert? Nach first-install die Headunit neu starten, dann nochmal.'); process.exit(2); }",
+    "var s = net.createConnection(SOCK), buf = '';",
     "var t = setTimeout(function () { console.log('FEHLER: der MGU Store antwortet nicht'); process.exit(3); }, 30000);",
     "s.on('error', function (e) { console.log('FEHLER: ' + e.message); process.exit(4); });",
     "s.on('connect', function () { s.write(JSON.stringify({ op: 'source-add', type: 'https', url: url, secret: secret, rid: 'lc-add' }) + '\\n'); });",
@@ -77,7 +80,8 @@ function main() {
     process.stdout.write('Fahrzeug ' + gate.formatCode(code) + '\nQuelle  ' + url + '\n');
     if (print) {
         // one line for an SSH session on the car: the script as base64, decoded by the car's own Node (no base64 tool needed)
-        process.stdout.write('\nIm SSH-Fenster am Auto einfügen:\n' + pasteLine(url) + '\n');
+        process.stdout.write('\n1) Am PC per SSH auf die Headunit:\nssh -i "' + identity + '" root@' + host +
+            '\n\n2) Wenn die Eingabe root@...# zeigt, DORT einfügen (nicht in PowerShell am PC):\n' + pasteLine(url) + '\n');
         return;
     }
     const r = childProcess.spawnSync('ssh', ['-i', identity, '-o', 'ConnectTimeout=8', '-o', 'StrictHostKeyChecking=accept-new',
