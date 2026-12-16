@@ -1,5 +1,5 @@
 {
-  "seq": 25,
+  "seq": 26,
   "vehicles": [
     {
       "code": "AB0FBC68E2D8",
@@ -105,6 +105,11 @@
     {
       "code": "589D370B9D15",
       "label": "Manuell 16.12.2026",
+      "added": "2026-12-16"
+    },
+    {
+      "code": "CE2B257B4A2C",
+      "label": "Buchung C26C476A",
       "added": "2026-12-16"
     }
   ]
