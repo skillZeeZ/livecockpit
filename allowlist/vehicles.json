@@ -1,5 +1,5 @@
 {
-  "seq": 24,
+  "seq": 25,
   "vehicles": [
     {
       "code": "AB0FBC68E2D8",
@@ -100,6 +100,11 @@
     {
       "code": "257CEDD54FD5",
       "label": "Buchung CECA7056",
+      "added": "2026-12-16"
+    },
+    {
+      "code": "589D370B9D15",
+      "label": "Manuell 16.12.2026",
       "added": "2026-12-16"
     }
   ]
