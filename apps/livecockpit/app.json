@@ -1404,6 +1404,7 @@
       "type": "number",
       "unit": "px",
       "default": -12,
+      "reset": 1,
       "steps": [
         -12,
         -8,
@@ -1501,6 +1502,7 @@
       "type": "number",
       "unit": "px",
       "default": -20,
+      "reset": 1,
       "steps": [
         -120,
         -90,
@@ -2060,6 +2062,7 @@
       "type": "number",
       "unit": "px",
       "default": -30,
+      "reset": 1,
       "steps": [
         -200,
         -100,

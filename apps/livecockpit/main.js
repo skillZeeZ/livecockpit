@@ -527,6 +527,13 @@ mgu.run({
             cp_turn_card:   { label: 'CarPlay turn card & ETA',  xKey: 'cpTurnCardNudgeX',    yKey: 'cpTurnCardNudgeY',   minX: -400, maxX: 400, minY: -200, maxY: 200 },
         };
 
+        // reset goes back to the app's default place (e.g. gear Y -30), not to 0
+        function posDefault(key) {
+            const it = typeof settings.item === 'function' ? settings.item(key) : null;
+            const d = it && Number(it.default);
+            return Number.isFinite(d) ? d : 0;
+        }
+
         function currentPosTarget() {
             const k = String(settings.get('posTarget') || 'turn_card');
             return POS_TARGETS[k] || POS_TARGETS.turn_card;
@@ -1051,14 +1058,14 @@ mgu.run({
         ui.onClick('BTN_POS_DOWN', () => { nudgeSelectedPos(0, 1); });
         ui.onClick('BTN_POS_RESET_ONE', () => {
             const cfg = currentPosTarget();
-            if (cfg.xKey) settings.set(cfg.xKey, 0);
-            settings.set(cfg.yKey, 0);
+            if (cfg.xKey) settings.set(cfg.xKey, posDefault(cfg.xKey));
+            settings.set(cfg.yKey, posDefault(cfg.yKey));
             syncLayoutPosStatus();
         });
         ui.onClick('BTN_POS_RESET_ALL', () => {
             Object.keys(POS_TARGETS).forEach((k) => {
-                if (POS_TARGETS[k].xKey) settings.set(POS_TARGETS[k].xKey, 0);
-                settings.set(POS_TARGETS[k].yKey, 0);
+                if (POS_TARGETS[k].xKey) settings.set(POS_TARGETS[k].xKey, posDefault(POS_TARGETS[k].xKey));
+                settings.set(POS_TARGETS[k].yKey, posDefault(POS_TARGETS[k].yKey));
             });
             syncLayoutPosStatus();
         });
