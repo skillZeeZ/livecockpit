@@ -1578,6 +1578,14 @@ function decodeCallState(v) {
     return null;
 }
 
+const SME_ABSENT_ROUNDS = 3;
+/** Whether the SME (HV battery unit) is taken as absent: it never answered, went silent SME_ABSENT_ROUNDS times, and the engine reports. */
+function smeAbsentNow(uds, live) {
+    if (!uds || uds.smeAnswered || (uds.smeSilentRounds || 0) < SME_ABSENT_ROUNDS) return false;
+    const l = live || {};
+    return (typeof l.rpm === 'number' && l.rpm > 0) || (typeof l.oilTempC === 'number' && isFinite(l.oilTempC));
+}
+
 class SignalHub {
     constructor(ctx, opts) {
         this.ctx = ctx;
@@ -1616,7 +1624,7 @@ class SignalHub {
         this.carUnitsRaw = {};
         this.lastRealSignalT = 0;
         this.ipc = { active: false, list: [] };
-        this.uds = { available: false, busy: 0, stats: { sent: 0, replies: 0, missed: 0, blocked: 0 }, smeAnswered: false, smeSilentSince: 0 };
+        this.uds = { available: false, busy: 0, stats: { sent: 0, replies: 0, missed: 0, blocked: 0 }, smeAnswered: false, smeSilentSince: 0, smeSilentRounds: 0, smeAbsent: false };
         this.subs = [];
         this._dynSubs = Object.create(null);
         this._mediaActive = false;
@@ -2794,12 +2802,23 @@ class SignalHub {
 
         // Self-healing wake helper: never let transient gateway contention permanently mute SME for the rest of a drive!
         const checkSmeSilence = () => {
+            if (this.uds.smeAbsent) return true;
             if (!link.silent(smeEcu)) {
                 this.uds.smeSilentSince = 0;
                 return false;
             }
             const now = Date.now();
-            if (!this.uds.smeSilentSince) this.uds.smeSilentSince = now;
+            if (!this.uds.smeSilentSince) {
+                this.uds.smeSilentSince = now;
+                this.uds.smeSilentRounds++;
+                // a combustion car has no SME: never answered, silent SME_ABSENT_ROUNDS times while the engine reports
+                // (rpm or oil temperature) -> stop asking until the next start instead of waking it every 25 s
+                if (smeAbsentNow(this.uds, this.live)) {
+                    this.uds.smeAbsent = true;
+                    this.log.info('unit ' + smeEcu.toString(16).padStart(2, '0') + ' (SME) never answered, engine data present - combustion car, HV readings off until the next start');
+                    return true;
+                }
+            }
             const cooldownMs = this.uds.smeAnswered ? 5000 : 25000;
             if (!this.live.carLocked && now - this.uds.smeSilentSince >= cooldownMs) {
                 if (typeof link.wake === 'function') link.wake(smeEcu);
@@ -3408,7 +3427,7 @@ class SignalHub {
 }
 
 module.exports = {
-    SignalHub, GearGuess, FastKw, DemoGenerator, LeadVehicleTracker,
+    SignalHub, smeAbsentNow, SME_ABSENT_ROUNDS, GearGuess, FastKw, DemoGenerator, LeadVehicleTracker,
     decodeStatusBattery2, decodeCabinTemp, decodeCallState,
     createHvacState, feedHvacClimate2, feedHvacClimateMaster, resolveHvacMode,
     calcCarClockOffsetMin, calcFullLocalDateOffsetMin, calcAutoTimeOffsetMin, calcKombiShowTimeOffsetMin, parseHmiTimeZoneOffsetMin,

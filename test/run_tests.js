@@ -49,6 +49,7 @@ const { ClusterRender } = require(VENDOR_FILES['./cluster_render_client']);
 const {
     LayoutStore, DEFAULT_LAYOUT, LOCKED_WIDGETS, mergeExternalLayout,
 } = require(path.join(APP_DIR, 'layout_config'));
+const { smeAbsentNow, SME_ABSENT_ROUNDS } = require(path.join(APP_DIR, 'signals'));
 const {
     SignalHub, FastKw, LeadVehicleTracker, decodeStatusBattery2, decodeCabinTemp,
     createHvacState, feedHvacClimate2, feedHvacClimateMaster, resolveHvacMode,
@@ -4495,3 +4496,17 @@ function inBox(x, y, box) {
     console.error('\nTEST FAILED:', err && err.stack ? err.stack : err);
     process.exit(1);
 });
+
+test('SME absent on a combustion car: no more HV polling; a PHEV SME is never taken as absent', () => {
+    const diesel = { rpm: 820, oilTempC: 41 };
+    assert.strictEqual(SME_ABSENT_ROUNDS, 3);
+    assert.strictEqual(smeAbsentNow({ smeAnswered: false, smeSilentRounds: 2 }, diesel), false);
+    assert.strictEqual(smeAbsentNow({ smeAnswered: false, smeSilentRounds: 3 }, diesel), true);
+    assert.strictEqual(smeAbsentNow({ smeAnswered: false, smeSilentRounds: 5 }, { oilTempC: 20 }), true);
+    assert.strictEqual(smeAbsentNow({ smeAnswered: false, smeSilentRounds: 3 }, { rpm: 650 }), true);
+    assert.strictEqual(smeAbsentNow({ smeAnswered: true, smeSilentRounds: 50 }, diesel), false);
+    assert.strictEqual(smeAbsentNow({ smeAnswered: false, smeSilentRounds: 9 }, { rpm: 0 }), false);
+    assert.strictEqual(smeAbsentNow({ smeAnswered: false, smeSilentRounds: 9 }, {}), false);
+    assert.strictEqual(smeAbsentNow(null, diesel), false);
+});
+
