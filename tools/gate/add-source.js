@@ -27,8 +27,10 @@
  */
 const childProcess = require('child_process');
 const crypto = require('crypto');
+const dgram = require('dgram');
 const fs = require('fs');
 const https = require('https');
+const net = require('net');
 const os = require('os');
 const path = require('path');
 
@@ -38,7 +40,6 @@ const repoModule = (...rel) => require(path.join(ROOT, ...rel));
 const fmtCode = (code) => repoModule('apps', 'livecockpit', 'vehicle_gate.js').formatCode(code);
 const REPO = process.env.LIVECOCKPIT_REPO || 'skillZeeZ/livecockpit';
 const PRIVATE_DIR = process.env.LIVECOCKPIT_PRIVATE || path.join(os.homedir(), 'livecockpit-private');
-const DEFAULT_HOST = '169.254.68.60';
 const DEFAULT_KEY = 'C:/Users/Abdu/Desktop/MGU-SSH/data/assets/05_SSH_ROOT_KEY.pem';
 
 /* Runs on the head unit (its Node), last argument = the catalog address. Old-Node safe.
@@ -90,7 +91,7 @@ function catalogFor(arg) {
 
 function sshArgs(o, remote) {
     return ['-i', o.identity, '-o', 'ConnectTimeout=8', '-o', 'StrictHostKeyChecking=accept-new', '-o', 'BatchMode=yes',
-        'root@' + o.host, remote];
+        ...(o.bind ? ['-b', o.bind] : []), 'root@' + o.host, remote];
 }
 
 /* remote: one command without double quotes or backslashes (Windows passes it through its own quoting); input goes to its stdin. */
@@ -108,6 +109,133 @@ function addSource(o, url) {
     const r = ssh(o, "node - '" + url + "'", ON_CAR, true);
     process.stdout.write(r.stdout);
     return r.status;
+}
+
+/* ---- finding the head unit (when --host is not given) ----------------------------------
+ * Own implementation of the usual BMW ENET route: the car's Wi-Fi hotspot first; else, on each
+ * link-local (169.254.x.x) interface, the ENET gateway answers an HSFZ identification broadcast
+ * (UDP 6811), and over HSFZ diagnostics (TCP 6801, tester F4 -> head unit 63) the head unit reports
+ * its own address in DID 17 2A; the address counts only when SSH answers there. The last address
+ * that answered is kept as a hint (also mgu-store's, when present). */
+const HOTSPOT_HU = '172.16.222.97';
+const HSFZ_IDENT = Buffer.from([0, 0, 0, 0, 0, 0x11]);
+const LAST_FILE = path.join(os.homedir(), '.cache', 'livecockpit', 'last_hu_ip');
+const MGU_STORE_LAST = path.join(os.homedir(), '.cache', 'mgu-store', 'last_hu_enet_ip');
+
+/* resolves true when an SSH server greets at host:22 (from local when given) */
+function sshAnswers(host, local, timeout) {
+    return new Promise((resolve) => {
+        const s = net.connect(Object.assign({ host, port: 22, timeout: timeout || 4000 }, local ? { localAddress: local } : {}));
+        let got = '';
+        const done = (v) => { s.destroy(); resolve(v); };
+        s.on('data', (d) => { got += d.toString('latin1'); if (got.indexOf('\n') >= 0 || got.length > 255) done(got.startsWith('SSH-')); });
+        s.on('timeout', () => done(false));
+        s.on('error', () => done(false));
+        s.on('end', () => done(false));
+    });
+}
+
+function linkLocalIfaces() {
+    const out = [];
+    Object.entries(os.networkInterfaces()).forEach(([name, list]) => (list || []).forEach((a) => {
+        if ((a.family === 'IPv4' || a.family === 4) && !a.internal && /^169\.254\./.test(a.address)) out.push({ name, address: a.address });
+    }));
+    return out;
+}
+
+/* the ENET gateway's address: the first answer to the identification broadcast sent from local; null after timeout */
+function enetGateway(local, timeout) {
+    return new Promise((resolve) => {
+        const socks = [];
+        let timer = null;
+        let tick = null;
+        const done = (v) => { clearTimeout(timer); clearInterval(tick); socks.forEach((s) => { try { s.close(); } catch (e) {} }); resolve(v); };
+        const onMsg = (m, r) => { if (!m.equals(HSFZ_IDENT) && r.address !== local) done(r.address); };
+        const open = (address, port, cb) => {
+            const s = dgram.createSocket({ type: 'udp4', reuseAddr: true });
+            s.on('error', () => { try { s.close(); } catch (e) {} });
+            s.on('message', onMsg);
+            s.bind({ address, port }, () => { socks.push(s); cb && cb(s); });
+        };
+        open('0.0.0.0', 6811); // a gateway may answer by broadcast to the identification port
+        open(local, 0, (s) => {
+            s.setBroadcast(true);
+            const send = () => ['169.254.255.255', '255.255.255.255'].forEach((dst) => s.send(HSFZ_IDENT, 6811, dst, () => {}));
+            send();
+            tick = setInterval(send, 1000);
+        });
+        timer = setTimeout(() => done(null), timeout || 6000);
+    });
+}
+
+/* "a.b.c.d" from a positive answer 62 17 2A xx a b c d (payload after the two address bytes), else null */
+function addressFromDid(p) {
+    return p.length >= 8 && p[0] === 0x62 && p[1] === 0x17 && p[2] === 0x2a ? Array.from(p.slice(4, 8)).join('.') : null;
+}
+
+function hsfzRequest(uds) {
+    const h = Buffer.alloc(8);
+    h.writeUInt32BE(2 + uds.length, 0);
+    h.writeUInt16BE(0x0001, 4);
+    h[6] = 0xf4; // tester
+    h[7] = 0x63; // head unit
+    return Buffer.concat([h, uds]);
+}
+
+/* the head unit's own address, read through the gateway (DID 22 17 2A, nothing else sent); null when it does not say */
+function headUnitAddress(gw, local, timeout) {
+    return new Promise((resolve) => {
+        const s = net.connect({ host: gw, port: 6801, localAddress: local });
+        let buf = Buffer.alloc(0);
+        const timer = setTimeout(() => done(null), timeout || 8000);
+        function done(v) { clearTimeout(timer); s.destroy(); resolve(v); }
+        s.on('connect', () => s.write(hsfzRequest(Buffer.from([0x22, 0x17, 0x2a]))));
+        s.on('data', (d) => {
+            buf = Buffer.concat([buf, d]);
+            while (buf.length >= 6 && buf.length >= 6 + buf.readUInt32BE(0)) {
+                const len = buf.readUInt32BE(0);
+                const control = buf.readUInt16BE(4);
+                const p = buf.slice(8, 6 + len);
+                buf = buf.slice(6 + len);
+                // acks (0x0002), empty frames and "response pending" (7F xx 78) are not the answer
+                if (control !== 0x0001 || !p.length || (p.length >= 3 && p[0] === 0x7f && p[2] === 0x78)) continue;
+                done(addressFromDid(p));
+                return;
+            }
+        });
+        s.on('error', () => done(null));
+        s.on('end', () => done(null));
+    });
+}
+
+const readIp = (file) => { try { const ip = fs.readFileSync(file, 'utf8').trim(); return /^169\.254\.\d+\.\d+$/.test(ip) ? ip : null; } catch (e) { return null; } };
+
+async function findHeadUnit(o) {
+    process.stdout.write('Suche die Headunit ...\n');
+    if (await sshAnswers(HOTSPOT_HU, null, 3000)) { o.host = HOTSPOT_HU; process.stdout.write('gefunden über den Hotspot des Autos: ' + HOTSPOT_HU + '\n'); return; }
+    const ifaces = linkLocalIfaces();
+    if (!ifaces.length) die('FEHLER: kein ENET-Kabel erkannt (keine 169.254.x.x-Adresse am PC). Kabel prüfen, Zündung an - oder --host <MGU-IP> angeben.');
+    const tried = [];
+    for (const i of ifaces) {
+        const gw = await enetGateway(i.address);
+        const reported = gw ? await headUnitAddress(gw, i.address) : null;
+        const candidates = [reported, readIp(LAST_FILE), readIp(MGU_STORE_LAST)]
+            .filter((c, k, a) => c && /^169\.254\./.test(c) && c !== i.address && a.indexOf(c) === k);
+        for (const c of candidates) {
+            tried.push(c);
+            if (await sshAnswers(c, i.address)) {
+                o.host = c;
+                o.bind = i.address;
+                try { fs.mkdirSync(path.dirname(LAST_FILE), { recursive: true }); fs.writeFileSync(LAST_FILE, c + '\n'); } catch (e) {}
+                process.stdout.write('gefunden über ENET (' + i.name + '): Headunit ' + c + (gw ? ', Gateway ' + gw : '') + '\n');
+                return;
+            }
+        }
+        if (!gw) process.stdout.write('auf ' + i.name + ' (' + i.address + ') antwortet kein BMW-Gateway\n');
+        else if (!reported) process.stdout.write('Gateway ' + gw + ' nennt keine Headunit-Adresse\n');
+    }
+    die('FEHLER: Headunit nicht gefunden' + (tried.length ? ' (SSH antwortet nicht auf ' + tried.join(', ') + ' - SSH freigeschaltet? nach Neustart evtl. ssh_enable erneut)' : '') +
+        '. Sonst --host <MGU-IP> angeben.');
 }
 
 /* ---- install from the laptop ----------------------------------------------------------- */
@@ -201,6 +329,8 @@ async function installMain(args, o, target) {
     process.stdout.write('Pakete bereit: ' + files.map((f) => f.c.id + '@' + f.c.version).join(', ') + '\n');
     if (args.indexOf('--download') >= 0) { process.stdout.write('Nur geladen (--download). Am Auto: dasselbe ohne --download, auch ohne Internet.\n'); return 0; }
 
+    if (!o.host) await findHeadUnit(o);
+
     // 3) on the car: the deploy tool must be there (MGU Store first-install)
     const pre = ssh(o, '[ -f ' + DEPLOY + ' ] && [ -x /usr/bin/node ] && echo ok || echo none', '', true);
     if (pre.stdout.trim() !== 'ok') die('FEHLER: auf dem Auto ist kein MGU Store (' + DEPLOY + ' fehlt) - zuerst first-install, Headunit neu starten.');
@@ -244,14 +374,14 @@ async function installMain(args, o, target) {
 }
 
 const USAGE = [
-    'usage: node tools/gate/add-source.js <CODE | VIN | Katalog-URL> [--host <MGU IP>] [--identity <key>] [--print]',
-    '       node tools/gate/add-source.js install <CODE | VIN | Katalog-URL> --host <MGU IP> --identity <key> [--all] [--check] [--download] [--offline]',
+    'usage: node tools/gate/add-source.js <CODE | VIN | Katalog-URL> [--host <MGU IP>] [--identity <key>] [--print]   (ohne --host: Headunit wird gesucht)',
+    '       node tools/gate/add-source.js install <CODE | VIN | Katalog-URL> [--host <MGU IP>] --identity <key> [--all] [--check] [--download] [--offline]',
 ].join('\n');
 
 async function main() {
     const args = process.argv.slice(2);
     const opt = (name, def) => { const i = args.indexOf(name); return i >= 0 && args[i + 1] ? args.splice(i, 2)[1] : def; };
-    const o = { host: opt('--host', DEFAULT_HOST), identity: opt('--identity', DEFAULT_KEY) };
+    const o = { host: opt('--host', null), bind: null, identity: opt('--identity', DEFAULT_KEY) };
     const words = args.filter((a) => !a.startsWith('--'));
     if (words[0] === 'install') {
         if (!words[1]) die(USAGE);
@@ -263,10 +393,11 @@ async function main() {
     process.stdout.write((code ? 'Fahrzeug ' + fmtCode(code) + '\n' : '') + 'Quelle  ' + url + '\n');
     if (args.indexOf('--print') >= 0) {
         // one line for an SSH session on the car: the script as base64, decoded by the car's own Node (no base64 tool needed)
-        process.stdout.write('\n1) Am PC per SSH auf die Headunit:\nssh -i "' + o.identity + '" root@' + o.host +
+        process.stdout.write('\n1) Am PC per SSH auf die Headunit:\nssh -i "' + o.identity + '" root@' + (o.host || '<MGU-IP>') +
             '\n\n2) Wenn die Eingabe root@...# zeigt, DORT einfügen (nicht in PowerShell am PC):\n' + pasteLine(url) + '\n');
         return;
     }
+    if (!o.host) await findHeadUnit(o);
     process.exit(addSource(o, url));
 }
 
