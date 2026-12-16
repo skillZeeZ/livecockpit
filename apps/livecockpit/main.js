@@ -18,6 +18,7 @@ const { EfficiencyTracker } = require('./efficiency');
 const { RefuelAverage } = require('./refuel_avg');
 const { CarplaySafeArea } = require('./carplay_safe');
 const { ClusterMap } = require('./cluster_map');
+const { BmwNavPriority } = require('./bmw_nav_priority');
 const path = require('path');
 const { VehicleProfile } = require('./vehicle_profile');
 const { OverlayRenderer } = require('./overlay_renderer');
@@ -187,6 +188,7 @@ function createBackgroundRuntime(bg) {
     const cpSafe = new CarplaySafeArea({ log });
     // Fully turn the small CarPlay cluster map off/on (waze-on-cluster patchd revert/apply)
     const clusterMap = new ClusterMap({ log, dataDir });
+    const bmwNavFirst = new BmwNavPriority({ log, dataDir });
     // Send logs (DIAG menu): patchd collects the tools' and apps' logs, this encrypts and uploads them
     const logSender = new LogSender({
         log, dataDir,
@@ -257,6 +259,10 @@ function createBackgroundRuntime(bg) {
         computeModel(nowMs) {
             const now = typeof nowMs === 'number' ? nowMs : Date.now();
             const telemetry = hub.snapshot(now);
+            // BMW navigation first: a route in the car's own navigation takes the cluster back (no CarPlay restart)
+            const hn = telemetry.hudNav || {};
+            telemetry.bmwNavYield = bmwNavFirst.update(now, settings.get('bmwNavPriority') === true,
+                Boolean(hn.routeActive && hn.guide === 'BMW'));
             const units = hub.resolvedUnits();
             const profile = profileEval.evaluate(telemetry, settings.values, units, now);
             const efficiency = effTracker.update({

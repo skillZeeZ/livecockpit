@@ -1579,6 +1579,8 @@ class OverlayRenderer {
         const wazeLiveNow = Boolean(wazeOn || (this.wazeStatus && this.wazeStatus.state === 'frozen'));
         if (wazeLiveNow) this._phoneLastSeen = now;
         this.phoneLive = !phoneGateActive || wazeLiveNow || (now - this._phoneLastSeen) < PHONE_GATE_HOLD_MS;
+        // BMW navigation first (bmw_nav_priority.js): a BMW route -> no LiveCockpit layout, the stock KOMBI with BMW's map
+        if (t.bmwNavYield === true) this.phoneLive = false;
         if (this._phoneGateLogged !== this.phoneLive) {
             this._phoneGateLogged = this.phoneLive;
             const ws = this.wazeStatus || {};

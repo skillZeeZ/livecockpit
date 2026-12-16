@@ -414,6 +414,7 @@ DE = {
     'Media card ambient album backdrop': 'Albumcover als Hintergrund der Medienkarte',
     'Sport (YouSheBiaoTiHei)': 'Sport (YouSheBiaoTiHei)',
     'Gear display': 'Ganganzeige',
+    'BMW navigation first (phone map off during a BMW route)': 'BMW-Navi hat Vorrang (Handy-Karte aus während BMW-Route)',
     'Speed number + gear (line stays)': 'Tempo-Zahl + Gang (Strich bleibt)',
     'Speed number + gear Y offset': 'Tempo-Zahl + Gang Y verschieben',
     'TRIP AVG': 'TRIP Ø',

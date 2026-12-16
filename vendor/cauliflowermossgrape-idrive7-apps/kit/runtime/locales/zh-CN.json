@@ -1,6 +1,7 @@
 {
   "(default)": "(默认)",
   "Disable CarPlay map in cluster": "关闭仪表地图",
+  "BMW navigation first (phone map off during a BMW route)": "BMW 导航: 关闭仪表地图",
   "General": "通用设置",
   "Cluster": "仪表盘",
   "HUD": "抬头显示 HUD",

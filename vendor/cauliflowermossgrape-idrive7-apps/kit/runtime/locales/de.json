@@ -1,6 +1,7 @@
 {
   "(default)": "(Standard)",
   "Disable CarPlay map in cluster": "CarPlay-Karte im Kombi aus",
+  "BMW navigation first (phone map off during a BMW route)": "BMW-Navi hat Vorrang (Handy-Karte aus während BMW-Route)",
   "LiveCockpit": "LiveCockpit",
   "LiveCockpit Status": "LiveCockpit-Status",
   "Enable LiveCockpit": "LiveCockpit aktivieren",

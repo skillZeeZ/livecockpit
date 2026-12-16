@@ -985,6 +985,62 @@ function testOverlayRendererMaskCuts() {
   fs.rmSync(dataDir, { recursive: true, force: true });
 }
 
+function testBmwNavPriority() {
+  const { BmwNavPriority } = require(path.join(ROOT, 'apps', 'livecockpit', 'bmw_nav_priority.js'));
+  const { EventEmitter } = require('events');
+  const dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'bnp-'));
+  const sent = [];
+  let busy = false;
+  const connect = () => {
+    const s = new EventEmitter();
+    s.write = (line) => {
+      const m = JSON.parse(line); sent.push(m.cmd + ':' + m.on);
+      setImmediate(() => s.emit('data', JSON.stringify({ ev: 'status', state: 'showing', cluster: Number(m.on) }) + String.fromCharCode(10)));
+    };
+    s.destroy = () => {};
+    setImmediate(() => {
+      if (busy) { s.emit('data', '{"ev":"status","state":"error","target":null,"page":null,"reason":"busy"}' + String.fromCharCode(10)); return; }
+      s.emit('connect');
+    });
+    return s;
+  };
+  const b = new BmwNavPriority({ dataDir: dir, connect, retryMs: 0 });
+  const flush = () => new Promise((r) => setTimeout(r, 20));
+  return Promise.resolve()
+    .then(() => {
+      assert.strictEqual(b.update(1000, true, true), false, 'not before the route has run ON_AFTER_MS');
+      assert.strictEqual(b.update(4000, true, true), true, 'BMW route -> yield');
+      return flush();
+    })
+    .then(() => {
+      assert.deepStrictEqual(sent, ['cluster:0'], 'phone map off the cluster through the live switch (no patch revert)');
+      assert.strictEqual(JSON.parse(fs.readFileSync(path.join(dir, 'bmw-nav-priority.json'), 'utf8')).off, true);
+      assert.strictEqual(b.update(5000, true, false), true, 'a short gap (rerouting) keeps it');
+      assert.strictEqual(b.update(20000, true, false), false, 'route over -> phone map back');
+      busy = true;
+      return flush();
+    })
+    .then(() => {
+      assert.deepStrictEqual(sent, ['cluster:0'], 'busy owner slot: nothing written');
+      assert.strictEqual(b.status().state, 'failed');
+      busy = false;
+      b.update(21000, true, false);
+      return flush();
+    })
+    .then(() => {
+      assert.deepStrictEqual(sent, ['cluster:0', 'cluster:1']);
+      // the setting off: back at once; a fresh start after an app restart mid-route puts the map back
+      fs.writeFileSync(path.join(dir, 'bmw-nav-priority.json'), JSON.stringify({ off: true }));
+      const b2 = new BmwNavPriority({ dataDir: dir, connect, retryMs: 0 });
+      assert.strictEqual(b2.update(1000, false, false), false);
+      return flush();
+    })
+    .then(() => {
+      assert.deepStrictEqual(sent, ['cluster:0', 'cluster:1', 'cluster:1']);
+      fs.rmSync(dir, { recursive: true, force: true });
+    });
+}
+
 function testDaSignalLog() {
   const { DaSignalLog, DA_SIGNALS, pickFunctionalLibrary, MAX_BYTES } = require(path.join(ROOT, 'apps', 'livecockpit', 'da_signal_log.js'));
   const app = JSON.parse(fs.readFileSync(path.join(ROOT, 'apps', 'livecockpit', 'app.json'), 'utf8'));
@@ -1161,17 +1217,16 @@ function main() {
     testOverlayRendererMaskCuts,
     testDaSymbolsScenarioAndLayout,
     testDaSignalLog,
+    testBmwNavPriority,
     testClusterWidgetPlateToggles,
     testAppRequiresAndSchema2Catalog,
     testFullviewUpstreamPatcherAndExtraCatalog,
     testSimplifiedChineseLocaleAndPackage,
     testBmwOriginalStyleAndMenu
   ];
-  for (const fn of tests) {
-    fn();
-    console.log(`PASS ${fn.name}`);
-  }
-  console.log(`All ${tests.length} fullview companion & Schema 2 catalog tests passed.`);
+  // tests may return a promise (socket fakes); run them one after another
+  return tests.reduce((p, fn) => p.then(() => fn()).then(() => console.log(`PASS ${fn.name}`)), Promise.resolve())
+    .then(() => console.log(`All ${tests.length} fullview companion & Schema 2 catalog tests passed.`));
 }
 
-main();
+main().catch((e) => { console.error(e); process.exit(1); });
