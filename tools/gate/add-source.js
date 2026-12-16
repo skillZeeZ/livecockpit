@@ -33,8 +33,9 @@ const os = require('os');
 const path = require('path');
 
 const ROOT = path.resolve(__dirname, '..', '..');
-const gate = require(path.join(ROOT, 'apps', 'livecockpit', 'vehicle_gate.js'));
-const keys = require(path.join(ROOT, 'tools', 'pages', 'catalog_keys.js'));
+// only for a code or VIN (inside the repo); with a catalog URL this file runs on its own, e.g. downloaded onto a laptop
+const repoModule = (...rel) => require(path.join(ROOT, ...rel));
+const fmtCode = (code) => repoModule('apps', 'livecockpit', 'vehicle_gate.js').formatCode(code);
 const REPO = process.env.LIVECOCKPIT_REPO || 'skillZeeZ/livecockpit';
 const PRIVATE_DIR = process.env.LIVECOCKPIT_PRIVATE || path.join(os.homedir(), 'livecockpit-private');
 const DEFAULT_HOST = '169.254.68.60';
@@ -77,6 +78,10 @@ function readPepper() {
 /* A code, a VIN, or the catalog address itself (https://...json: no pepper needed, e.g. on a laptop without livecockpit-private). */
 function catalogFor(arg) {
     if (/^https:\/\/[^\s'"]+\.json$/.test(String(arg || ''))) return { code: null, url: String(arg) };
+    let gate, keys;
+    try { gate = repoModule('apps', 'livecockpit', 'vehicle_gate.js'); keys = repoModule('tools', 'pages', 'catalog_keys.js'); } catch (e) {
+        die('FEHLER: Code/VIN geht nur im livecockpit-Ordner - hier die Katalog-Adresse angeben (https://skillzeez.github.io/livecockpit/c/....json, steht im Buchungs-Admin).');
+    }
     const isVin = String(arg || '').replace(/[^0-9A-Za-z]/g, '').length === 17;
     const code = isVin ? gate.codeFromVin(arg) : gate.normalizeCode(arg);
     if (!code) die('weder Freigabecode noch VIN noch Katalog-Adresse: ' + arg);
@@ -154,7 +159,7 @@ async function installMain(args, o, target) {
     const key = url.split('/').pop().replace(/\.json$/, '');
     const dir = path.join(CACHE, key);
     fs.mkdirSync(dir, { recursive: true });
-    process.stdout.write((code ? 'Fahrzeug ' + gate.formatCode(code) + '\n' : '') + 'Quelle  ' + url + '\nPakete  ' + dir + '\n\n');
+    process.stdout.write((code ? 'Fahrzeug ' + fmtCode(code) + '\n' : '') + 'Quelle  ' + url + '\nPakete  ' + dir + '\n\n');
 
     // 1) the car's catalog: fresh from the web, else the copy from the last run (offline at the car)
     const catFile = path.join(dir, 'catalog.json');
@@ -255,7 +260,7 @@ async function main() {
     const target = words[0];
     if (!target) die(USAGE);
     const { code, url } = catalogFor(target);
-    process.stdout.write((code ? 'Fahrzeug ' + gate.formatCode(code) + '\n' : '') + 'Quelle  ' + url + '\n');
+    process.stdout.write((code ? 'Fahrzeug ' + fmtCode(code) + '\n' : '') + 'Quelle  ' + url + '\n');
     if (args.indexOf('--print') >= 0) {
         // one line for an SSH session on the car: the script as base64, decoded by the car's own Node (no base64 tool needed)
         process.stdout.write('\n1) Am PC per SSH auf die Headunit:\nssh -i "' + o.identity + '" root@' + o.host +
