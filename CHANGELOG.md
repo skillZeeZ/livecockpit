@@ -1,5 +1,12 @@
 # Changelog
 
+## LiveCockpit 0.1.51
+
+- **Android Auto im Großbild:** Die Fläche, in die das Handy Abbiegehinweis und ETA-Pille legt, ist unten
+  80 px kürzer (592x352 statt 592x432, oberer Rand gleich). Damit sitzt z. B. die Waze-Pille im sichtbaren
+  Bereich statt unter dem Kombirand; der Abbiegehinweis bleibt, wo er war (waze-on-cluster 2.9.12).
+  Wirkt nach dem Update mit dem nächsten Head-Unit-Neustart.
+
 ## LiveCockpit 0.1.46
 
 Sammelupdate seit 0.1.35:
