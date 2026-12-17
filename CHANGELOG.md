@@ -1,5 +1,11 @@
 # Changelog
 
+## LiveCockpit 0.1.52
+
+- **Ampel über der Karte:** Die Ampel, die die Frontkamera erkennt, wird jetzt wie im Kombi über der
+  Geschwindigkeit angezeigt (rot, gelb, grün), statt unter der Karte zu verschwinden. Test-Version: die
+  Zuordnung der Farben ist aus Fahrt-Logs abgeleitet und wird am Test-Auto bestätigt.
+
 ## LiveCockpit 0.1.51
 
 - **Android Auto im Großbild:** Die Fläche, in die das Handy Abbiegehinweis und ETA-Pille legt, ist unten

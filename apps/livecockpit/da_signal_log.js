@@ -147,7 +147,28 @@ function daStateFromFld(v) {
     };
 }
 
+/*
+ * The front camera's traffic light (RecognitionTrafficLightCamera, about every 2 s while one is in sight) -> the
+ * KOMBI's traffic light symbol. trafficLightColor read from a day's drives (2026-12-16, ~350 events, no BMW
+ * documentation): 0 holds 20-25 s at a time (waiting), then turns 2 and the light leaves the view (driven through)
+ * = 0 red, 2 green; 3 seen twice, between reds (yellow); 15 = no light / lost. To be confirmed on the test car.
+ * Without a new event for LIGHT_STALE_MS the light is gone (passed).
+ */
+const LIGHT_OF = { 0: 'red', 2: 'green', 3: 'yellow' };
+const LIGHT_STALE_MS = 4500;
+function trafficLightFromCamera(ev) {
+    const e = Array.isArray(ev) ? ev[0] : ev;
+    if (!e || typeof e !== 'object' || e.trafficLightColor === undefined || e.trafficLightColor === null) return null;
+    return LIGHT_OF[Number(e.trafficLightColor)] || null;
+}
+/* The symbol state with the camera's light (if fresh) in it; null when there is nothing to show. */
+function daWithLight(st, tl, now) {
+    const light = tl && tl.color && now - tl.at <= LIGHT_STALE_MS ? tl.color : null;
+    if (!st && !light) return null;
+    return Object.assign({ acc: 'off', steer: 'off', laneChange: null, laneLine: null, lane: 'off' }, st || {}, { trafficLight: light });
+}
+
 /* Short names in the log: last part of the interface + field. */
 function shortName(iface, field) { return iface.split('.').pop() + '.' + field; }
 
-module.exports = { DaSignalLog, DA_SIGNALS, DA_EVENTS, FLD_KEEP, FLD2_KEEP, daStateFromFld, pickFunctionalLibrary, shortName, FILE, MAX_BYTES, MIN_GAP_MS };
+module.exports = { DaSignalLog, DA_SIGNALS, DA_EVENTS, FLD_KEEP, FLD2_KEEP, daStateFromFld, trafficLightFromCamera, daWithLight, LIGHT_STALE_MS, pickFunctionalLibrary, shortName, FILE, MAX_BYTES, MIN_GAP_MS };

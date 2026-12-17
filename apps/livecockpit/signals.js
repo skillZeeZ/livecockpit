@@ -18,7 +18,7 @@ const { DidReader } = require('./kit/dids');
 const { decodeCarUnits, resolveUnits } = require('./units');
 const { NavTracker } = require('./nav_tracker');
 const { MediaTracker } = require('./media_tracker');
-const { DaSignalLog, DA_SIGNALS, DA_EVENTS, FLD2_KEEP, daStateFromFld, pickFunctionalLibrary, shortName } = require('./da_signal_log');
+const { DaSignalLog, DA_SIGNALS, DA_EVENTS, FLD2_KEEP, daStateFromFld, trafficLightFromCamera, daWithLight, pickFunctionalLibrary, shortName } = require('./da_signal_log');
 
 const IPC_STALE_MS = 3000;
 const IPC_DIR_DEFAULT = '/dev/shm/cluster-info';
@@ -1815,6 +1815,8 @@ class SignalHub {
                         Promise.resolve(sig.on(res.proxy, ev, function () {
                             const args = Array.prototype.slice.call(arguments);
                             this_.daLog.note(name, args.length === 1 ? args[0] : args);
+                            // the KOMBI's traffic light (da_symbols.js), from the front camera's recognition
+                            if (ev === 'RecognitionTrafficLightCamera') this_.trafficLight = { color: trafficLightFromCamera(args.length === 1 ? args[0] : args), at: Date.now() };
                         }, this.log)).catch((e) => this.log.warn('subscribe ' + name + ': ' + (e && e.message || e)));
                     });
                 }).catch(() => {});
@@ -3366,7 +3368,7 @@ class SignalHub {
             bcFuel2LPer100km: l.bcFuel2LPer100km !== undefined ? l.bcFuel2LPer100km : null,
             probeRemainingSec,
             probeSavedPath: this.probe.savedPath,
-            da: this.daState || null,
+            da: daWithLight(this.daState, this.trafficLight, Date.now()),
             driveMode: l.driveMode || 'comfort',
             driveModeLabel: l.driveModeLabel || null,
             ambientC: l.ambientC !== undefined ? l.ambientC : null,
