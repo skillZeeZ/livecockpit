@@ -16,7 +16,7 @@
  *
  * install: installs LiveCockpit from the laptop, no internet needed on the car (as mgu-store's first-install --from does):
  *   node tools/gate/add-source.js install <CODE | VIN | catalog URL> --host <MGU IP> --identity <key> [--all] [--check] [--download] [--offline]
- * fetches the car's catalog and the packages of livecockpit and what it requires (--all: every component) into
+ * fetches the car's catalog and the packages of livecockpit and robertn_waze_cluster (Maps on cluster) and what they require (--all: every component) into
  * ~/livecockpit-pakete/<key>/ (sha256 checked; --download: only that, --offline: only from there), copies them over
  * SSH to /var/opt/lc-install-<rand>/ and installs each with the Store's deploy tool
  * (mgu-deploy.sh install --skip-older, tools --other-source as the updater does), requirements first, then adds the source
@@ -264,7 +264,11 @@ function fetchBuf(url, hops) {
 
 const sha256 = (buf) => crypto.createHash('sha256').update(buf).digest('hex');
 
-/* livecockpit and what it requires (as far as the catalog has it), requirements first; --all: every component. */
+/* Installed by default: LiveCockpit and our "Maps on cluster" app (the map's settings on the iDrive; otherwise the
+ * Store shows our row of it as "Not installable" next to another source's copy). */
+const DEFAULT_IDS = ['livecockpit', 'robertn_waze_cluster'];
+
+/* DEFAULT_IDS and what they require (as far as the catalog has it), requirements first; --all: every component. */
 function pick(components, all) {
     const byId = new Map(components.map((c) => [c.id, c]));
     const order = [];
@@ -276,7 +280,7 @@ function pick(components, all) {
         Object.keys(c.requires || {}).forEach(visit);
         order.push(c);
     };
-    if (all) components.forEach((c) => visit(c.id)); else visit('livecockpit');
+    if (all) components.forEach((c) => visit(c.id)); else DEFAULT_IDS.forEach(visit);
     return order;
 }
 
