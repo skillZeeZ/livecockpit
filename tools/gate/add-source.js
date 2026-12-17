@@ -21,7 +21,7 @@
  * SSH to /var/opt/lc-install-<rand>/ and installs each with the Store's deploy tool
  * (mgu-deploy.sh install --skip-older, tools --other-source as the updater does), requirements first, then adds the source
  * so the Store offers updates once the car is online. --check: the deploy tool's check only.
- * --neustart (or --reboot): reboot the head unit at the end, after a successful install.
+ * --neustart (or --reboot): reboot the head unit at the end, after a successful install; without it a console asks (j/n).
  *
  * --print: only print the address and a command to paste into an SSH session on the car.
  * Adding a source that is already there is harmless (the updater answers with its state).
@@ -243,6 +243,12 @@ async function findHeadUnit(o) {
 
 const DEPLOY = '/var/opt/mgu-deploy/mgu-deploy.sh';
 
+/* yes/no on the console: j, ja, y, yes = yes; anything else (Enter too) = no */
+function askYes(question) {
+    const rl = require('readline').createInterface({ input: process.stdin, output: process.stdout });
+    return new Promise((resolve) => rl.question(question, (a) => { rl.close(); resolve(/^\s*(j|ja|y|yes)\s*$/i.test(a)); }));
+}
+
 /* diag (read only): which source the Store counts as each shared component's origin, the sources' ids, and the Store's rows
  * for them with their "blocked" reason (mgu-updater: state_dir/origins.json, sources.json, {"op":"status"} from any app). */
 const ON_CAR_DIAG = [
@@ -310,7 +316,7 @@ async function installMain(args, o, target) {
     const all = args.indexOf('--all') >= 0;
     const offline = args.indexOf('--offline') >= 0;
     const checkOnly = args.indexOf('--check') >= 0;
-    const reboot = args.indexOf('--neustart') >= 0 || args.indexOf('--reboot') >= 0;
+    let reboot = args.indexOf('--neustart') >= 0 || args.indexOf('--reboot') >= 0;
     const { code, url } = catalogFor(target);
     const key = url.split('/').pop().replace(/\.json$/, '');
     const dir = path.join(CACHE, key);
@@ -398,6 +404,9 @@ async function installMain(args, o, target) {
     process.stdout.write('\nQuelle im Store eintragen (für spätere Updates):\n');
     if (addSource(o, url) !== 0) process.stdout.write('Hinweis: Quelle nicht eingetragen - LiveCockpit läuft trotzdem; Quelle später nachtragen (ohne "install").\n');
     process.stdout.write(status === 10 ? '\nFERTIG, ABER: mindestens ein Paket wurde ausgelassen (siehe AUSGELASSEN oben) - LiveCockpit braucht es evtl.; im Store prüfen.\n' : '\nFERTIG: LiveCockpit ist installiert.\n');
+    // without --neustart: ask, when someone sits at the console (not in a script)
+    if (!reboot && process.stdin.isTTY) reboot = await askYes('\nHeadunit jetzt neu starten? (j/n) ');
+    else if (!reboot) process.stdout.write('Neustart nicht verlangt - LiveCockpit startet beim nächsten Start der Headunit.\n');
     if (reboot) {
         // detached on the car, so the SSH session ends cleanly before the head unit goes down
         ssh(o, "sync; nohup sh -c 'sleep 3; reboot' >/dev/null 2>&1 &", '');
