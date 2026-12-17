@@ -439,12 +439,31 @@ async function installMain(args, o, target) {
     // without --neustart: ask, when someone sits at the console (not in a script)
     if (!reboot && process.stdin.isTTY) reboot = await askYes('\nHeadunit jetzt neu starten? (j/n) ');
     else if (!reboot) process.stdout.write('Neustart nicht verlangt - LiveCockpit startet beim nächsten Start der Headunit.\n');
-    if (reboot) {
-        // detached on the car, so the SSH session ends cleanly before the head unit goes down
-        ssh(o, "sync; nohup sh -c 'sleep 3; reboot' >/dev/null 2>&1 &", '');
-        process.stdout.write('Headunit startet neu (ca. 1-2 Minuten) - danach ist LiveCockpit im Store.\n');
-    }
+    if (reboot) restartHeadUnit(o);
     return 0;
+}
+
+/* Restarts the head unit the way the car itself does (and the Store's "Restart head unit"): the Node State
+ * Manager's normal restart (nsm_control), which goes down within a second instead of a full Linux shutdown.
+ * First this start's boot id goes to mgu-deploy's restart-requested, so its safe mode does not count the
+ * restart as a failed start. Falls back to a plain reboot when nsm_control is missing or refuses.
+ * Remote command: no double quotes or backslashes (Windows quoting). */
+const RESTART_CMD = 'B=; { read B _ < /proc/sys/kernel/random/boot_id; } 2>/dev/null || :; ' +
+    'R=/var/opt/mgu-deploy/restart-requested; [ -d /var/opt/mgu-deploy ] && [ x$B != x ] && echo $B > $R.lc && mv -f $R.lc $R; sync; ' +
+    'if [ -x /usr/bin/nsm_control ]; then /usr/bin/nsm_control --requestRestart 7 --normal 2>&1; else echo NO_NSM; fi';
+
+function restartHeadUnit(o) {
+    const r = ssh(o, RESTART_CMD, '', true);
+    const out = r.stdout || '';
+    const refused = /\[Error\.\s*([^\]]*)\]/.exec(out);
+    if (r.status === 0 && !refused && !/NO_NSM/.test(out)) {
+        process.stdout.write('Headunit startet jetzt neu (ca. 1 Minute) - danach ist LiveCockpit im Store.\n');
+        return;
+    }
+    process.stdout.write('Schneller Neustart ' + (refused ? 'abgelehnt (' + refused[1].trim() + ')' : 'nicht verfügbar') + ' - normaler Neustart.\n');
+    // detached on the car, so the SSH session ends cleanly before the head unit goes down
+    ssh(o, "sync; nohup sh -c 'sleep 1; reboot' >/dev/null 2>&1 &", '');
+    process.stdout.write('Headunit startet neu (ca. 1-2 Minuten) - danach ist LiveCockpit im Store.\n');
 }
 
 const USAGE = [
