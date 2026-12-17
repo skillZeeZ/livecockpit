@@ -344,6 +344,52 @@ function pick(components, all) {
     return order;
 }
 
+/* The signed vehicle allowlist (the app's own source, gate_key.js URLS). The app takes a new car only after one
+ * online check; a car without internet stays "Freigabeliste offline". So the laptop brings the list along and puts it
+ * where the app caches its last good list (<oap>/oap_<uid>/data/vehicle-gate.json); the app verifies its signature
+ * and seq itself at the next start, so this cannot approve anything the signed list does not. */
+const ALLOWLIST_URLS = [
+    'https://github.com/skillZeeZ/livecockpit/releases/download/allowlist/allowlist.signed.json',
+    'https://raw.githubusercontent.com/skillZeeZ/livecockpit/main/allowlist/allowlist.signed.json',
+];
+function allowlistInfo(signed) {
+    try {
+        if (!signed || typeof signed.payload !== 'string' || typeof signed.sig !== 'string') return null;
+        const p = JSON.parse(Buffer.from(signed.payload, 'base64').toString('utf8'));
+        if (!p || p.app !== 'livecockpit' || !Number.isInteger(p.seq) || !Array.isArray(p.vehicles)) return null;
+        return { seq: p.seq, codes: p.vehicles.map((v) => String(v.code || '').toUpperCase().replace(/[^0-9A-F]/g, '')) };
+    } catch (e) { return null; }
+}
+async function loadAllowlist(dir, offline) {
+    const file = path.join(dir, '..', 'allowlist.signed.json');
+    if (!offline) {
+        for (const u of ALLOWLIST_URLS) {
+            try {
+                const buf = await fetchBuf(u);
+                const signed = JSON.parse(buf.toString('utf8'));
+                if (allowlistInfo(signed)) { fs.writeFileSync(file, buf); return signed; }
+            } catch (e) { /* next */ }
+        }
+    }
+    try { const signed = JSON.parse(fs.readFileSync(file, 'utf8')); return allowlistInfo(signed) ? signed : null; } catch (e) { return null; }
+}
+/* On the car (its Node 8): finds LiveCockpit's data folder and writes the list there unless the car already has
+ * the same or a newer one. Keeps the cached code; the file gets the folder's owner (the app writes it later). */
+function seedAllowlistScript(signed) {
+    return [
+        "var fs = require('fs'), R = '/var/opt/public/oap', L = " + JSON.stringify({ payload: signed.payload, sig: signed.sig }) + ", D = null;",
+        "try { fs.readdirSync(R).forEach(function (d) { if (D) return; try { var p = JSON.parse(fs.readFileSync(R + '/' + d + '/source/package.json', 'utf8')); if (p && p.name === 'livecockpit') D = R + '/' + d + '/data'; } catch (e) {} }); } catch (e) {}",
+        "if (!D || !fs.existsSync(D)) { console.log('Hinweis: LiveCockpit-Datenordner nicht gefunden - die Freigabe kommt mit dem ersten Internet am Auto.'); process.exit(0); }",
+        "function seq(l) { try { return JSON.parse(Buffer.from(l.payload, 'base64').toString('utf8')).seq; } catch (e) { return -1; } }",
+        "var F = D + '/vehicle-gate.json', old = {}; try { old = JSON.parse(fs.readFileSync(F, 'utf8')) || {}; } catch (e) {}",
+        "if (old.list && seq(old.list) >= seq(L)) { console.log('OK: Freigabeliste auf dem Auto ist aktuell (Stand ' + seq(old.list) + ')'); process.exit(0); }",
+        "var st = fs.statSync(D), tmp = F + '.lc';",
+        "fs.writeFileSync(tmp, JSON.stringify({ code: old.code || null, list: L, savedAt: new Date().toISOString() }));",
+        "try { fs.chownSync(tmp, st.uid, st.gid); } catch (e) {}",
+        "fs.renameSync(tmp, F); console.log('OK: Freigabeliste (Stand ' + seq(L) + ') aufs Auto gelegt - gilt ab dem nächsten Start von LiveCockpit, auch ohne Internet.');",
+    ].join('\n');
+}
+
 async function installMain(args, o, target) {
     const all = args.indexOf('--all') >= 0;
     const offline = args.indexOf('--offline') >= 0;
@@ -374,6 +420,12 @@ async function installMain(args, o, target) {
     }
     const list = pick(Array.isArray(catalog.components) ? catalog.components : [], all);
     if (!list.some((c) => c.id === 'livecockpit')) die('FEHLER: LiveCockpit steht nicht im Katalog dieses Autos (freigegeben?)');
+
+    // the vehicle allowlist, so a car without internet is approved too
+    const allow = await loadAllowlist(dir, offline);
+    const allowInfo = allowlistInfo(allow);
+    if (!allow) process.stdout.write('Hinweis: Freigabeliste nicht geladen - das Auto braucht dann einmal Internet für die Freigabe.\n');
+    else if (code && allowInfo.codes.indexOf(String(code).toUpperCase().replace(/[^0-9A-F]/g, '')) < 0) process.stdout.write('WARNUNG: ' + fmtCode(code) + ' steht (noch) nicht auf der Freigabeliste (Stand ' + allowInfo.seq + ') - LiveCockpit bleibt dort gesperrt.\n');
 
     // 2) the packages, each checked against the catalog's size and sha256
     const files = [];
@@ -432,7 +484,14 @@ async function installMain(args, o, target) {
     if (status !== 0 && status !== 10) die('\nFEHLER: Installation abgebrochen (Exit ' + status + '). Was schon drauf ist, bleibt; das Deploy-Tool rollt nur das fehlgeschlagene Paket zurück.');
     if (checkOnly) { process.stdout.write('\nPrüfung ok - nichts installiert (--check).\n'); return 0; }
 
-    // 5) the source, so the Store shows updates once the car is online
+    // 5) the vehicle allowlist into LiveCockpit's cache (approval without internet at the car)
+    if (allow) {
+        process.stdout.write('\nFreigabeliste aufs Auto:\n');
+        const r = ssh(o, 'node -', seedAllowlistScript(allow), true);
+        process.stdout.write(r.stdout || (r.status !== 0 ? 'Hinweis: Freigabeliste nicht abgelegt (Exit ' + r.status + ').\n' : ''));
+    }
+
+    // 6) the source, so the Store shows updates once the car is online
     process.stdout.write('\nQuelle im Store eintragen (für spätere Updates):\n');
     if (addSource(o, url) !== 0) process.stdout.write('Hinweis: Quelle nicht eingetragen - LiveCockpit läuft trotzdem; Quelle später nachtragen (ohne "install").\n');
     process.stdout.write(status === 10 ? '\nFERTIG, ABER: mindestens ein Paket wurde ausgelassen (siehe AUSGELASSEN oben) - LiveCockpit braucht es evtl.; im Store prüfen.\n' : '\nFERTIG: LiveCockpit ist installiert.\n');
