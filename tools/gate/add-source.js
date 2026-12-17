@@ -242,6 +242,28 @@ async function findHeadUnit(o) {
 /* ---- install from the laptop ----------------------------------------------------------- */
 
 const DEPLOY = '/var/opt/mgu-deploy/mgu-deploy.sh';
+
+/* diag (read only): which source the Store counts as each shared component's origin, the sources' ids, and the Store's rows
+ * for them with their "blocked" reason (mgu-updater: state_dir/origins.json, sources.json, {"op":"status"} from any app). */
+const ON_CAR_DIAG = [
+    "var fs = require('fs'), net = require('net');",
+    "var IDS = ['cluster-render', 'waze-on-cluster', 'cockpit-fullview', 'livecockpit', 'robertn_waze_cluster'];",
+    "function rd(p) { try { return JSON.parse(fs.readFileSync(p, 'utf8')); } catch (e) { return null; } }",
+    "var o = rd('/var/opt/mgu-updater/state/origins.json') || {};",
+    "console.log('== origins.json'); IDS.forEach(function (id) { console.log(id + '  ' + JSON.stringify(o[id] || null)); });",
+    "var s = rd('/var/opt/mgu-updater/sources.json'); s = (s && s.sources) || (Array.isArray(s) ? s : []);",
+    "console.log('== sources'); s.forEach(function (d) { console.log(d.id + '  ' + d.type + '  ' + (d.repo || d.url || '')); });",
+    "var c = net.connect('/dev/shm/mgu-updater/updater.sock'), buf = '';",
+    "c.on('error', function (e) { console.log('Updater nicht erreichbar: ' + e.message); process.exit(0); });",
+    "c.on('connect', function () { c.write(JSON.stringify({ op: 'status', rid: 'diag' }) + '\\n'); });",
+    "c.on('data', function (d) { buf += d; var i; while ((i = buf.indexOf('\\n')) >= 0) { var line = buf.slice(0, i); buf = buf.slice(i + 1); var m; try { m = JSON.parse(line); } catch (e) { continue; }",
+    "  if (m.type !== 'state' || !m.components) continue; console.log('== Store-Zeilen');",
+    "  m.components.forEach(function (r) { var base = r.listedId || r.installAs || String(r.id).split('@')[0]; if (IDS.indexOf(base) < 0) return;",
+    "    console.log(r.id + ' | source ' + r.source + ' | installed ' + r.installed + ' | version ' + r.version + ' | status ' + r.status + ' | blocked ' + r.blocked); });",
+    "  process.exit(0); } });",
+    "setTimeout(function () { console.log('kein Status vom Updater (8 s)'); process.exit(0); }, 8000);",
+].join('\n');
+
 const CACHE = process.env.LIVECOCKPIT_CACHE || path.join(os.homedir(), 'livecockpit-pakete');
 const SAFE_NAME = /^[A-Za-z0-9][A-Za-z0-9@._+-]*\.tgz$/;
 
@@ -387,6 +409,7 @@ async function installMain(args, o, target) {
 const USAGE = [
     'usage: node tools/gate/add-source.js <CODE | VIN | Katalog-URL> [--host <MGU IP>] [--identity <key>] [--print]   (ohne --host: Headunit wird gesucht)',
     '       node tools/gate/add-source.js install <CODE | VIN | Katalog-URL> [--host <MGU IP>] --identity <key> [--all] [--check] [--download] [--offline] [--neustart]',
+    '       node tools/gate/add-source.js diag [--host <MGU IP>] --identity <key>   (nur lesen: Herkunft der Pakete im Store)',
 ].join('\n');
 
 async function main() {
@@ -397,6 +420,12 @@ async function main() {
     if (words[0] === 'install') {
         if (!words[1]) die(USAGE);
         process.exit(await installMain(args, o, words[1]));
+    }
+    if (words[0] === 'diag') {
+        if (!o.host) await findHeadUnit(o);
+        const r = ssh(o, 'node -', ON_CAR_DIAG, true);
+        process.stdout.write(r.stdout);
+        process.exit(r.status);
     }
     const target = words[0];
     if (!target) die(USAGE);
