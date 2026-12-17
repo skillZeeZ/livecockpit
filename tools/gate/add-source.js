@@ -21,6 +21,7 @@
  * SSH to /var/opt/lc-install-<rand>/ and installs each with the Store's deploy tool
  * (mgu-deploy.sh install --skip-older, tools --other-source as the updater does), requirements first, then adds the source
  * so the Store offers updates once the car is online. --check: the deploy tool's check only.
+ * --neustart (or --reboot): reboot the head unit at the end, after a successful install.
  *
  * --print: only print the address and a command to paste into an SSH session on the car.
  * Adding a source that is already there is harmless (the updater answers with its state).
@@ -283,6 +284,7 @@ async function installMain(args, o, target) {
     const all = args.indexOf('--all') >= 0;
     const offline = args.indexOf('--offline') >= 0;
     const checkOnly = args.indexOf('--check') >= 0;
+    const reboot = args.indexOf('--neustart') >= 0 || args.indexOf('--reboot') >= 0;
     const { code, url } = catalogFor(target);
     const key = url.split('/').pop().replace(/\.json$/, '');
     const dir = path.join(CACHE, key);
@@ -370,12 +372,17 @@ async function installMain(args, o, target) {
     process.stdout.write('\nQuelle im Store eintragen (für spätere Updates):\n');
     if (addSource(o, url) !== 0) process.stdout.write('Hinweis: Quelle nicht eingetragen - LiveCockpit läuft trotzdem; Quelle später nachtragen (ohne "install").\n');
     process.stdout.write(status === 10 ? '\nFERTIG, ABER: mindestens ein Paket wurde ausgelassen (siehe AUSGELASSEN oben) - LiveCockpit braucht es evtl.; im Store prüfen.\n' : '\nFERTIG: LiveCockpit ist installiert.\n');
+    if (reboot) {
+        // detached on the car, so the SSH session ends cleanly before the head unit goes down
+        ssh(o, "sync; nohup sh -c 'sleep 3; reboot' >/dev/null 2>&1 &", '');
+        process.stdout.write('Headunit startet neu (ca. 1-2 Minuten) - danach ist LiveCockpit im Store.\n');
+    }
     return 0;
 }
 
 const USAGE = [
     'usage: node tools/gate/add-source.js <CODE | VIN | Katalog-URL> [--host <MGU IP>] [--identity <key>] [--print]   (ohne --host: Headunit wird gesucht)',
-    '       node tools/gate/add-source.js install <CODE | VIN | Katalog-URL> [--host <MGU IP>] --identity <key> [--all] [--check] [--download] [--offline]',
+    '       node tools/gate/add-source.js install <CODE | VIN | Katalog-URL> [--host <MGU IP>] --identity <key> [--all] [--check] [--download] [--offline] [--neustart]',
 ].join('\n');
 
 async function main() {
