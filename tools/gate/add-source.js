@@ -13,6 +13,8 @@
  * {"op":"source-add","type":"https","url":...} to /dev/shm/mgu-updater/updater.sock - the request the
  * Store's own "Add source" sends (mgu-store native/mgu-updater/README.md, "The socket"). The updater
  * then reads the source, so LiveCockpit shows up in the Store right away.
+ * Then it removes other sources that list LiveCockpit's packages (e.g. robertnisipeanu/idrive-apps), so they stay installable
+ * and removable in the Store (see ON_CAR).
  *
  * install: installs LiveCockpit from the laptop, no internet needed on the car (as mgu-store's first-install --from does):
  *   node tools/gate/add-source.js install <CODE | VIN | catalog URL> --host <MGU IP> --identity <key> [--all] [--check] [--download] [--offline]
@@ -44,23 +46,53 @@ const PRIVATE_DIR = process.env.LIVECOCKPIT_PRIVATE || path.join(os.homedir(), '
 const DEFAULT_KEY = 'C:/Users/Abdu/Desktop/MGU-SSH/data/assets/05_SSH_ROOT_KEY.pem';
 
 /* Runs on the head unit (its Node), last argument = the catalog address. Old-Node safe.
- * A copy (base64) is in the booking admin (vectratech-mobility.github.de terminbuchung/admin.js, LC_ADD_B64): keep both in step. */
+ * Adds the source, then waits until the Store has read its sources and removes every other source (never the built-in one)
+ * that lists one of LiveCockpit's packages (SHARED, plus what the car's own source lists), e.g. robertnisipeanu/idrive-apps:
+ * what add-source install put on the car has no origin in the Store, and the Store adopts such a package only when a single
+ * source lists its title; with two, every row of it stays "already installed" and it cannot be removed (mgu-updater README, "Ids").
+ * Removing a source leaves what it installed on the car. Installed from it via the Store (that source is its origin) stays blocked:
+ * the script names those rows. */
 const ON_CAR = [
     "var fs = require('fs'), net = require('net'), url = process.argv[process.argv.length - 1], OAP = '/var/opt/public/oap', SOCK = '/dev/shm/mgu-updater/updater.sock', secret = '';",
+    "var SHARED = ['livecockpit', 'cockpit-fullview', 'cluster-render', 'waze-on-cluster', 'robertn_waze_cluster'];",
     "if (process.platform !== 'linux') { console.log('FEHLER: Das ist der PC, nicht das Auto. Zuerst per SSH auf die Headunit (ssh -i <Schluessel> root@<MGU-IP>), dann diese Zeile DORT einfuegen.'); process.exit(6); }",
     "if (!fs.existsSync(OAP)) { console.log('FEHLER: Das ist keine iDrive-Headunit (kein ' + OAP + '). Per SSH auf der richtigen IP (MGU IP aus dem SSH-Freischalten)?'); process.exit(6); }",
     "try { fs.readdirSync(OAP).forEach(function (d) { if (secret) return; try { secret = fs.readFileSync(OAP + '/' + d + '/data/updater-secret', 'utf8').trim(); } catch (e) {} }); } catch (e) {}",
     "if (!secret) { try { secret = fs.readFileSync('/run/mgu-updater/web-secret', 'utf8').trim(); } catch (e) {} }",
     "if (!secret) { console.log(fs.existsSync(SOCK) ? 'FEHLER: Der MGU-Store-Updater laeuft, hat dem Store aber noch keinen Schluessel gegeben (updater-secret fehlt). Headunit neu starten, dann nochmal.' : 'FEHLER: Der MGU-Store-Updater laeuft nicht. Ist der MGU Store installiert? Nach first-install die Headunit neu starten, dann nochmal.'); process.exit(2); }",
-    "var s = net.createConnection(SOCK), buf = '';",
-    "var t = setTimeout(function () { console.log('FEHLER: der MGU Store antwortet nicht'); process.exit(3); }, 30000);",
-    "s.on('error', function (e) { console.log('FEHLER: ' + e.message); process.exit(4); });",
-    "s.on('connect', function () { s.write(JSON.stringify({ op: 'source-add', type: 'https', url: url, secret: secret, rid: 'lc-add' }) + '\\n'); });",
-    "s.on('data', function (d) { buf += d; var i; while ((i = buf.indexOf('\\n')) >= 0) { var line = buf.slice(0, i), m = null; buf = buf.slice(i + 1);",
-    "  try { m = JSON.parse(line); } catch (e) { continue; } if (!m || m.rid !== 'lc-add') continue; clearTimeout(t);",
-    "  if (m.type === 'error') { var why = String(m.error || 'abgelehnt'); console.log(/already|exists|schon/i.test(why) ? 'OK: die Quelle ist schon eingetragen' : 'FEHLER: ' + why); process.exit(/already|exists|schon/i.test(why) ? 0 : 5); }",
-    "  var src = (m.sources || []).filter(function (x) { return x && (x.url === url || x.label === url); })[0];",
-    "  console.log('OK: Quelle eingetragen' + (src ? ' (' + src.id + ')' : '') + ' - der Store liest sie jetzt ein'); process.exit(0); } });",
+    "var n = 0;",
+    "function req(o, cb) { var s = net.createConnection(SOCK), buf = '', done = false; o.rid = 'lc-add-' + (++n); if (o.op !== 'status') o.secret = secret;",
+    "  var t = setTimeout(function () { if (!done) { done = true; s.destroy(); cb(new Error('der MGU Store antwortet nicht')); } }, 30000);",
+    "  s.on('error', function (e) { if (!done) { done = true; clearTimeout(t); cb(e); } });",
+    "  s.on('connect', function () { s.write(JSON.stringify(o) + '\\n'); });",
+    "  s.on('data', function (d) { buf += d; var i; while ((i = buf.indexOf('\\n')) >= 0) { var line = buf.slice(0, i), m = null; buf = buf.slice(i + 1);",
+    "    try { m = JSON.parse(line); } catch (e) { continue; } if (m && m.rid === o.rid && !done) { done = true; clearTimeout(t); s.end(); cb(null, m); } } }); }",
+    "function base(r) { return r.listedId || r.installAs || String(r.id).split('@')[0]; }",
+    "function mine(x) { return x && (x.url === url || x.label === url); }",
+    "req({ op: 'source-add', type: 'https', url: url }, function (e, m) {",
+    "  if (e) { console.log('FEHLER: ' + e.message); process.exit(4); }",
+    "  if (m.type === 'error') { var why = String(m.error || 'abgelehnt'); if (!/already|exists|schon/i.test(why)) { console.log('FEHLER: ' + why); process.exit(5); } console.log('OK: die Quelle ist schon eingetragen'); }",
+    "  else { var src = (m.sources || []).filter(mine)[0]; console.log('OK: Quelle eingetragen' + (src ? ' (' + src.id + ')' : '') + ' - der Store liest sie jetzt ein'); }",
+    "  console.log('Pruefe andere Quellen mit denselben Paketen (warte, bis der Store die Quellen gelesen hat) ...'); cleanup(Date.now()); });",
+    "function cleanup(t0) { req({ op: 'status' }, function (e, st) {",
+    "  if (e || !st || !st.components) { console.log('Hinweis: Store-Status nicht lesbar - andere Quellen nicht geprueft.'); process.exit(0); }",
+    "  var ours = (st.sources || []).filter(mine)[0], reading = st.busy || (st.catalog && st.catalog.checking) || (ours && ours.status === 'checking');",
+    "  if (reading && Date.now() - t0 < 180000) return setTimeout(function () { cleanup(t0); }, 4000);",
+    "  if (st.busy) { console.log('Hinweis: der Store ist noch beschaeftigt - andere Quellen nicht geprueft; spaeter add-source nochmal ausfuehren.'); process.exit(0); }",
+    "  var rows = st.components.concat(st.offers || []), ids = SHARED.slice();",
+    "  if (ours) rows.forEach(function (r) { if (r.source === ours.id && ids.indexOf(base(r)) < 0) ids.push(base(r)); });",
+    "  var bad = (st.sources || []).filter(function (s) { return !s.builtin && !s.usb && !mine(s) && rows.some(function (r) { return r.source === s.id && ids.indexOf(base(r)) >= 0; }); });",
+    "  (function next() { var s = bad.shift(); if (!s) return report();",
+    "    req({ op: 'source-remove', id: s.id }, function (e2, r) {",
+    "      if (e2 || r.type === 'error') console.log('FEHLER: Quelle ' + (s.label || s.id) + ' nicht entfernt: ' + (e2 ? e2.message : r.error));",
+    "      else console.log('Quelle ' + (s.label || s.id) + ' entfernt (bot dieselben Pakete an - sonst bleiben sie im Store blockiert). Was sie installiert hat, bleibt.');",
+    "      next(); }); })();",
+    "  function report() { setTimeout(function () { req({ op: 'status' }, function (e3, s3) {",
+    "    var left = ((s3 && s3.components) || []).filter(function (r) { return ids.indexOf(base(r)) >= 0 && r.blocked && (!ours || r.source === ours.id); });",
+    "    left.forEach(function (r) { console.log('NOCH BLOCKIERT: ' + (r.title || r.id) + ' - ' + r.blocked); });",
+    "    if (left.length) console.log('Diese Pakete wurden aus einer anderen Quelle installiert: im Store entfernen, dann aus der LiveCockpit-Quelle installieren.');",
+    "    else console.log('OK: LiveCockpit-Pakete im Store installierbar und entfernbar.');",
+    "    process.exit(0); }); }, 5000); } }); }",
 ].join('\n');
 
 function pasteLine(url) {
