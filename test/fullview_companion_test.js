@@ -196,7 +196,7 @@ function testActivateNoOpWhenWazeAbsent() {
 function testAppRequiresAndSchema2Catalog() {
   const appJson = JSON.parse(fs.readFileSync(path.join(ROOT, 'apps', 'livecockpit', 'app.json'), 'utf8'));
   assert.strictEqual(appJson.requires['cluster-render'], '2.9.19');
-  assert.strictEqual(appJson.requires['waze-on-cluster'], '2.9.12');
+  assert.strictEqual(appJson.requires['waze-on-cluster'], '2.9.13');
   assert.strictEqual(appJson.requires['cockpit-fullview'], '1.2.2');
 
   const dryRes = childProcess.execFileSync(
@@ -419,8 +419,8 @@ function testFullviewUpstreamPatcherAndExtraCatalog() {
 
   const res = patchIdriveApps(idriveRoot);
   assert.strictEqual(res.clusterRenderVersion, '2.9.19');
-  assert.strictEqual(res.wazeOnClusterVersion, '2.9.12');
-  assert.strictEqual(res.robertnWazeAppVersion, '2.9.12');
+  assert.strictEqual(res.wazeOnClusterVersion, '2.9.13');
+  assert.strictEqual(res.robertnWazeAppVersion, '2.9.13');
   assert.strictEqual(fs.readFileSync(path.join(crDir, 'kit', 'yuv_atlas.cpp'), 'utf8'), origAtlas, 'kit/yuv_atlas.cpp must stay untouched for upstream TraceGpu shader hash parity');
   assert.strictEqual(fs.readFileSync(path.join(crDir, 'kit', 'block_pack.cpp'), 'utf8'), origBlock, 'kit/block_pack.cpp must stay untouched for upstream TraceGpu shader hash parity');
   assert.ok(fs.readFileSync(path.join(crDir, 'src', 'video_layer.h'), 'utf8').includes('kMaskAtlasFragmentShader'));
@@ -453,12 +453,12 @@ function testFullviewUpstreamPatcherAndExtraCatalog() {
   assert.ok(vlCppOut.includes('mPocket * 60.0'), 'the M-logo pocket is back in the shader (0.1.42)');
   assert.strictEqual(JSON.parse(fs.readFileSync(path.join(crDir, 'component.json'), 'utf8')).uninstallable, true);
   assert.strictEqual(JSON.parse(fs.readFileSync(path.join(wocDir, 'component.json'), 'utf8')).uninstallable, true);
-  assert.strictEqual(JSON.parse(fs.readFileSync(path.join(wocAppDir, 'package', 'package.json'), 'utf8')).version, '2.9.12');
-  assert.strictEqual(JSON.parse(fs.readFileSync(path.join(wocAppDir, 'mgu-app.json'), 'utf8')).version, '2.9.12');
+  assert.strictEqual(JSON.parse(fs.readFileSync(path.join(wocAppDir, 'package', 'package.json'), 'utf8')).version, '2.9.13');
+  assert.strictEqual(JSON.parse(fs.readFileSync(path.join(wocAppDir, 'mgu-app.json'), 'utf8')).version, '2.9.13');
   assert.ok(fs.readFileSync(path.join(wocAppDir, 'src', 'waze_cluster_control.js'), 'utf8').includes("ps.res !== '1632x720'"));
   assert.ok(fs.readFileSync(path.join(wocAppDir, 'src', 'waze_cluster_control.js'), 'utf8').includes("ps.safe !== SAFE && ps.res !== '1632x720'"));
   assert.ok(fs.readFileSync(path.join(wocDir, 'patch', 'patchd.js'), 'utf8').includes("800x430+416+138"));
-  assert.ok(fs.readFileSync(path.join(wocDir, 'patch', 'aapd_conf.js'), 'utf8').includes('safe: { x: 336, y: 84, w: 592, h: 352 } }, /* COCKPIT_AA_SAFE'), 'Android Auto safe area shortened');
+  assert.ok(fs.readFileSync(path.join(wocDir, 'patch', 'aapd_conf.js'), 'utf8').includes('safe: { x: 336, y: 84, w: 592, h: 384 } }, /* COCKPIT_AA_SAFE'), 'Android Auto safe area shortened');
   assert.ok(fs.readFileSync(path.join(wocDir, 'src', 'rtp_h264.cpp'), 'utf8').includes('single_run_ >= 30'), 'eager access-unit end patched');
   assert.ok(fs.readFileSync(path.join(wocDir, 'test', 'rtp_h264_test.cpp'), 'utf8').includes('cockpit_eager_au();'));
   assert.ok(fs.readFileSync(path.join(crDir, 'kit', 'map_geometry.h'), 'utf8').includes('kMaxMapTexWidth = 1632'));

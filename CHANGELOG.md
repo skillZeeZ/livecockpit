@@ -1,5 +1,11 @@
 # Changelog
 
+## LiveCockpit 0.1.53
+
+- **Android Auto im Großbild:** Die ETA-Pille sitzt ein Stück tiefer (Fläche 592x384 statt 592x352,
+  32 px), bleibt aber im sichtbaren Bereich; der Abbiegehinweis bleibt, wo er war (waze-on-cluster 2.9.13).
+  Wirkt nach dem Update mit dem nächsten Head-Unit-Neustart.
+
 ## LiveCockpit 0.1.52
 
 - **Ampel über der Karte:** Die Ampel, die die Frontkamera erkennt, wird jetzt wie im Kombi über der

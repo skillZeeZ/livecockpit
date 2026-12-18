@@ -19,8 +19,8 @@ const UPSTREAM_PINS = {
   mguStoreRepo: 'robertnisipeanu/mgu-store',
   mguStoreCommit: '37702a880f1ed5fd346f4c944127fb276920be9c',
   clusterRenderVersion: '2.9.19',
-  wazeOnClusterVersion: '2.9.12',
-  robertnWazeAppVersion: '2.9.12',
+  wazeOnClusterVersion: '2.9.13',
+  robertnWazeAppVersion: '2.9.13',
   mguRenderVersion: '0.6.26'
 };
 
@@ -1069,7 +1069,8 @@ function patchIdriveApps(rootDir) {
   // 4c. Android Auto safe area for FullView. Upstream asks the phone for 592x432 at (336,84) in the 1280x720
   // stream (its top 1280x564 is the map). FullView shows that map 1.275x on the panel and only its rows ~58-483,
   // so the ETA pill at the area's bottom edge (y 516) sat below the visible part. Same top (turn card stays),
-  // 80 px shorter: the pill ends at y 436. Measured on the test car with Waze (Android Auto, 160 dpi).
+  // 48 px shorter: the pill ends at y 468 (80 px / y 436 in 0.1.51 sat too high; the test car's driver asked for
+  // it a bit lower). Visible rows end near 483. Measured on the test car with Waze (Android Auto, 160 dpi).
   // Takes effect with the next plan of the Android Auto patch (install/update, Zoom, turn card) + head-unit start.
   const aaConfPath = path.join(wocDir, 'patch', 'aapd_conf.js');
   if (fs.existsSync(aaConfPath)) {
@@ -1078,7 +1079,7 @@ function patchIdriveApps(rootDir) {
       aac = replaceExactOrThrow(
         aac,
         "safe: { x: 336, y: 84, w: 592, h: 432 } },",
-        "safe: { x: 336, y: 84, w: 592, h: 352 } }, /* COCKPIT_AA_SAFE: FullView, ETA pill in sight */",
+        "safe: { x: 336, y: 84, w: 592, h: 384 } }, /* COCKPIT_AA_SAFE: FullView, ETA pill in sight */",
         'patch/aapd_conf.js'
       );
       fs.writeFileSync(aaConfPath, aac, 'utf8');
