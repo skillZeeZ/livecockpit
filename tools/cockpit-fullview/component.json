@@ -1,21 +1,36 @@
 {
   "id": "cockpit-fullview",
   "kind": "tool",
-  "version": "1.2.2",
+  "version": "1.2.3",
   "title": "LiveCockpit FullView",
   "description": "Configures waze-on-cluster for the 1632x720 FullView CarPlay map with LiveCockpit (reversible) and gives LiveCockpit read access to the car's own BMW cluster font",
   "author": "LiveCockpit",
-  "mguHmi": ["ID7"],
+  "mguHmi": [
+    "ID7"
+  ],
   "uninstallable": true,
   "files": [
     {
       "path": "cockpit_fullview.js",
       "mode": "0755",
       "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "path": "cinemo_view_locate.js",
+      "mode": "0644",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
     }
   ],
   "units": [],
   "restart": [],
-  "activate": ["node", "cockpit_fullview.js", "activate"],
-  "deactivate": ["node", "cockpit_fullview.js", "deactivate"]
+  "activate": [
+    "node",
+    "cockpit_fullview.js",
+    "activate"
+  ],
+  "deactivate": [
+    "node",
+    "cockpit_fullview.js",
+    "deactivate"
+  ]
 }

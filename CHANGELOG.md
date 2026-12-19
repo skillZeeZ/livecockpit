@@ -1,5 +1,13 @@
 # Changelog
 
+## LiveCockpit 0.1.54
+
+- **„Karten im Kombiinstrument“ hing auf Version 0.17.0:** Diese ältere Version (aus
+  robertnisipeanu/idrive-apps) wurde ohne die Datei `cinemo_view_locate.js` ausgeliefert, deshalb
+  ließ sie sich im Store weder aktualisieren noch entfernen („Cannot find module“). Der
+  FullView-Begleiter (cockpit-fullview 1.2.3) legt die fehlende Datei beim Installieren nach; danach
+  im Store „Erneut versuchen“.
+
 ## LiveCockpit 0.1.53
 
 - **Android Auto im Großbild:** Die ETA-Pille sitzt ein Stück tiefer (Fläche 592x384 statt 592x352,

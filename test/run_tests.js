@@ -3354,7 +3354,7 @@ function inBox(x, y, box) {
         assert.strictEqual(appSpec.loggingId, 'LVCK');
         assert.strictEqual(appSpec.requires && appSpec.requires['cluster-render'], '2.9.19');
         assert.strictEqual(appSpec.requires && appSpec.requires['waze-on-cluster'], '2.9.13');
-        assert.strictEqual(appSpec.requires && appSpec.requires['cockpit-fullview'], '1.2.2');
+        assert.strictEqual(appSpec.requires && appSpec.requires['cockpit-fullview'], '1.2.3');
         assert(!appSpec.npmFiles, 'jpeg_decoder.js must be bundled directly without npmFiles');
         assert(fs.existsSync(path.join(APP_DIR, 'jpeg_decoder.js')));
 

@@ -375,11 +375,47 @@ function unshareBmwFonts(crDir) {
   try { if (fs.existsSync(dst) && fs.readdirSync(dst).length === 0) fs.rmdirSync(dst); } catch (err) { /* keep */ }
 }
 
+// waze-on-cluster 0.17.0 (robertnisipeanu/idrive-apps) shipped without cinemo_view_locate.js, which its
+// carplay_patch.js requires; its deactivate then fails, so the Store can neither update nor remove it
+// ("Cannot find module './cinemo_view_locate.js'"). Upstream 0.17.1 added the file unchanged; we put our
+// copy of it into any installed version that needs it and lacks it, so the next update goes through.
+var MISSING_WOC_MODULES = ['cinemo_view_locate.js'];
+
+function repairWazeMissingModules(wocDir, srcDir) {
+  var fixed = [];
+  var versionsDir = path.join(wocDir, 'versions');
+  var names;
+  try { names = fs.readdirSync(versionsDir); } catch (e) { return fixed; }
+  for (var i = 0; i < names.length; i++) {
+    var vdir = path.join(versionsDir, names[i]);
+    var patchText;
+    try { patchText = fs.readFileSync(path.join(vdir, 'carplay_patch.js'), 'utf8'); } catch (e) { continue; }
+    for (var j = 0; j < MISSING_WOC_MODULES.length; j++) {
+      var mod = MISSING_WOC_MODULES[j];
+      if (patchText.indexOf("require('./" + mod + "')") < 0) continue;
+      var dst = path.join(vdir, mod);
+      if (fs.existsSync(dst)) continue;
+      try {
+        var tmp = dst + '.cockpit-tmp';
+        fs.writeFileSync(tmp, fs.readFileSync(path.join(srcDir, mod)));
+        fs.chmodSync(tmp, 420); // 0644
+        fs.renameSync(tmp, dst);
+        fixed.push(names[i] + '/' + mod);
+      } catch (e) { /* never fail activate for this */ }
+    }
+  }
+  return fixed;
+}
+
 function activate(opts) {
   var wocDir = (opts && opts.wocDir) || process.env.COCKPIT_WOC_DIR || '/var/opt/waze-on-cluster';
   var crDir = (opts && opts.crDir) || process.env.COCKPIT_CR_DIR || '/var/opt/cluster-render';
   var skipSystemctl = (opts && opts.skipSystemctl) || process.env.COCKPIT_SKIP_SYSTEMCTL === '1';
   var mockLog = (opts && opts.mockLog) || process.env.COCKPIT_MOCK_LOG || '';
+
+  var wocFixed = [];
+  try { wocFixed = repairWazeMissingModules(wocDir, (opts && opts.srcDir) || __dirname); } catch (e) { /* ignore */ }
+  var wocFixNote = wocFixed.length ? ' (waze-on-cluster repaired: ' + wocFixed.join(', ') + ')' : '';
 
   // Repair stale panel_scene_id = 0x010004f0 or panel_slot = 0x202 left over from legacy 2.x installs
   var crRes = repairClusterRenderConf(crDir, { skipSystemctl: skipSystemctl, mockLog: mockLog });
@@ -387,6 +423,7 @@ function activate(opts) {
   var fontRes = shareBmwFonts(crDir, opts);
   if (fontRes.copied) crNote += ' (shared BMW fonts)';
   else if (fontRes.error) crNote += ' (BMW fonts not shared: ' + fontRes.error + ')';
+  crNote += wocFixNote;
 
   if (!fs.existsSync(wocDir)) {
     return {

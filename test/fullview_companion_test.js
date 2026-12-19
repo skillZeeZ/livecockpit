@@ -197,7 +197,7 @@ function testAppRequiresAndSchema2Catalog() {
   const appJson = JSON.parse(fs.readFileSync(path.join(ROOT, 'apps', 'livecockpit', 'app.json'), 'utf8'));
   assert.strictEqual(appJson.requires['cluster-render'], '2.9.19');
   assert.strictEqual(appJson.requires['waze-on-cluster'], '2.9.13');
-  assert.strictEqual(appJson.requires['cockpit-fullview'], '1.2.2');
+  assert.strictEqual(appJson.requires['cockpit-fullview'], '1.2.3');
 
   const dryRes = childProcess.execFileSync(
     process.execPath,
