@@ -1,5 +1,5 @@
 {
-  "seq": 32,
+  "seq": 33,
   "vehicles": [
     {
       "code": "AB0FBC68E2D8",
@@ -136,6 +136,11 @@
       "code": "C7F264DA5426",
       "label": "Buchung 614BC952",
       "added": "2026-12-18"
+    },
+    {
+      "code": "4D876D298D19",
+      "label": "Manuell 19.12.2026 Omar",
+      "added": "2026-12-19"
     },
     {
       "code": "5911091FFE80",
