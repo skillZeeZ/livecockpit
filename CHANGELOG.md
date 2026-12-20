@@ -1,5 +1,13 @@
 # Changelog
 
+## LiveCockpit 0.1.55
+
+- **Check-Control „Erhöhter Energieverbrauch während der Standzeit durch einen Fehler beim Herunterfahren
+  der Fahrzeugelektronik“:** LiveCockpit fragte Steuergeräte (Motor, Getriebe, Hochvolt, DSC) per Diagnose
+  ab, bis das Auto abgeschlossen war, also auch beim Aussteigen, während das Auto herunterfährt, und bei
+  Zündung aus mit Radio an (WOHNEN). Jetzt nur noch bei Zündung an oder Fahrbereitschaft; ohne
+  Fahrzeugzustand nur, solange der Motor dreht oder das Auto rollt.
+
 ## LiveCockpit 0.1.54
 
 - **„Karten im Kombiinstrument“ hing auf Version 0.17.0:** Diese ältere Version (aus

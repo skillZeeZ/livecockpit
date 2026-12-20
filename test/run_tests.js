@@ -557,6 +557,31 @@ function inBox(x, y, box) {
         assert.strictEqual(resolveCornerRightMode('auto', { vehicleType: 'ice' }, { soc12: 82, iatC: 28 }), 'soc12');
     });
 
+    await test('No diagnostic requests while the car is parked, in WOHNEN or shutting down (CC "Fehler beim Herunterfahren")', async () => {
+        const sent = [];
+        const fakeDiag = {
+            available: true, busy: 0, stats: { sent: 0, replies: 0, missed: 0, blocked: 0 },
+            silent: () => false, wake: () => {}, cancel: () => { fakeDiag.cancelled++; }, cancelled: 0,
+            async physical(ecu) { sent.push(ecu); return null; },
+        };
+        const ctxStub = {
+            log: { info: () => {}, warn: () => {}, error: () => {} },
+            spec: JSON.parse(fs.readFileSync(path.join(APP_DIR, 'app.json'), 'utf8')),
+            settings: { values: { demo: 'off' }, get: (k) => (k === 'demo' ? 'off' : (k === 'enabled' ? true : 'auto')) },
+            signals: null,
+        };
+        const hub = new SignalHub(ctxStub, { diagLink: fakeDiag, ipcDir: path.join(os.tmpdir(), 'no-ipc-gate-' + process.pid) });
+        await hub._startUds();
+        const ask = async () => { const n = sent.length; await hub.diag.physical(0x12, 0x22, [0xF4, 0x0F], 500); return sent.length > n; };
+        // no condition signal yet, engine still: nothing goes out
+        assert.strictEqual(await ask(), false, 'no condition, no motion: no request');
+        hub.live.motionT = Date.now();
+        assert.strictEqual(await ask(), true, 'no condition signal, engine turning: allowed');
+        for (const c of [1, 2, 3, 5, 12]) { hub.live.vehCond = c; assert.strictEqual(await ask(), false, 'condition ' + c + ' must block'); }
+        for (const c of [7, 8, 10]) { hub.live.vehCond = c; assert.strictEqual(await ask(), true, 'condition ' + c + ' must allow'); }
+        hub.stop();
+    });
+
     /* 9. Real DidReader + SignalHub UDS Byte-Frame + FastKw + Self-Healing SME Wake Test */
     await test('SignalHub + DidReader + FastKw decode UDS bytes, write eDrive wanted IPC & auto-recover from silent SME', async () => {
         // Verify FastKw RLS needle-to-kW interpolation bridges UDS gaps smoothly
@@ -612,6 +637,7 @@ function inBox(x, y, box) {
             ipcDir: path.join(os.tmpdir(), 'nonexistent-ipc-' + process.pid),
             edriveWantedPath: tmpWanted,
         });
+        hub.live.vehCond = 10; // FAHREN: diagnostic requests allowed
         hub.start();
         await hub.pollNow();
         const snap = hub.snapshot(Date.now());
@@ -1444,6 +1470,7 @@ function inBox(x, y, box) {
             edriveWantedPath: path.join(tmpDir, 'wanted.json'),
             probeLogPath: probeFile,
         });
+        hub.live.vehCond = 10; // FAHREN: diagnostic requests allowed
         hub.live.stage = 'D';
         hub.live.gear = 1;
         hub.live.speedKmh = 0;

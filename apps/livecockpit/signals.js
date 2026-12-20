@@ -21,6 +21,20 @@ const { MediaTracker } = require('./media_tracker');
 const { DaSignalLog, DA_SIGNALS, DA_EVENTS, FLD2_KEEP, daStateFromFld, trafficLightFromCamera, daWithLight, pickFunctionalLibrary, shortName } = require('./da_signal_log');
 
 const IPC_STALE_MS = 3000;
+// VehicleCondition.statusConditionVehicle values in which diagnostic requests are allowed (see udsAllowed)
+const UDS_CONDITIONS = [7, 8, 10];
+const UDS_MOTION_GRACE_MS = 20000;
+const VEHICLE_CONDITIONS = { PARKEN_BN_NIO: 1, PARKEN_BN_IO: 2, STANDFUNKTIONEN_KUNDE_NICHT_IM_FZG: 3, WOHNEN: 5,
+    PRUEFEN_ANALYSE_DIAGNOSE: 7, FAHRBEREITSCHAFT_HERSTELLEN: 8, FAHREN: 10, FAHRBEREITSCHAFT_BEENDEN: 12 };
+function vehicleConditionNumber(raw) {
+    if (typeof raw === 'number' && isFinite(raw)) return raw;
+    if (typeof raw === 'string') {
+        const u = raw.toUpperCase().replace(/^.*\./, '');
+        if (VEHICLE_CONDITIONS[u] !== undefined) return VEHICLE_CONDITIONS[u];
+        if (/^\d+$/.test(u)) return Number(u);
+    }
+    return undefined;
+}
 const IPC_DIR_DEFAULT = '/dev/shm/cluster-info';
 const EDRIVE_WANTED_DEFAULT = '/tmp/mgu-edrive-wanted.json';
 const EDRIVE_SHARED_DEFAULT = '/tmp/mgu-edrive.json';
@@ -1676,6 +1690,7 @@ class SignalHub {
                 const val = sc('rpm', v && v.actualValueRPMEngineCrankshaft);
                 if (val !== null) {
                     this.live.rpm = val;
+                    if (val >= 300) this.live.motionT = Date.now();
                     markReal();
                     const g = this.guess.feed(val, this.live.speedKmh);
                     if (g !== null) this.live.guessedGear = g;
@@ -1707,6 +1722,7 @@ class SignalHub {
                     this.speedStats.feed(val, v.speedVehicleCentreOfGravity, Date.now());
                     const prevSpd = this.live.speedKmh;
                     this.live.speedKmh = val;
+                    if (val >= 1) this.live.motionT = Date.now();
                     markReal();
                     const g = this.guess.feed(this.live.rpm, val);
                     if (g !== null) this.live.guessedGear = g;
@@ -1932,6 +1948,9 @@ class SignalHub {
         watch('de.bmw.infrastructure.VehicleCondition', {
             VehicleCondition: (v) => {
                 const rawCond = v && v.statusConditionVehicle;
+                this.live.vehCond = vehicleConditionNumber(rawCond);
+                this.live.vehCondT = Date.now();
+                if (!this.udsAllowed() && this.diag && typeof this.diag.cancel === 'function') this.diag.cancel();
                 if (typeof rawCond === 'number') {
                     const locked = rawCond <= 3;
                     const wasLocked = Boolean(this.live.carLocked);
@@ -2487,6 +2506,20 @@ class SignalHub {
         };
     }
 
+    /**
+     * May LiveCockpit send diagnostic requests to the car's control units now? Only with the ignition on
+     * (PRUEFEN_ANALYSE_DIAGNOSE 7), drive readiness starting (8) or drive-ready (10). Never while the car
+     * is parked, in WOHNEN (5, radio on without ignition) or shutting down (FAHRBEREITSCHAFT_BEENDEN 12):
+     * requests then keep units awake and the car reports "Erhöhter Energieverbrauch während der Standzeit
+     * durch einen Fehler beim Herunterfahren der Fahrzeugelektronik". Without the condition signal: only
+     * while the engine turns or the car moves (last 20 s).
+     */
+    udsAllowed(now) {
+        const c = this.live.vehCond;
+        if (typeof c === 'number') return UDS_CONDITIONS.indexOf(c) >= 0;
+        return (now || Date.now()) - (this.live.motionT || 0) < UDS_MOTION_GRACE_MS;
+    }
+
     wakeUds() {
         if (this.diag && typeof this.diag.wake === 'function') {
             this.diag.wake();
@@ -2758,6 +2791,12 @@ class SignalHub {
         const cfg = (this.ctx.spec && this.ctx.spec.config && this.ctx.spec.config.dids) || {};
         const link = this.opts.diagLink || new ReadOnlyDiag(this.ctx.signals, this.log, { gapMs: 25, silentAfter: 10 });
         if (!this.opts.diagLink) await link.init();
+        // every request of this hub and of the vehicle gate goes through here: none while the car sleeps or shuts down
+        if (typeof link.physical === 'function' && !link._lcGated) {
+            const sendPhysical = link.physical.bind(link);
+            link.physical = (...args) => (this.udsAllowed() ? sendPhysical(...args) : Promise.resolve(undefined));
+            link._lcGated = true;
+        }
         this.diag = link;
         this.uds.available = Boolean(link.available);
         if (!link.available) return;
