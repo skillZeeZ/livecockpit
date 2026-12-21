@@ -1,5 +1,5 @@
 {
-  "seq": 36,
+  "seq": 37,
   "vehicles": [
     {
       "code": "AB0FBC68E2D8",
@@ -160,6 +160,11 @@
     {
       "code": "8916C3850B5E",
       "label": "Buchung 7C8255B6",
+      "added": "2026-12-21"
+    },
+    {
+      "code": "8D100BDB072E",
+      "label": "Manuell 21.12.2026 Emre 530d",
       "added": "2026-12-21"
     }
   ]
