@@ -236,6 +236,62 @@ function inBox(x, y, box) {
         assert(back.injCalibrated && Math.abs(back.ulPerCount - et.ulPerCount) < 1e-9);
     });
 
+    /* 4c. Curved efficiency gauge (Cockpit+ v0.9.29 port) on the BC efficiency page */
+    await test('Curved efficiency gauge: ICE/PHEV/BEV paint, bar from instant value, number from 1 s display, empty below 10 km/h, default style', () => {
+        const { formatEfficiencyStatus } = require(path.join(APP_DIR, 'overlay_renderer'));
+        const r = new OverlayRenderer({ allowPanel: true });
+        const countNz = (cv) => { let n = 0; for (let i = 3; i < cv.d.length; i += 4) if (cv.d[i] > 0) n++; return n; };
+        const lowest = (cv) => { for (let y = cv.h - 1; y >= 0; y--) for (let x = 0; x < cv.w; x++) if (cv.d[(y * cv.w + x) * 4 + 3] > 0) return y; return -1; };
+        const tel = { speedKmh: 80, frangeKm: 610, erangeKm: 40, tripDistKm: 34.2, tripMinutes: 42, bcAvgSpeedKmh: 52, bcFuelLPer100km: 6.9, hvKw: null };
+        const ice = { vehicleType: 'ice', isEv: false, mode: 'gas_warm' };
+        const cvs = [new Canvas(536, 520), new Canvas(536, 520), new Canvas(536, 520)];
+        const t0 = Date.now();
+        r._paintRightTripCurved(cvs[0], Object.assign({}, tel, { avgFuelL100: 7.4 }), { value: '6.8', unit: 'l/100km' }, ice, unitsMod.METRIC_PRESET, { fuelLPer100km: 6.8, fuelBarLPer100km: 7.1, isDfco: false });
+        const paintMs = Date.now() - t0;
+        r._paintRightTripCurved(cvs[1], Object.assign({}, tel, { hvKw: -12 }), { value: '6.2', unit: 'km/kWh' }, { vehicleType: 'phev', isEv: true, mode: 'ev_regen' }, unitsMod.METRIC_PRESET, { evKmPerKwh: 6.2, isDfco: false });
+        r._paintRightTripCurved(cvs[2], tel, { value: '6.4', unit: 'km/kWh' }, { vehicleType: 'bev', isEv: true, mode: 'ev_drive' }, unitsMod.METRIC_PRESET, { evKmPerKwh: 6.4, isDfco: false });
+        cvs.forEach((cv, i) => {
+            assert(countNz(cv) > 15000, 'curved gauge must paint (variant ' + i + '), got ' + countNz(cv));
+            assert(lowest(cv) < 455, 'curved gauge must keep ry >= 455 clear of the stock range labels, lowest ' + lowest(cv));
+        });
+        assert(paintMs < 400, 'one curved repaint must stay cheap, took ' + paintMs + ' ms');
+        assert.strictEqual(formatEfficiencyStatus({}, { isDfco: true }, ice, unitsMod.METRIC_PRESET).text, 'COASTING  -  FUEL CUT');
+
+        // inputs: the bar follows the instantaneous value, the number LiveCockpit's 1 s value
+        r._tripRef = 'refuel';
+        r._rawEff = { fuelInstLPer100km: 12.0 };
+        let m = r._curvedEfficiencyModel(tel, { fuelLPer100km: 7.0, fuelInstLPer100km: 7.0, refuelAvgFuelL100: 6.5, tripAvgFuelL100: 8.0, isDfco: false }, ice, unitsMod.METRIC_PRESET, 1000);
+        assert.strictEqual(m.eff.fuelLPer100km, 7.0, 'number = 1 s display value');
+        assert.strictEqual(m.eff.fuelBarLPer100km, 12.0, 'bar = instantaneous value');
+        assert.strictEqual(m.t.avgFuelL100, 6.5, 'average pointer follows "Values from: Refuelling"');
+        r._rawEff = { fuelInstLPer100km: 7.0 };
+        m = r._curvedEfficiencyModel(tel, { fuelLPer100km: 7.0, fuelInstLPer100km: 7.0, isDfco: false }, ice, unitsMod.METRIC_PRESET, 1250);
+        assert(m.eff.fuelBarLPer100km < 12.0 && m.eff.fuelBarLPer100km > 7.0, 'bar eases toward new instant value');
+        // creeping: the 1 s display has no l/100 km -> no number and no bar
+        m = r._curvedEfficiencyModel(Object.assign({}, tel, { speedKmh: 6 }), { fuelLPer100km: null, lPerHour: 1.1, isDfco: false }, ice, unitsMod.METRIC_PRESET, 1500);
+        assert.strictEqual(m.eff.fuelLPer100km, null);
+        assert.strictEqual(m.eff.fuelBarLPer100km, null);
+
+        // the efficiency BC page uses the curved gauge by default and the BMW card on request
+        const sEff = { enabled: true, widgetMedia: false, widgetTrip: true, widgetTpms: false, widgetEfficiency: true, widgetGearMode: false };
+        const model = (step) => ({
+            units: unitsMod.METRIC_PRESET, profile: Object.assign({ engineOn: true, isCold: false, coldCeilingRpm: null, alert: null }, ice),
+            efficiency: { fuelLPer100km: 7.0, fuelInstLPer100km: 7.0, fuelDispL100: 7.0, dispSeq: 3, isDfco: false },
+            telemetry: Object.assign({ rpm: 1800, stage: 'D', program: 'D', gear: 6, frictionG: 0, media: { active: false, bcStep: step } }, tel),
+        });
+        let found = false;
+        for (let step = 0; step < 6 && !found; step++) {
+            r.render(model(step), sEff, 5000 + step * 300);
+            if (r.lastSummary.rightWidgetPage === 'efficiency') {
+                found = true;
+                assert(r.lastRightWidgetKey.indexOf('C|') === 0, 'efficiency page must default to the curved gauge, key ' + r.lastRightWidgetKey);
+                r.render(model(step), Object.assign({}, sEff, { efficiencyStyle: 'bmw' }), 7000);
+                assert(r.lastRightWidgetKey.indexOf('E|') === 0, 'efficiencyStyle=bmw keeps the BMW card');
+            }
+        }
+        assert(found, 'efficiency page must be reachable with the BC button');
+    });
+
     /* 5. VehicleProfile Hysteresis, Cold Ceiling & Smart Alerts */
     await test('VehicleProfile auto PHEV/ICE detection, 1.5s hysteresis, cold ceiling & alerts', () => {
         const vp = new VehicleProfile();
@@ -2628,13 +2684,14 @@ function inBox(x, y, box) {
         // Step 2 in ['media', 'trip', 'tpms', 'off'] -> normal 4-wheel 'tpms' view!
         r.render(m, settingsObj, 3000);
         assert.strictEqual(r.lastSummary.rightWidgetPage, 'tpms');
+        // Vehicle Health tile (Cockpit+ v0.9.29) keeps ry >= 455 (world y >= 543) clear of the stock range labels (world y >= 550)
         let belowSafe = 0;
-        for (let y = 428; y < r.layers.right_widget.cv.h; y++) {
+        for (let y = 455; y < r.layers.right_widget.cv.h; y++) {
             for (let x = 0; x < r.layers.right_widget.cv.w; x++) {
                 if (r.layers.right_widget.cv.d[(y * r.layers.right_widget.cv.w + x) * 4 + 3] > 0) belowSafe++;
             }
         }
-        assert.strictEqual(belowSafe, 0, 'normal 4-wheel TPMS widget must keep ry >= 428 clear');
+        assert.strictEqual(belowSafe, 0, 'Vehicle Health TPMS widget must keep ry >= 455 (world y >= 543) clear');
 
         // Driver is on 'trip' (bcStep = 1), then TPMS Low Alert fires -> auto-switches to 'tpms' + shows HUD alert!
         m.telemetry.media.bcStep = 1;

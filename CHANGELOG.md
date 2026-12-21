@@ -1,5 +1,14 @@
 # Changelog
 
+## LiveCockpit 0.1.57
+
+- **Gebogene Verbrauchsanzeige** (aus Hyperionism Cockpit+ v0.9.29) auf der Effizienz-Seite (BC-Taste): Bogen mit
+  Momentanverbrauch, Ø-Zeiger (folgt „Werte ab“), Schubbetrieb/Rekuperation, unten Zeit, Ø-Tempo, Strecke.
+  Der Balken folgt dem Momentanwert, die Zahl dem ruhigen 1-s-Wert. Einstellung „Verbrauchsanzeige“:
+  Gebogene Anzeige (Standard) oder BMW-Original.
+- **Neue Reifen-Kachel (Vehicle Health):** Auto von oben mit Druck und Temperatur je Rad, darunter 12V, Öl bzw.
+  HV-Batterie und Getriebe; neue Warnanzeige bei Reifendruck.
+
 ## LiveCockpit 0.1.56
 
 - **Verbrauch zeigte 30–40 l/100 km bei normaler Fahrt:** Der Einspritzzähler wird gegen den
