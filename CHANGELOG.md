@@ -1,5 +1,17 @@
 # Changelog
 
+## LiveCockpit 0.1.56
+
+- **Verbrauch zeigte 30–40 l/100 km bei normaler Fahrt:** Der Einspritzzähler wird gegen den
+  Kraftstoffdurchfluss des Motorsteuergeräts geeicht. Bisher wurde dafür der letzte DME-Wert bei jedem
+  Bild erneut benutzt, auch Sekunden später, wenn schon beschleunigt oder gerollt wurde; die Eichung
+  sprang dadurch um ein Vielfaches. Jetzt zählt jeder DME-Wert nur einmal, nur zusammen mit einer
+  gleichzeitigen Zählermessung bei gleichmäßigem Durchfluss, mit Ausreißer-Filter. Die gelernte
+  Eichung bleibt über Neustarts erhalten.
+- Ein ungeeichter Zähler wird nie mehr angezeigt (stattdessen der Bordcomputer-Durchschnitt).
+- Unter 10 km/h zeigt die Verbrauchsseite l/h statt l/100 km (Kriechen ergab sonst 30–60 l/100 km).
+- Log: alle 20 s bei laufendem Motor eine Zeile `fuel:` (Quelle, Eichung, DME-Wert, Anzeige).
+
 ## LiveCockpit 0.1.55
 
 - **Check-Control „Erhöhter Energieverbrauch während der Standzeit durch einen Fehler beim Herunterfahren

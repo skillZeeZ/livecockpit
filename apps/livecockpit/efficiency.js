@@ -14,6 +14,15 @@ function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
 // Stock BMW instantaneous consumption refreshes about once per second.
 const DISPLAY_WINDOW_MS = 1000;
 const DISPLAY_EMA = 0.6;   // weight of the newest window
+// Below this speed l/100 km is not meaningful (creeping in traffic gives 30-60 l/100 km): show l/h instead.
+const MIN_L100_KMH = 10;
+// Injection-counter calibration against the DME fuel rate: every DME reading is used once, only
+// together with a counter rate measured within this time of it, and only in steady flow.
+const CAL_MATCH_MS = 1000;
+const CAL_STEADY = 1.43;     // consecutive counter rates must agree within this ratio
+const CAL_EMA = 0.15;        // weight of one new reading once calibrated
+const CAL_OUTLIER = 2.0;     // reject readings off by more than this factor (after CAL_TRUST readings)
+const CAL_TRUST = 3;
 
 class EfficiencyTracker {
     constructor() {
@@ -32,6 +41,14 @@ class EfficiencyTracker {
         this.injRateT = 0;
         this.ulPerCount = 1.0;
         this.injCalibrated = false;
+        this.calN = 0;             // accepted calibration readings
+        this.calReject = 0;        // consecutive rejected readings (re-learn after 6)
+        this.lastDmeT = null;
+        this.lastDmeVal = null;
+        this.pendDme = null;       // { lh, t }: DME reading not yet matched with a counter rate
+        this.prevFlow = null;
+        this.prevFlowT = 0;
+        this.fuelSrc = null;
 
         this.lastBcL100 = null;
         this.isDfco = false;
@@ -94,7 +111,7 @@ class EfficiencyTracker {
             const lph = this.dAccL / this.dAccFuelH;
             d.lPerHour = ema(d.lPerHour, lph);
             d.isDfco = engineOn && avgKmh > 20 && lph < 0.15;
-            const inst = (engineOn && avgKmh > 1.5 && this.dAccKm > 0)
+            const inst = (engineOn && avgKmh >= MIN_L100_KMH && this.dAccKm > 0)
                 ? clamp((this.dAccL / this.dAccKm) * 100, 0, 99.9) : null;
             d.fuelL100 = d.isDfco ? 0 : ema(d.fuelL100, inst);
         } else {
@@ -110,7 +127,7 @@ class EfficiencyTracker {
         this.dAccH = this.dAccKm = this.dAccL = this.dAccFuelH = this.dAccKwh = this.dAccEvH = 0;
     }
 
-    _updateInjectionFlow(injRaw, nowMs, dmeFuelLh, rpm) {
+    _updateInjectionFlow(injRaw, nowMs, dmeFuelLh, rpm, dmeFuelT) {
         if (typeof injRaw === 'number' && isFinite(injRaw) && injRaw >= 0 && injRaw < 65535) {
             if (this.lastInjRaw !== null && this.lastInjChangeT > 0) {
                 const dtS = (nowMs - this.lastInjChangeT) / 1000;
@@ -128,6 +145,8 @@ class EfficiencyTracker {
                         this.injAccCounts += delta;
                         this.injAccDtS += dtS;
                         if (this.injAccDtS >= 0.20) {
+                            this.prevFlow = this.injFlowUlPerSec;
+                            this.prevFlowT = this.injRateT;
                             this.injFlowUlPerSec = this.injAccCounts / this.injAccDtS;
                             this.injRateT = nowMs;
                             this.injAccCounts = 0;
@@ -138,6 +157,8 @@ class EfficiencyTracker {
                     this.lastInjChangeT = nowMs;
                 } else if (dtS >= 0.9 && injRaw === this.lastInjRaw) {
                     // Counter stopped advancing (DFCO coasting or engine off)
+                    this.prevFlow = this.injFlowUlPerSec;
+                    this.prevFlowT = this.injRateT;
                     this.injFlowUlPerSec = 0;
                     this.injRateT = nowMs;
                     this.injAccCounts = 0;
@@ -149,15 +170,68 @@ class EfficiencyTracker {
                 this.lastInjChangeT = nowMs;
             }
         }
-        // Calibrate fixed physical uL-per-count scale when DME UDS fuelRate (L/h) is available alongside live counter rate
-        if (typeof dmeFuelLh === 'number' && isFinite(dmeFuelLh) && dmeFuelLh > 0.3 &&
-            this.injFlowUlPerSec !== null && this.injFlowUlPerSec > 5 &&
-            (nowMs - this.injRateT) <= 2000 && rpm > 500) {
-            const targetUlPerSec = (dmeFuelLh * 1e6) / 3600;
-            const estFactor = clamp(targetUlPerSec / this.injFlowUlPerSec, 0.02, 50.0);
-            this.ulPerCount = this.injCalibrated ? (this.ulPerCount * 0.75 + estFactor * 0.25) : estFactor;
-            this.injCalibrated = true;
+        this._calibrate(nowMs, dmeFuelLh, rpm, dmeFuelT);
+    }
+
+    /**
+     * Fixed physical uL-per-count scale of the injection counter, learned from DME fuel-rate readings.
+     * The old way re-used the last DME value on every frame, also seconds later while the driver was
+     * already accelerating or coasting: the scale then swung by a factor of several and the display
+     * showed 30-40 l/100 km at steady speed. Now each reading counts once, against a counter rate
+     * measured at the same moment, only in steady flow, with outlier rejection and a slow average.
+     */
+    _calibrate(nowMs, dmeFuelLh, rpm, dmeFuelT) {
+        if (typeof dmeFuelLh === 'number' && isFinite(dmeFuelLh)) {
+            const hasT = typeof dmeFuelT === 'number' && isFinite(dmeFuelT);
+            const isNew = hasT ? dmeFuelT !== this.lastDmeT : dmeFuelLh !== this.lastDmeVal;
+            if (isNew) this.pendDme = { lh: dmeFuelLh, t: hasT ? dmeFuelT : nowMs };
+            this.lastDmeT = hasT ? dmeFuelT : null;
+            this.lastDmeVal = dmeFuelLh;
         }
+        const p = this.pendDme;
+        if (!p) return;
+        if (nowMs - p.t > CAL_MATCH_MS + 500 || p.lh <= 0.3 || rpm <= 500) {
+            if (nowMs - p.t > CAL_MATCH_MS + 500 || p.lh <= 0.3) this.pendDme = null;
+            return;
+        }
+        const flow = this.injFlowUlPerSec;
+        if (flow === null || flow <= 5 || Math.abs(this.injRateT - p.t) > CAL_MATCH_MS) return;
+        this.pendDme = null;
+        if (this.prevFlow !== null && this.prevFlow > 5 && (this.injRateT - this.prevFlowT) <= 1500) {
+            const r = flow / this.prevFlow;
+            if (r > CAL_STEADY || r < 1 / CAL_STEADY) return;   // transient: the two do not describe the same moment
+        }
+        const est = clamp(((p.lh * 1e6) / 3600) / flow, 0.02, 50.0);
+        if (this.calN === 0) {
+            this.ulPerCount = est;
+            this.calN = 1;
+        } else if (this.calN >= CAL_TRUST && (est > this.ulPerCount * CAL_OUTLIER || est < this.ulPerCount / CAL_OUTLIER)) {
+            this.calReject++;
+            if (this.calReject >= 6) {                     // the learned scale itself was wrong: start over
+                this.ulPerCount = est;
+                this.calN = 1;
+                this.calReject = 0;
+            }
+            return;
+        } else {
+            const w = this.calN < CAL_TRUST ? 0.5 : CAL_EMA;
+            this.ulPerCount = this.ulPerCount * (1 - w) + est * w;
+            this.calN++;
+        }
+        this.calReject = 0;
+        this.injCalibrated = true;
+    }
+
+    /** Learned calibration, to keep across restarts (the scale is a constant of the engine). */
+    calibration() {
+        return this.calN >= CAL_TRUST ? { ulPerCount: this.ulPerCount, n: this.calN } : null;
+    }
+
+    restoreCalibration(c) {
+        if (!c || typeof c.ulPerCount !== 'number' || !isFinite(c.ulPerCount) || c.ulPerCount < 0.02 || c.ulPerCount > 50) return;
+        this.ulPerCount = c.ulPerCount;
+        this.calN = CAL_TRUST;
+        this.injCalibrated = true;
     }
 
     /**
@@ -178,23 +252,28 @@ class EfficiencyTracker {
             ? s.bcFuelLPer100km : null;
         if (bcL100 !== null) this.lastBcL100 = bcL100;
 
-        this._updateInjectionFlow(s.injVolumeRaw, t, dmeFuelLh, rpm);
+        this._updateInjectionFlow(s.injVolumeRaw, t, dmeFuelLh, rpm, s.dmeFuelT);
 
         // Determine instantaneous fuel flow (L/h): prefer fast SOME/IP injection counter once calibrated
         // against DME UDS fuelRate so throttle changes and DFCO respond immediately between UDS reads.
+        // An uncalibrated counter (scale 1.0 uL/count is a guess) is never shown: it read far too high.
         let lPerHour = null;
+        let src = null;
         const injFresh = this.injFlowUlPerSec !== null && (t - this.injRateT) <= 1800;
         if (!engineOn || rpm < 250) {
             lPerHour = 0;
+            src = 'off';
         } else if (this.injCalibrated && injFresh) {
             lPerHour = Math.max(0, (this.injFlowUlPerSec * this.ulPerCount * 3600) / 1e6);
+            src = 'inj';
         } else if (dmeFuelLh !== null) {
             lPerHour = Math.max(0, dmeFuelLh);
-        } else if (injFresh) {
-            lPerHour = Math.max(0, (this.injFlowUlPerSec * this.ulPerCount * 3600) / 1e6);
+            src = 'dme';
         } else if (this.lastBcL100 !== null && speedKmh > 3) {
             lPerHour = (this.lastBcL100 * speedKmh) / 100;
+            src = 'bc';
         }
+        this.fuelSrc = src;
 
         // 1) Raw instantaneous EV efficiency (returns null when stopped so UI displays '--- mi/kWh')
         let evInstKmPerKwh = null;
@@ -256,6 +335,11 @@ class EfficiencyTracker {
             isDfcoDisp: this.disp.isDfco,
             evDispKmPerKwh: this.disp.evKmPerKwh,
             dispSeq: this.disp.seq,
+            // diagnostics (log only)
+            fuelSrc: this.fuelSrc,
+            ulPerCount: this.ulPerCount,
+            calN: this.calN,
+            injFlowUlPerSec: this.injFlowUlPerSec,
         };
     }
 }

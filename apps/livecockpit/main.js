@@ -19,6 +19,7 @@ const { RefuelAverage } = require('./refuel_avg');
 const { CarplaySafeArea } = require('./carplay_safe');
 const { ClusterMap } = require('./cluster_map');
 const { BmwNavPriority } = require('./bmw_nav_priority');
+const fs = require('fs');
 const path = require('path');
 const { VehicleProfile } = require('./vehicle_profile');
 const { OverlayRenderer } = require('./overlay_renderer');
@@ -181,6 +182,13 @@ function createBackgroundRuntime(bg) {
 
     const hub = new SignalHub(bg);
     const effTracker = new EfficiencyTracker();
+    // the injection counter's scale is a constant of the engine: keep what was learned across restarts
+    const fuelCalFile = dataDir ? path.join(dataDir, 'fuel-cal.json') : null;
+    let fuelCalSavedN = 0;
+    let fuelLogT = 0;
+    if (fuelCalFile) {
+        try { effTracker.restoreCalibration(JSON.parse(fs.readFileSync(fuelCalFile, 'utf8'))); } catch (e) { /* none yet */ }
+    }
     const refuelAvg = new RefuelAverage({ file: dataDir ? path.join(dataDir, 'refuel-avg.json') : null, log });
     const profileEval = new VehicleProfile();
     const renderer = new OverlayRenderer({ log, dataDir });
@@ -272,9 +280,24 @@ function createBackgroundRuntime(bg) {
                 engineOn: profile.engineOn,
                 hvKw: telemetry.hvKw,
                 dmeFuelLh: telemetry.dmeFuelLh,
+                dmeFuelT: telemetry.dmeFuelT,
                 injVolumeRaw: telemetry.injVolumeRaw,
                 bcFuelLPer100km: telemetry.bcFuelLPer100km,
             }, now);
+            const cal = effTracker.calibration();
+            if (fuelCalFile && cal && cal.n >= fuelCalSavedN + 10) {
+                fuelCalSavedN = cal.n;
+                try { fs.writeFileSync(fuelCalFile, JSON.stringify(cal)); } catch (e) { /* read-only: learn again next start */ }
+            }
+            // consumption diagnostics for "Logs senden": which source feeds the display, and its scale
+            if (profile.engineOn && now - fuelLogT >= 20000) {
+                fuelLogT = now;
+                const f1 = (v) => (typeof v === 'number' && isFinite(v) ? v.toFixed(2) : '-');
+                log.info('fuel: src=' + efficiency.fuelSrc + ' cal=' + f1(efficiency.ulPerCount) + '/' + efficiency.calN +
+                    ' dme=' + f1(telemetry.dmeFuelLh) + ' inj=' + f1(efficiency.injFlowUlPerSec) +
+                    ' lh=' + f1(efficiency.lPerHour) + ' l100=' + f1(efficiency.fuelDispL100) +
+                    ' bc=' + f1(telemetry.bcFuelLPer100km) + ' v=' + f1(telemetry.speedKmh));
+            }
             // own averages: the car's BC fields only carry the trip computer picked in iDrive
             efficiency.refuelAvgFuelL100 = refuelAvg.update({
                 speedKmh: telemetry.speedKmh,

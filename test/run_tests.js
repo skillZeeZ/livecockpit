@@ -186,6 +186,56 @@ function inBox(x, y, box) {
         assert.strictEqual(gasRes.isDfco, true);
     });
 
+    /* 4b. Consumption: stale DME readings must not swing the injection-counter scale (30-40 l/100 km bug) */
+    await test('Fuel calibration uses each DME reading once, in steady flow; no l/100 km below 10 km/h; raw counter never shown', () => {
+        const et = new EfficiencyTracker();
+        let t = 10000;
+        let cnt = 1000;
+        let dmeT = null;
+        let dme = null;
+        const run = (ms, countsPerS, kmh, newDme) => {
+            let last;
+            for (let k = 0; k < ms / 100; k++) {
+                t += 100;
+                cnt = (cnt + countsPerS / 10) % 65536;
+                if (newDme !== undefined && k % 8 === 7) { dme = newDme; dmeT = t; }
+                last = et.update({ speedKmh: kmh, rpm: 1800, engineOn: true, injVolumeRaw: Math.round(cnt), dmeFuelLh: dme, dmeFuelT: dmeT }, t);
+            }
+            return last;
+        };
+        // steady 80 km/h: 500 counts/s against a DME reading of 6.0 l/h -> 3.333 uL/count
+        let r = run(6000, 500, 80, 6.0);
+        assert(et.calN >= 3 && Math.abs(et.ulPerCount - 3.333) < 0.1, 'steady cruise must learn 3.33 uL/count, got ' + et.ulPerCount);
+        assert(Math.abs(r.lPerHour - 6.0) < 0.3, 'steady 6.0 l/h, got ' + r.lPerHour);
+        assert(Math.abs(r.fuelDispL100 - 7.5) < 0.4, 'display 7.5 l/100 km at 80 km/h, got ' + r.fuelDispL100);
+        // full throttle for 3 s while the last DME reading (6.0) is old: the scale must not move
+        const scale = et.ulPerCount;
+        r = run(3000, 1500, 80);
+        assert(Math.abs(et.ulPerCount - scale) < 1e-9, 'a stale DME reading must not recalibrate, scale went ' + scale + ' -> ' + et.ulPerCount);
+        assert(Math.abs(r.lPerHour - 18.0) < 0.8, 'acceleration must read 18 l/h from the counter, got ' + r.lPerHour);
+        // one wild DME reading (outlier, e.g. a bad response) is rejected
+        r = run(1600, 1500, 80, 2.0);
+        assert(Math.abs(et.ulPerCount - scale) / scale < 0.05, 'outlier DME reading must be rejected, scale ' + et.ulPerCount);
+        // creeping at 6 km/h: no l/100 km figure (would be 30-60), l/h stays
+        r = run(3000, 200, 6);
+        assert.strictEqual(r.fuelDispL100, null, 'below 10 km/h the display shows l/h, not l/100 km');
+        assert(r.lPerHourDisp > 0, 'l/h must still be shown when creeping');
+        // never calibrated, no DME: the raw counter (1 uL/count is a guess) is never shown
+        const raw = new EfficiencyTracker();
+        let c2 = 0;
+        let rr;
+        for (let k = 0; k < 30; k++) {
+            c2 += 150;
+            rr = raw.update({ speedKmh: 80, rpm: 1800, engineOn: true, injVolumeRaw: c2, bcFuelLPer100km: 6.4 }, 50000 + k * 100);
+        }
+        assert.strictEqual(rr.fuelSrc, 'bc', 'uncalibrated counter must fall back to the BC average, got ' + rr.fuelSrc);
+        assert(Math.abs(rr.fuelLPer100km - 6.4) < 0.01);
+        // the learned scale survives a restart
+        const back = new EfficiencyTracker();
+        back.restoreCalibration(et.calibration());
+        assert(back.injCalibrated && Math.abs(back.ulPerCount - et.ulPerCount) < 1e-9);
+    });
+
     /* 5. VehicleProfile Hysteresis, Cold Ceiling & Smart Alerts */
     await test('VehicleProfile auto PHEV/ICE detection, 1.5s hysteresis, cold ceiling & alerts', () => {
         const vp = new VehicleProfile();

@@ -3133,6 +3133,7 @@ class SignalHub {
                         if (typeof frVal === 'number') {
                             this.live.dmeFuelLh = frVal;
                             lastFastFuelMs = Date.now();
+                            this.live.dmeFuelT = lastFastFuelMs;
                         }
                     }, false);
                 }
@@ -3175,6 +3176,7 @@ class SignalHub {
                                 const frVal = await this.readers.dme.value('fuelRate', dmeCfg.fuelRate || []);
                                 if (typeof frVal === 'number') {
                                     this.live.dmeFuelLh = frVal;
+                                    this.live.dmeFuelT = Date.now();
                                     if (frVal > 0.3 && injLive) dmeFuelCalibReads++;
                                 }
                             }
@@ -3358,6 +3360,7 @@ class SignalHub {
             coolantTempC: l.coolantTempC !== undefined ? l.coolantTempC : null,
             boostBar: l.boostBar !== undefined ? l.boostBar : null,
             dmeFuelLh: l.dmeFuelLh !== undefined ? l.dmeFuelLh : null,
+            dmeFuelT: l.dmeFuelT !== undefined ? l.dmeFuelT : null,
             injVolumeRaw: l.injVolumeRaw !== undefined ? l.injVolumeRaw : null,
             bcFuelLPer100km: l.bcFuelLPer100km !== undefined ? l.bcFuelLPer100km : null,
             erangeKm: (ipcFresh && typeof this.ipc.erange === 'number') ? this.ipc.erange : (l.erangeKm !== undefined ? l.erangeKm : null),

@@ -3197,7 +3197,8 @@ class OverlayRenderer {
         const unitOf = (u) => (u === 'L/100km' ? 'l/100 km' : u);
         const e = eff || {};
         const oem = this._themedOem();
-        const moving = fin(t.speedKmh) && t.speedKmh >= 3;
+        // below 10 km/h l/100 km is meaningless (creeping gives 30-60): l/h, like the efficiency tracker
+        const moving = fin(t.speedKmh) && t.speedKmh >= 10;
 
         // headline in the drive-mode accent (eco blue / sport red / ...): current consumption,
         // l/h when standing, "Schubbetrieb" on fuel cut
