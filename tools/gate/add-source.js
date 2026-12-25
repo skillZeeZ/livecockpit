@@ -461,7 +461,14 @@ async function installMain(args, o, target) {
         if (!buf || sha256(buf) !== a.sha256) {
             if (offline) die('FEHLER: ' + a.name + ' fehlt im Paketordner - einmal mit Internet ausführen.');
             process.stdout.write('lade ' + a.name + ' (' + Math.round((a.size || 0) / 1048576) + ' MB) ...\n');
-            buf = await fetchBuf(a.url);
+            buf = null;
+            for (let t = 0; t < 4 && !buf; t++) {
+                try { buf = await fetchBuf(a.url + (t ? '?r=' + Date.now() : '')); } catch (e) {
+                    if (t === 3) throw e;
+                    process.stdout.write('  ' + e.message + ' - neuer Versuch ...\n');
+                    await new Promise((r) => setTimeout(r, 4000));
+                }
+            }
             if ((a.size && buf.length !== a.size) || sha256(buf) !== a.sha256) die('FEHLER: ' + a.name + ' passt nicht zum Katalog (Größe/sha256)');
             fs.writeFileSync(file, buf);
         }
