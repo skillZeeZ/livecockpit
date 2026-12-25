@@ -69,6 +69,7 @@ const ON_CAR = [
     "    try { m = JSON.parse(line); } catch (e) { continue; } if (m && m.rid === o.rid && !done) { done = true; clearTimeout(t); s.end(); cb(null, m); } } }); }",
     "function base(r) { return r.listedId || r.installAs || String(r.id).split('@')[0]; }",
     "function mine(x) { return x && (x.url === url || x.label === url); }",
+    "function robert(x) { return x && /robertnisipeanu\\/idrive-apps/i.test(String(x.url || '') + ' ' + String(x.label || '') + ' ' + String(x.repo || '')); }",
     "req({ op: 'source-add', type: 'https', url: url }, function (e, m) {",
     "  if (e) { console.log('FEHLER: ' + e.message); process.exit(4); }",
     "  if (m.type === 'error') { var why = String(m.error || 'abgelehnt'); if (!/already|exists|schon/i.test(why)) { console.log('FEHLER: ' + why); process.exit(5); } console.log('OK: die Quelle ist schon eingetragen'); }",
@@ -78,10 +79,10 @@ const ON_CAR = [
     "  if (e || !st || !st.components) { console.log('Hinweis: Store-Status nicht lesbar - andere Quellen nicht geprueft.'); process.exit(0); }",
     "  var ours = (st.sources || []).filter(mine)[0], reading = st.busy || (st.catalog && st.catalog.checking) || (ours && ours.status === 'checking');",
     "  if (reading && Date.now() - t0 < 180000) return setTimeout(function () { cleanup(t0); }, 4000);",
-    "  if (st.busy) { console.log('Hinweis: der Store ist noch beschaeftigt - andere Quellen nicht geprueft; spaeter add-source nochmal ausfuehren.'); process.exit(0); }",
+    "  if (st.busy) { var rb = (st.sources || []).filter(function (s) { return !s.builtin && !mine(s) && robert(s); }); if (!rb.length) { console.log('Hinweis: der Store ist noch beschaeftigt - andere Quellen nicht geprueft; spaeter add-source nochmal ausfuehren.'); process.exit(0); } st.components = []; st.offers = []; }",
     "  var rows = st.components.concat(st.offers || []), ids = SHARED.slice();",
     "  if (ours) rows.forEach(function (r) { if (r.source === ours.id && ids.indexOf(base(r)) < 0) ids.push(base(r)); });",
-    "  var bad = (st.sources || []).filter(function (s) { return !s.builtin && !s.usb && !mine(s) && rows.some(function (r) { return r.source === s.id && ids.indexOf(base(r)) >= 0; }); });",
+    "  var bad = (st.sources || []).filter(function (s) { return !s.builtin && !s.usb && !mine(s) && (robert(s) || rows.some(function (r) { return r.source === s.id && ids.indexOf(base(r)) >= 0; })); });",
     "  (function next() { var s = bad.shift(); if (!s) return report();",
     "    req({ op: 'source-remove', id: s.id }, function (e2, r) {",
     "      if (e2 || r.type === 'error') console.log('FEHLER: Quelle ' + (s.label || s.id) + ' nicht entfernt: ' + (e2 ? e2.message : r.error));",
@@ -375,19 +376,32 @@ async function loadAllowlist(dir, offline) {
 }
 /* On the car (its Node 8): finds LiveCockpit's data folder and writes the list there unless the car already has
  * the same or a newer one. Keeps the cached code; the file gets the folder's owner (the app writes it later). */
-function seedAllowlistScript(signed) {
+function seedAllowlistScript(signed, code) {
     return [
-        "var fs = require('fs'), R = '/var/opt/public/oap', L = " + JSON.stringify({ payload: signed.payload, sig: signed.sig }) + ", D = null;",
-        "try { fs.readdirSync(R).forEach(function (d) { if (D) return; try { var p = JSON.parse(fs.readFileSync(R + '/' + d + '/source/package.json', 'utf8')); if (p && p.name === 'livecockpit') D = R + '/' + d + '/data'; } catch (e) {} }); } catch (e) {}",
-        "if (!D || !fs.existsSync(D)) { console.log('Hinweis: LiveCockpit-Datenordner nicht gefunden - die Freigabe kommt mit dem ersten Internet am Auto.'); process.exit(0); }",
+        "var fs = require('fs'), R = '/var/opt/public/oap', L = " + JSON.stringify({ payload: signed.payload, sig: signed.sig }) + ", C = " + JSON.stringify(code || null) + ", t0 = Date.now();",
+        // the newest home of LiveCockpit (an old home can survive a re-install under a new uid); on a first install
+        // MainApp makes it only a little after the deploy tool is done, so wait for it (up to 2 minutes)
+        "function find() { var best = null, bt = -1; try { fs.readdirSync(R).forEach(function (d) { if (!/^oap_[0-9]+$/.test(d)) return; try { var p = JSON.parse(fs.readFileSync(R + '/' + d + '/source/package.json', 'utf8')); if (!p || p.name !== 'livecockpit') return; var dd = R + '/' + d + '/data', t = fs.statSync(R + '/' + d + '/source/package.json').mtime.getTime(); if (fs.existsSync(dd) && t > bt) { best = dd; bt = t; } } catch (e) {} }); } catch (e) {} return best; }",
         "function seq(l) { try { return JSON.parse(Buffer.from(l.payload, 'base64').toString('utf8')).seq; } catch (e) { return -1; } }",
-        "var F = D + '/vehicle-gate.json', old = {}; try { old = JSON.parse(fs.readFileSync(F, 'utf8')) || {}; } catch (e) {}",
-        "if (old.list && seq(old.list) >= seq(L)) { console.log('OK: Freigabeliste auf dem Auto ist aktuell (Stand ' + seq(old.list) + ')'); process.exit(0); }",
-        "var st = fs.statSync(D), tmp = F + '.lc';",
-        "fs.writeFileSync(tmp, JSON.stringify({ code: old.code || null, list: L, savedAt: new Date().toISOString() }));",
-        "try { fs.chownSync(tmp, st.uid, st.gid); } catch (e) {}",
-        "fs.renameSync(tmp, F); console.log('OK: Freigabeliste (Stand ' + seq(L) + ') aufs Auto gelegt - gilt ab dem nächsten Start von LiveCockpit, auch ohne Internet.');",
+        "function go() { var D = find(); if (!D) { if (Date.now() - t0 < 120000) return setTimeout(go, 3000); console.log('Hinweis: LiveCockpit-Datenordner nicht gefunden - die Freigabe kommt mit dem ersten Internet am Auto.'); process.exit(0); }",
+        "  var F = D + '/vehicle-gate.json', old = {}; try { old = JSON.parse(fs.readFileSync(F, 'utf8')) || {}; } catch (e) {}",
+        "  var code = C || old.code || null, newer = !(old.list && seq(old.list) >= seq(L));",
+        "  if (!newer && old.code === code) { console.log('OK: Freigabeliste auf dem Auto ist aktuell (Stand ' + seq(old.list) + ')' + (code ? ', Freigabecode ' + code : '')); process.exit(0); }",
+        "  var st = fs.statSync(D), tmp = F + '.lc';",
+        "  fs.writeFileSync(tmp, JSON.stringify({ code: code, list: newer ? L : old.list, savedAt: new Date().toISOString() }));",
+        "  try { fs.chownSync(tmp, st.uid, st.gid); } catch (e) {}",
+        "  fs.renameSync(tmp, F); console.log('OK: Freigabeliste (Stand ' + seq(newer ? L : old.list) + ')' + (code ? ' + Freigabecode ' + code : '') + ' aufs Auto gelegt - gilt ab dem nächsten Start von LiveCockpit, auch ohne Internet und ohne Zündung.'); }",
+        "go();",
     ].join('\n');
+}
+
+/* The VIN from --vin or from the key's path (the website's line: ...\\enrollments\\<VIN>\\id_rsa) -> the approval code
+ * (sha256, no secret), so the car is approved at the first start even before LiveCockpit could read the VIN itself. */
+function codeFromArgs(args, o) {
+    const i = args.indexOf('--vin');
+    const vin = String(i >= 0 ? args[i + 1] || '' : ((/enrollments[\\/]([A-HJ-NPR-Z0-9]{17})[\\/]/i.exec(o.identity || '') || [])[1] || '')).toUpperCase();
+    if (!/^[A-HJ-NPR-Z0-9]{17}$/.test(vin)) return null;
+    return crypto.createHash('sha256').update('livecockpit-vin-v1:' + vin, 'utf8').digest('hex').slice(0, 12).toUpperCase();
 }
 
 async function installMain(args, o, target) {
@@ -395,7 +409,9 @@ async function installMain(args, o, target) {
     const offline = args.indexOf('--offline') >= 0;
     const checkOnly = args.indexOf('--check') >= 0;
     let reboot = args.indexOf('--neustart') >= 0 || args.indexOf('--reboot') >= 0;
-    const { code, url } = catalogFor(target);
+    const cat = catalogFor(target);
+    const url = cat.url;
+    const code = cat.code || codeFromArgs(args, o);
     const key = url.split('/').pop().replace(/\.json$/, '');
     const dir = path.join(CACHE, key);
     fs.mkdirSync(dir, { recursive: true });
@@ -484,16 +500,16 @@ async function installMain(args, o, target) {
     if (status !== 0 && status !== 10) die('\nFEHLER: Installation abgebrochen (Exit ' + status + '). Was schon drauf ist, bleibt; das Deploy-Tool rollt nur das fehlgeschlagene Paket zurück.');
     if (checkOnly) { process.stdout.write('\nPrüfung ok - nichts installiert (--check).\n'); return 0; }
 
-    // 5) the vehicle allowlist into LiveCockpit's cache (approval without internet at the car)
-    if (allow) {
-        process.stdout.write('\nFreigabeliste aufs Auto:\n');
-        const r = ssh(o, 'node -', seedAllowlistScript(allow), true);
-        process.stdout.write(r.stdout || (r.status !== 0 ? 'Hinweis: Freigabeliste nicht abgelegt (Exit ' + r.status + ').\n' : ''));
-    }
-
-    // 6) the source, so the Store shows updates once the car is online
+    // 5) the source, so the Store shows updates once the car is online
     process.stdout.write('\nQuelle im Store eintragen (für spätere Updates):\n');
     if (addSource(o, url) !== 0) process.stdout.write('Hinweis: Quelle nicht eingetragen - LiveCockpit läuft trotzdem; Quelle später nachtragen (ohne "install").\n');
+    // 6) the vehicle allowlist (+ approval code) into LiveCockpit's cache, last before the restart: an app already
+    //    running keeps its old list in memory and could write it back over an earlier copy
+    if (allow) {
+        process.stdout.write('\nFreigabeliste aufs Auto (wartet bis zu 2 Minuten auf LiveCockpit):\n');
+        const r = ssh(o, 'node -', seedAllowlistScript(allow, code), true);
+        process.stdout.write(r.stdout || (r.status !== 0 ? 'Hinweis: Freigabeliste nicht abgelegt (Exit ' + r.status + ').\n' : ''));
+    }
     process.stdout.write(status === 10 ? '\nFERTIG, ABER: mindestens ein Paket wurde ausgelassen (siehe AUSGELASSEN oben) - LiveCockpit braucht es evtl.; im Store prüfen.\n' : '\nFERTIG: LiveCockpit ist installiert.\n');
     // without --neustart: ask, when someone sits at the console (not in a script)
     if (!reboot && process.stdin.isTTY) reboot = await askYes('\nHeadunit jetzt neu starten? (j/n) ');
