@@ -421,13 +421,20 @@ async function installMain(args, o, target) {
     const catFile = path.join(dir, 'catalog.json');
     let catalog = null;
     if (!offline) {
-        try {
-            const buf = await fetchBuf(url);
-            catalog = JSON.parse(buf.toString('utf8'));
-            fs.writeFileSync(catFile, buf);
-        } catch (e) {
-            process.stdout.write('Kein Internet für den Katalog (' + e.message + ') - nehme die gespeicherte Kopie.\n');
+        // GitHub Pages answers 503 now and then: a few tries, also the same file under <key>/catalog.json
+        const tries = [url, url.replace(/\.json$/, '/catalog.json'), url, url.replace(/\.json$/, '/catalog.json')];
+        let lastErr = null;
+        for (let i = 0; i < tries.length && !catalog; i++) {
+            try {
+                const buf = await fetchBuf(tries[i] + (i ? '?r=' + Date.now() : ''));
+                catalog = JSON.parse(buf.toString('utf8'));
+                fs.writeFileSync(catFile, buf);
+            } catch (e) {
+                lastErr = e;
+                if (i < tries.length - 1) await new Promise((r) => setTimeout(r, 3000));
+            }
         }
+        if (!catalog) process.stdout.write('Kein Internet für den Katalog (' + (lastErr && lastErr.message) + ') - nehme die gespeicherte Kopie.\n');
     }
     if (!catalog) {
         try { catalog = JSON.parse(fs.readFileSync(catFile, 'utf8')); } catch (e) {
