@@ -40,7 +40,7 @@ const path = require('path');
 const ROOT = path.resolve(__dirname, '..', '..');
 // only for a code or VIN (inside the repo); with a catalog URL this file runs on its own, e.g. downloaded onto a laptop
 const repoModule = (...rel) => require(path.join(ROOT, ...rel));
-const fmtCode = (code) => repoModule('apps', 'livecockpit', 'vehicle_gate.js').formatCode(code);
+const fmtCode = (code) => { const c = String(code || '').toUpperCase().replace(/[^0-9A-F]/g, ''); return c.length === 12 ? c.slice(0, 4) + '-' + c.slice(4, 8) + '-' + c.slice(8) : '----'; };
 const REPO = process.env.LIVECOCKPIT_REPO || 'skillZeeZ/livecockpit';
 const PRIVATE_DIR = process.env.LIVECOCKPIT_PRIVATE || path.join(os.homedir(), 'livecockpit-private');
 const DEFAULT_KEY = 'C:/Users/Abdu/Desktop/MGU-SSH/data/assets/05_SSH_ROOT_KEY.pem';
