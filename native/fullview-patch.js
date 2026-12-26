@@ -15,12 +15,12 @@ const path = require('path');
 
 const UPSTREAM_PINS = {
   idriveAppsRepo: 'robertnisipeanu/idrive-apps',
-  idriveAppsCommit: '9da968c8644ef4f6bcce174b0836f9f24d8db7fb',
+  idriveAppsCommit: 'eb99ddf22c21aeb41eaf93d504b05fdddc1baca3',
   mguStoreRepo: 'robertnisipeanu/mgu-store',
   mguStoreCommit: '37702a880f1ed5fd346f4c944127fb276920be9c',
-  clusterRenderVersion: '2.9.19',
-  wazeOnClusterVersion: '2.9.13',
-  robertnWazeAppVersion: '2.9.13',
+  clusterRenderVersion: '2.9.20',
+  wazeOnClusterVersion: '2.9.14',
+  robertnWazeAppVersion: '2.9.14',
   mguRenderVersion: '0.6.26'
 };
 
@@ -196,25 +196,32 @@ const MASK_VIDEO_SHADERS_CPP = [
   '    return smoothstep(0.0, max(u_cut_soft, 1.0), sd);',
   '}',
   'vec3 rgb565(float lo, float hi) {',
-  '    float v = hi * 256.0 + lo;',
-  '    float r = floor(v / 2048.0);',
-  '    float g = floor(mod(v, 2048.0) / 32.0);',
-  '    float b = mod(v, 32.0);',
-  '    return vec3(r / 31.0, g / 63.0, b / 31.0);',
+  '    float r = floor(hi * 0.125);',
+  '    float g_hi = hi - r * 8.0;',
+  '    float g_lo = floor(lo * 0.03125);',
+  '    float b = lo - g_lo * 32.0;',
+  '    float g = g_hi * 8.0 + g_lo;',
+  '    return vec3(r * (1.0 / 31.0), g * (1.0 / 63.0), b * (1.0 / 31.0));',
   '}',
+  '/* mask_block_shader(true) puts the map dictionary lookup (kMapLookup) in place of the next line */',
+  'vec2 map_block(vec2 b) { return b; }',
   'void main() {',
   '    vec2 p = clamp(floor(v_uv * u_size), vec2(0.0), u_size - 1.0);',
-  '    vec2 blk = floor(p / 4.0);',
+  '    vec2 blk = floor(p * 0.25);',
   '    vec2 q = p - blk * 4.0;',
-  '    vec2 tex = vec2(u_size.x * 0.5, u_size.y * 0.25);',
-  '    vec4 e = texture2D(u_image, vec2(blk.x * 2.0 + 0.5, blk.y + 0.5) / tex);',
-  '    vec4 s = texture2D(u_image, vec2(blk.x * 2.0 + 1.5, blk.y + 0.5) / tex);',
+  '    vec2 inv_tex = vec2(2.0, 4.0) / u_size;',
+  '    blk = map_block(blk);',
+  '    float ty = (blk.y + 0.5) * inv_tex.y;',
+  '    vec4 e = texture2D(u_image, vec2((blk.x * 2.0 + 0.5) * inv_tex.x, ty));',
+  '    vec4 s = texture2D(u_image, vec2((blk.x * 2.0 + 1.5) * inv_tex.x, ty));',
   '    vec3 c0 = rgb565(byte_of(e.r), byte_of(e.g));',
   '    vec3 c1 = rgb565(byte_of(e.b), byte_of(e.a));',
   '    float row = byte_of(q.y < 1.0 ? s.r : q.y < 2.0 ? s.g : q.y < 3.0 ? s.b : s.a);',
-  '    float div = q.x < 1.0 ? 1.0 : q.x < 2.0 ? 4.0 : q.x < 3.0 ? 16.0 : 64.0;',
-  '    float sel = mod(floor(row / div), 4.0);',
-  '    vec3 c = sel < 0.5 ? c0 : sel < 1.5 ? c1 : sel < 2.5 ? (2.0 * c0 + c1) / 3.0 : (c0 + 2.0 * c1) / 3.0;',
+  '    float mul = q.x < 1.0 ? 1.0 : q.x < 2.0 ? 0.25 : q.x < 3.0 ? 0.0625 : 0.015625;',
+  '    float shifted = floor(row * mul);',
+  '    float sel = shifted - floor(shifted * 0.25) * 4.0;',
+  '    float w = sel < 0.5 ? 0.0 : sel < 1.5 ? 1.0 : sel < 2.5 ? (1.0 / 3.0) : (2.0 / 3.0);',
+  '    vec3 c = mix(c0, c1, w);',
   '    float ma = 1.0;',
   '    if (u_mask.x > 0.5) {',
   '        float wx = u_mask.z + v_uv.x * u_mask_sz.x;',
@@ -275,6 +282,17 @@ const MASK_VIDEO_SHADERS_CPP = [
   '    }',
   '    gl_FragColor = vec4(c, u_opacity * ma);',
   '})";',
+  '',
+  '/* kMaskBlockFragmentShader for a map dictionary\'s packed pictures too (indexed: compositor.cpp\'s map layer) */',
+  'std::string mask_block_shader(bool indexed)',
+  '{',
+  '    std::string s = kMaskBlockFragmentShader;',
+  '    static const char kDirect[] = "vec2 map_block(vec2 b) { return b; }";',
+  '    const size_t at = s.find(kDirect);',
+  '    if (indexed && at != std::string::npos)',
+  '        s.replace(at, sizeof kDirect - 1, crk::kMapLookup);',
+  '    return s;',
+  '}',
   ''
 ].join('\n');
 
@@ -327,8 +345,8 @@ function patchHostVideoMask(crDir) {
     );
     vlH = replaceExactOrThrow(
       vlH,
-      'extern const char *const kEdgeAtlasFragmentShader;\nextern const char *const kEdgeBlockFragmentShader;',
-      'extern const char *const kEdgeAtlasFragmentShader;\nextern const char *const kEdgeBlockFragmentShader;\nextern const char *const kMaskAtlasFragmentShader;\nextern const char *const kMaskBlockFragmentShader;',
+      'extern const char *const kEdgeAtlasFragmentShader;\nstd::string edge_block_shader(bool indexed);',
+      'extern const char *const kEdgeAtlasFragmentShader;\nstd::string edge_block_shader(bool indexed);\nextern const char *const kMaskAtlasFragmentShader;\nextern const char *const kMaskBlockFragmentShader;\nstd::string mask_block_shader(bool indexed);',
       'src/video_layer.h mask shader decls'
     );
     vlH = replaceExactOrThrow(
@@ -379,6 +397,7 @@ function patchHostVideoMask(crDir) {
         '    const float size[2] = {(float)p_.w, (float)p_.h}, zero = 0.0f;',
         '    block_quad_ = g->quad(block_effect_, drawn_params().rect);',
         '    return block_quad_ && g->turn(block_quad_, drawn_params().turn()) && g->texture(block_quad_, "u_image", block_buf_[0]) &&',
+        '           (!dictionary_ || g->uniform(block_quad_, "u_indexed", &zero, 1)) &&',
         '           g->uniform(block_quad_, "u_size", size, 2) && g->uniform(block_quad_, "u_opacity", &zero, 1) &&',
         '           g->show(block_quad_, false) && g->order(block_quad_, order_ + 1);',
         '}',
@@ -431,6 +450,7 @@ function patchHostVideoMask(crDir) {
         '    const bool masked = edge_.has_mask() && mask_fx_[0] && mask_fx_[1];',
         '    block_quad_ = g->quad(masked ? mask_fx_[1] : block_effect_, r);',
         '    bool ok = block_quad_ && g->turn(block_quad_, drawn_params().turn()) && g->texture(block_quad_, "u_image", block_buf_[0]) &&',
+        '              (!dictionary_ || g->uniform(block_quad_, "u_indexed", &zero, 1)) &&',
         '              g->uniform(block_quad_, "u_size", size, 2) && g->uniform(block_quad_, "u_opacity", &zero, 1) &&',
         '              g->show(block_quad_, false) && g->order(block_quad_, order_ + 1);',
         '    if (ok && masked) {',
@@ -501,8 +521,8 @@ function patchHostVideoMask(crDir) {
         '            make_atlas_quads(g_);',
         '            if (p_.pan_blocks && block_buf_[0]) {',
         '                make_block_quads(g_);',
-        '                if (block_quad_ && block_bank_)',
-        '                    g_->texture(block_quad_, "u_image", block_buf_[block_bank_]);',
+        '                if (block_quad_)',
+        '                    bank_quads(block_buf_[block_bank_]);',
         '            }',
         '            show_quads(blocks_shown_);',
         '            set_opacity();',
@@ -538,8 +558,8 @@ function patchHostVideoMask(crDir) {
   if (compH.indexOf('mask_effects()') === -1) {
     compH = replaceExactOrThrow(
       compH,
-      '    int edge_fx_[2] = {0, 0};   /* kEdgeAtlasFragmentShader, kEdgeBlockFragmentShader; 0: no edges */\n    bool edge_tried_ = false;\n    bool edge_effects();',
-      '    int edge_fx_[2] = {0, 0};   /* kEdgeAtlasFragmentShader, kEdgeBlockFragmentShader; 0: no edges */\n    bool edge_tried_ = false;\n    bool edge_effects();\n    int mask_fx_[2] = {0, 0};\n    bool mask_tried_ = false;\n    bool mask_effects();',
+      '    int edge_fx_[3] = {};   /* atlas, direct blocks, indexed blocks */\n    bool edge_tried_ = false;\n    bool edge_effects();',
+      '    int edge_fx_[3] = {};   /* atlas, direct blocks, indexed blocks */\n    bool edge_tried_ = false;\n    bool edge_effects();\n    int mask_fx_[3] = {};   /* LiveCockpit mask: atlas, direct blocks, indexed blocks */\n    bool mask_tried_ = false;\n    bool mask_effects();',
       'src/compositor.h mask_effects'
     );
     fs.writeFileSync(compHPath, compH, 'utf8');
@@ -571,6 +591,8 @@ function patchHostVideoMask(crDir) {
         '            log_warn("compositor: no mask for hosts: %s", why.c_str());',
         '        else if (!(mask_fx_[1] = gpu_->effect(kQuadVertexShader, kMaskBlockFragmentShader, &why)))',
         '            log_warn("compositor: no mask for hosts\' packed videos: %s", why.c_str());',
+        '        else if (!(mask_fx_[2] = gpu_->effect(kQuadVertexShader, mask_block_shader(true).c_str(), &why)))',
+        '            log_warn("compositor: no mask for hosts\' map dictionary: %s", why.c_str());',
         '    }',
         '    return mask_fx_[0] != 0 && mask_fx_[1] != 0;',
         '}'
@@ -582,14 +604,17 @@ function patchHostVideoMask(crDir) {
       [
         '                if (ed.on() && !edge_effects())',
         '                    ed = VideoEdge();',
-        '                if (static_cast<VideoLayer *>(e.layer.get())->set_edge(ed, edge_fx_[0], edge_fx_[1])) {'
+        '                auto *video = static_cast<VideoLayer *>(e.layer.get());',
+        '                if (video->set_edge(ed, edge_fx_[0], edge_fx_[video->dictionary() ? 2 : 1])) {'
       ].join('\n'),
       [
         '                if (ed.on() && !edge_effects())',
         '                    ed.top = ed.bottom = ed.fade = ed.dim = ed.blur = 0;',
         '                if (ed.has_mask() && !mask_effects())',
         '                    ed.mask_mode = 0;',
-        '                if (static_cast<VideoLayer *>(e.layer.get())->set_edge(ed, edge_fx_[0], edge_fx_[1], mask_fx_[0], mask_fx_[1])) {'
+        '                auto *video = static_cast<VideoLayer *>(e.layer.get());',
+        '                if (video->set_edge(ed, edge_fx_[0], edge_fx_[video->dictionary() ? 2 : 1], mask_fx_[0],',
+        '                                    mask_fx_[video->dictionary() ? 2 : 1])) {'
       ].join('\n'),
       'src/compositor.cpp arrange'
     );
@@ -667,12 +692,12 @@ function patchCarplayPhysicalSize(wocDir) {
   if (cp.indexOf('COCKPIT_PROPORTIONAL_MM') === -1) {
     cp = replaceExactOrThrow(
       cp,
-      '    var g = { w: w, h: h, mmw: RES_DEFAULT.mmw, mmh: RES_DEFAULT.mmh, safew: x1 - x0, safeh: y1 - y0, safex: x0, safey: y0 };',
+      '    var g = { w: w, h: h, mmw: RES_DEFAULT.mmw, mmh: RES_DEFAULT.mmh, safew: d.safew, safeh: d.safeh, safex: d.safex, safey: d.safey };',
       [
         '    /* COCKPIT_PROPORTIONAL_MM: keep ~200 PPI at 1632x720 (207x92mm) so iOS stays on @2x instead of @3x */',
         '    var mmw = (w === 1632 && h === 720) ? 207 : RES_DEFAULT.mmw;',
         '    var mmh = (w === 1632 && h === 720) ? 92 : RES_DEFAULT.mmh;',
-        '    var g = { w: w, h: h, mmw: mmw, mmh: mmh, safew: x1 - x0, safeh: y1 - y0, safex: x0, safey: y0 };'
+        '    var g = { w: w, h: h, mmw: mmw, mmh: mmh, safew: d.safew, safeh: d.safeh, safex: d.safex, safey: d.safey };'
       ].join('\n'),
       'patch/carplay_patch.js resFor'
     );
@@ -696,13 +721,13 @@ function patchNativeMapZoom(wocDir) {
     if (mfh.indexOf('COCKPIT_NATIVE_MAP_ZOOM') === -1) {
       mfh = replaceExactOrThrow(
         mfh,
-        '    const char *unpacked_why_ = nullptr;   /* why always_packed did not apply, as last logged */\n};',
+        '    const char *unpacked_why_ = nullptr;   /* why always_packed did not apply, as last logged */\n',
         [
           '    const char *unpacked_why_ = nullptr;   /* why always_packed did not apply, as last logged */',
           '    /* COCKPIT_NATIVE_MAP_ZOOM */',
           '    uint32_t native_zoom_pct_ = 140;',
           '    int64_t last_zoom_check_ms_ = 0;',
-          '};'
+          ''
         ].join('\n'),
         'waze-on-cluster/src/map_feed.h'
       );
@@ -742,12 +767,12 @@ function patchNativeMapZoom(wocDir) {
     mf = replaceExactOrThrow(
       mf,
       [
-        '        shape_.radius = cfg_.hud_round_corners ? (sh / 12 > 6 ? sh / 12 : 6) : 0;',
+        '        shape_.radius = cfg_.hud_round_corners ? (dh / 12 > 6 ? dh / 12 : 6) : 0;',
         '        shape_.black = cfg_.hud_black_background;',
         '    }'
       ].join('\n'),
       [
-        '        shape_.radius = cfg_.hud_round_corners ? (sh / 12 > 6 ? sh / 12 : 6) : 0;',
+        '        shape_.radius = cfg_.hud_round_corners ? (dh / 12 > 6 ? dh / 12 : 6) : 0;',
         '        shape_.black = cfg_.hud_black_background;',
         '    /* COCKPIT_NATIVE_MAP_ZOOM */',
         '    } else if (cfg_.target == "map" && !cfg_.rect.set() && cfg_.video.w > sw && cfg_.video.h > sh && sw >= 64 && sh >= 32) {',
@@ -801,88 +826,8 @@ function patchNativeMapZoom(wocDir) {
   }
 }
 
-function patchRtpEagerAccessUnit(wocDir) {
-  // CarPlay's RTP stream sets the marker bit only on SPS/PPS, so upstream ends a picture when the NEXT picture's
-  // first packet arrives: every frame waits one frame interval (measured on the test car: 41-98 ms on average,
-  // up to 1.3 s while the phone sends few frames over a still map -> "slide show"). The phone sends one slice
-  // per picture (test/data/stream15_start.rtp: one VCL NAL unit per timestamp), so once 30 pictures in a row
-  // had exactly one slice, a picture ends with its slice. A second slice or any NAL unit after the slice at the
-  // same timestamp switches this off for good (back to the timestamp rule).
-  const hPath = path.join(wocDir, 'src', 'rtp_h264.h');
-  const cPath = path.join(wocDir, 'src', 'rtp_h264.cpp');
-  let h = fs.readFileSync(hPath, 'utf8');
-  if (h.indexOf('COCKPIT_EAGER_AU') !== -1) return;
-  h = replaceExactOrThrow(h,
-    '    bool ended_by_marker_ = false;\n    Stats stats_;',
-    '    bool ended_by_marker_ = false;\n' +
-    '    /* COCKPIT_EAGER_AU: end a single-slice picture with its slice instead of at the next timestamp */\n' +
-    '    uint32_t vcl_in_ts_ = 0;     /* slices seen at the current timestamp */\n' +
-    '    uint32_t single_run_ = 0;    /* pictures in a row with exactly one slice (capped) */\n' +
-    '    bool eager_off_ = false;     /* the stream showed more than one NAL unit after a slice */\n' +
-    '    bool eager_done_ts_ = false; /* the current timestamp\'s picture was already ended early */\n' +
-    '    Stats stats_;',
-    'rtp_h264.h members');
-  let c = fs.readFileSync(cPath, 'utf8');
-  c = replaceExactOrThrow(c,
-    '    if (have_ts_ && ts != ts_) {\n        drop_fu();   /* an FU-A never spans pictures */\n        end_au(sink, false);\n    }',
-    '    if (have_ts_ && ts != ts_) {\n        drop_fu();   /* an FU-A never spans pictures */\n        end_au(sink, false);\n' +
-    '        if (vcl_in_ts_ == 1) { if (single_run_ < 30) single_run_++; }\n' +
-    '        else if (vcl_in_ts_ > 1) eager_off_ = true;\n' +
-    '        vcl_in_ts_ = 0;\n        eager_done_ts_ = false;\n    }',
-    'rtp_h264.cpp timestamp rule');
-  c = replaceExactOrThrow(c,
-    '    if (marker && vcl_done_)\n        end_au(sink, true);',
-    '    if (marker && vcl_done_)\n        end_au(sink, true);\n' +
-    '    else if (vcl_done_ && !in_fu_ && !eager_off_ && single_run_ >= 30) {\n' +
-    '        end_au(sink, true);\n        eager_done_ts_ = true;\n    }',
-    'rtp_h264.cpp eager end');
-  c = replaceExactOrThrow(c,
-    '    sink(annexb, len, false);\n    stats_.nals++;',
-    '    if (eager_done_ts_)\n        eager_off_ = true;   /* more after the slice: not one NAL unit per picture */\n' +
-    '    if (is_vcl(annexb[4] & 0x1f))\n        vcl_in_ts_++;\n' +
-    '    sink(annexb, len, false);\n    stats_.nals++;',
-    'rtp_h264.cpp deliver');
-  fs.writeFileSync(hPath, h, 'utf8');
-  fs.writeFileSync(cPath, c, 'utf8');
-
-  const tPath = path.join(wocDir, 'test', 'rtp_h264_test.cpp');
-  if (fs.existsSync(tPath)) {
-    let t = fs.readFileSync(tPath, 'utf8');
-    t = replaceExactOrThrow(t, 'int main(int argc, char **argv)\n{\n',
-      [
-        '/* COCKPIT_EAGER_AU: after 30 single-slice pictures a picture ends with its slice; a second slice at the',
-        ' * same timestamp switches that off for good. */',
-        'static void cockpit_eager_au()',
-        '{',
-        '    RtpH264 r;',
-        '    Out o;',
-        '    uint16_t seq = 1;',
-        '    uint32_t ts = 1000;',
-        '    for (int i = 0; i < 31; i++, ts += 1500)',
-        '        CHECK(push(r, o, rtp(seq++, ts, false, kP)));',
-        '    /* the 31st picture follows 30 single-slice ones: it ends with its slice */',
-        '    CHECK(r.stats().aus == 31 && o.ev.back().empty());',
-        '    CHECK(push(r, o, rtp(seq++, ts, false, kP)));',
-        '    CHECK(r.stats().aus == 32 && o.ev.back().empty());',
-        '    CHECK(push(r, o, rtp(seq++, ts, false, kP)));   /* a second slice: back to the timestamp rule */',
-        '    CHECK(r.stats().aus == 32 && !o.ev.back().empty());',
-        '    ts += 1500;',
-        '    CHECK(push(r, o, rtp(seq++, ts, false, kP)));',
-        '    CHECK(r.stats().aus == 33 && !o.ev.back().empty());',
-        '    ts += 1500;',
-        '    CHECK(push(r, o, rtp(seq++, ts, false, kP)));',
-        '    CHECK(r.stats().aus == 34 && !o.ev.back().empty());',
-        '}',
-        '',
-        'int main(int argc, char **argv)',
-        '{',
-        '    cockpit_eager_au();',
-        ''
-      ].join('\n'),
-      'test/rtp_h264_test.cpp');
-    fs.writeFileSync(tPath, t, 'utf8');
-  }
-}
+// (patchRtpEagerAccessUnit dropped with the move to upstream 0.21: waze-on-cluster ends a picture itself 8 ms
+// after its last packet, video_producer kAuIdleFlushMs, which fixes the same one-frame wait.)
 
 function patchIdriveApps(rootDir) {
   const crDir = path.join(rootDir, 'native', 'cluster-render');
@@ -913,7 +858,6 @@ function patchIdriveApps(rootDir) {
   patchNativeMapZoom(wocDir);
   // 3c. Scale CarPlay physical mm proportionally with --res so 1632x720 stays at ~200 PPI (@2x, never @3x)
   patchCarplayPhysicalSize(wocDir);
-  patchRtpEagerAccessUnit(wocDir);
 
   // 4. Patch patchd.js so --panel high defaults to 1632x720 when waze-on-cluster.conf sets tex_size = 1632x720
   // (Leaving mock unit tests without that conf expecting 1088x480 passing 100%)
@@ -922,7 +866,7 @@ function patchIdriveApps(rootDir) {
   if (patchd.indexOf('COCKPIT_FULLVIEW_RES') === -1) {
     patchd = replaceExactOrThrow(
       patchd,
-      'function planArgs(panel, mode, unproven) {',
+      'function planArgs(panel, mode) {',
       [
         "/* COCKPIT_SAFE_AREA: where Apple and Google Maps put their turn card and ETA pill in FullView. LiveCockpit's",
         " * menu picks it ({\"cmd\":\"cockpit-safe\"}); patchd keeps it in LIVECOCKPIT_SAFE_FILE and plans with it. */",
@@ -997,14 +941,14 @@ function patchIdriveApps(rootDir) {
         "        require('child_process').execFile(process.execPath, [fvJs, 'activate'], { timeout: 120000 }, function () {});",
         '    } catch (e) {}',
         '})();',
-        'function planArgs(panel, mode, unproven) {'
+        'function planArgs(panel, mode) {'
       ].join('\n'),
       'patch/patchd.js'
     );
     patchd = replaceExactOrThrow(
       patchd,
-      "    var args = ['--panel', panel, '--coding', CODING].concat(unproven ? ['--unproven'] : []);",
-      "    var args = ['--panel', panel, '--coding', CODING].concat(unproven ? ['--unproven'] : []).concat(panel === 'high' ? cockpitFullviewResArgs() : []);",
+      "    var args = ['--panel', panel];",
+      "    var args = ['--panel', panel].concat(panel === 'high' ? cockpitFullviewResArgs() : []);",
       'patch/patchd.js args'
     );
     patchd = replaceExactOrThrow(
@@ -1020,8 +964,8 @@ function patchIdriveApps(rootDir) {
     // LiveCockpit's "Send logs": the code lives in native/patchd_cockpit_logs.js (inserted as it is)
     patchd = replaceExactOrThrow(
       patchd,
-      'function planArgs(panel, mode, unproven) {',
-      fs.readFileSync(path.join(__dirname, 'patchd_cockpit_logs.js'), 'utf8').replace(/\r\n/g, '\n') + 'function planArgs(panel, mode, unproven) {',
+      'function planArgs(panel, mode) {',
+      fs.readFileSync(path.join(__dirname, 'patchd_cockpit_logs.js'), 'utf8').replace(/\r\n/g, '\n') + 'function planArgs(panel, mode) {',
       'patch/patchd.js cockpit-logs'
     );
     if (patchd.indexOf('var keep = rec && rec.enabled === true && Array.isArray(rec.args) && rec.args.length ? rec.args : null;') !== -1) {
@@ -1035,9 +979,10 @@ function patchIdriveApps(rootDir) {
     fs.writeFileSync(patchdPath, patchd, 'utf8');
   }
 
-  // 4b. ShowUI URL. LiveCockpit keeps Apple Maps' own cluster UI (turn card + ETA pill, ?showETA=yes) in
-  // FullView, as the stock small CarPlay map shows it. Map-only (maps:/car/instrumentcluster/map) only when
-  // tex_size = 1632x720 AND the opt-out flag /var/opt/waze-on-cluster/livecockpit-map-only exists.
+  // 4b. ShowUI URL. Upstream (0.18+) asks the phone for the map alone (maps:/car/instrumentcluster/map).
+  // LiveCockpit's FullView (tex_size = 1632x720) keeps Apple Maps' own cluster UI (turn card + ETA pill,
+  // ?showETA=yes), unless the opt-out flag /var/opt/waze-on-cluster/livecockpit-map-only exists.
+  // Without FullView upstream's map alone stays.
   // patchd plans the in-memory patch from the stock binary on every install, so switching is safe.
   const locatePath = path.join(wocDir, 'patch', 'carplay_locate.js');
   if (fs.existsSync(locatePath)) {
@@ -1045,20 +990,20 @@ function patchIdriveApps(rootDir) {
     if (loc.indexOf('COCKPIT_MAP_ONLY_SHOWUI') === -1) {
       loc = replaceExactOrThrow(
         loc,
-        "var SHOWUI_URL = ALT_URL + '?showETA=yes';",
+        "var SHOWUI_URL = MAP_URL;",
         [
-          'var COCKPIT_MAP_ONLY_SHOWUI = (function () {',
+          'var COCKPIT_FULLVIEW_ETA_SHOWUI = (function () {',
           '    try {',
           "        var _fs = require('fs');",
           "        var cf = _fs.existsSync('/var/opt/waze-on-cluster/current/waze-on-cluster.conf')",
           "            ? '/var/opt/waze-on-cluster/current/waze-on-cluster.conf'",
           "            : '/var/opt/waze-on-cluster/waze-on-cluster.conf';",
-          "        if (!_fs.existsSync('/var/opt/waze-on-cluster/livecockpit-map-only')) return false;",
+          "        if (_fs.existsSync('/var/opt/waze-on-cluster/livecockpit-map-only')) return false;",
           "        return _fs.existsSync(cf) && /^\\s*tex_size\\s*=\\s*1632x720\\b/m.test(_fs.readFileSync(cf, 'utf8'));",
           '    } catch (e) { return false; }',
           '})();',
-          '/* COCKPIT_MAP_ONLY_SHOWUI */',
-          "var SHOWUI_URL = COCKPIT_MAP_ONLY_SHOWUI ? (ALT_URL + '/map') : (ALT_URL + '?showETA=yes');"
+          '/* COCKPIT_MAP_ONLY_SHOWUI: FullView keeps the phone\'s turn card and ETA pill */',
+          "var SHOWUI_URL = COCKPIT_FULLVIEW_ETA_SHOWUI ? (ALT_URL + '?showETA=yes') : MAP_URL;"
         ].join('\n'),
         'patch/carplay_locate.js'
       );
@@ -1105,15 +1050,16 @@ function patchIdriveApps(rootDir) {
     fs.writeFileSync(wocRelPath, JSON.stringify(wocRel, null, 2) + '\n', 'utf8');
   }
 
-  // 6. Patch Maps on cluster UI (_outdated) so 1632x720 with LiveCockpit's safe area shows "Patched" instead of "Update needed"
+  // 6. Patch Maps on cluster UI (_outdated) so 1632x720 with LiveCockpit's safe area and Apple's ETA (ShowUI
+  // ?showETA=yes, step 4b) shows "Patched" instead of "Update needed"
   const wocCtrlPath = path.join(wocAppDir, 'src', 'waze_cluster_control.js');
   if (fs.existsSync(wocCtrlPath)) {
     let wocCtrl = fs.readFileSync(wocCtrlPath, 'utf8');
     if (wocCtrl.indexOf("'1632x720'") === -1) {
       wocCtrl = replaceExactOrThrow(
         wocCtrl,
-        "(ps.res && ps.res !== SIZE) || (ps.safe && ps.safe !== SAFE) || ps.mapurl === 'no-eta'",
-        "(ps.res && ps.res !== SIZE && ps.res !== '1632x720') || (ps.safe && ps.safe !== SAFE && ps.res !== '1632x720') || ps.mapurl === 'no-eta'",
+        "(ps.res && ps.res !== SIZE) || ps.safe || ps.mapurl === 'outdated'",
+        "(ps.res && ps.res !== SIZE && ps.res !== '1632x720') || (ps.safe && ps.res !== '1632x720') ||\n            (ps.mapurl === 'outdated' && ps.res !== '1632x720')",
         'apps/robertn_waze_cluster/src/waze_cluster_control.js'
       );
       fs.writeFileSync(wocCtrlPath, wocCtrl, 'utf8');

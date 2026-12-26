@@ -1,5 +1,18 @@
 # Changelog
 
+## LiveCockpit 0.1.58
+
+- **Karte im Kombi auf Roberts aktuellem Stand** (Maps on cluster 0.11.4 / waze-on-cluster 0.21.2 /
+  cluster-render 0.11.2, vorher 0.6/0.14/0.8): neue Einstellungsseite mit iDrive-Auswahllisten und
+  Vorschaubildern, Kartenfarben (Auto/Hell/Dunkel), gleiche Kartenansicht auf beiden Bildschirmen,
+  Größe der Abbiegekarte, Ankunftszeit im iDrive-Uhrzeitformat, Karte weicht BMWs eigener Zielführung.
+  Unsere Builds: cluster-render 2.9.20, waze-on-cluster 2.9.14, App 2.9.14.
+- FullView bleibt: 1632x720, Ausschnitte für Rundinstrumente/Symbole, Apples Abbiegekarte + ETA-Pille,
+  wählbarer sicherer Bereich, Android-Auto-Pille sichtbar, Logs senden.
+- Die eigene „Diashow“-Korrektur entfällt: waze-on-cluster beendet ein Bild jetzt selbst 8 ms nach dem
+  letzten Paket.
+- Ohne FullView fragt CarPlay jetzt (wie bei Robert) nur die reine Karte an.
+
 ## LiveCockpit 0.1.57
 
 - **Gebogene Verbrauchsanzeige** (aus Hyperionism Cockpit+ v0.9.29) auf der Effizienz-Seite (BC-Taste): Bogen mit
