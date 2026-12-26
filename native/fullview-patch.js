@@ -774,8 +774,8 @@ function patchNativeMapZoom(wocDir) {
       [
         '        shape_.radius = cfg_.hud_round_corners ? (dh / 12 > 6 ? dh / 12 : 6) : 0;',
         '        shape_.black = cfg_.hud_black_background;',
-        '    /* COCKPIT_NATIVE_MAP_ZOOM */',
-        '    } else if (cfg_.target == "map" && !cfg_.rect.set() && cfg_.video.w > sw && cfg_.video.h > sh && sw >= 64 && sh >= 32) {',
+        '    /* COCKPIT_NATIVE_MAP_ZOOM: only the stream of the configured size, never a layout\'s frames */',
+        '    } else if (cfg_.target == "map" && !layout() && !cfg_.rect.set() && cfg_.video.w > sw && cfg_.video.h > sh && sw >= 64 && sh >= 32) {',
         '        native_zoom_pct_ = read_cockpit_native_zoom_pct();',
         '        const uint32_t raw_cw = (uint32_t)(((uint64_t)cfg_.video.w * 100u + native_zoom_pct_ / 2u) / native_zoom_pct_);',
         '        const uint32_t cw = std::min(cfg_.video.w, std::max(sw, raw_cw & ~3u));',
