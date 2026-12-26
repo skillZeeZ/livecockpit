@@ -3295,6 +3295,15 @@ function inBox(x, y, box) {
         r.render(model, Object.assign({}, settings, { clusterMapDisable: true }), 40000);
         assert.strictEqual(r.lastSummary.panelAllowed, true, 'cluster map turned off by the user: widgets stay without a stream');
 
+        // BMW's assisted driving view keeps the phone map off slot 0x100: FullView starts on the panel all the same
+        const rAssist = new OverlayRenderer({ allowPanel: true, crStatusPath: crFile, wazeStatusPath: wazeFile });
+        setWaze({ state: 'starting', target: 'map', reason: 'waiting for the cluster renderer' });
+        rAssist.render(model, settings, 10000);
+        assert.strictEqual(rAssist.lastSummary.panelAllowed, false, 'renderer not there yet: no layout');
+        setWaze({ state: 'starting', target: 'map', reason: 'the stock map holds the slot' });
+        rAssist.render(model, settings, 11000);
+        assert.strictEqual(rAssist.lastSummary.panelAllowed, true, 'phone picture there, BMW view in the slot: layout on');
+
         fs.unlinkSync(wazeFile);
         const rNoWaze = new OverlayRenderer({ allowPanel: true, crStatusPath: crFile, wazeStatusPath: wazeFile });
         rNoWaze.render(model, settings, 41000);
@@ -3486,8 +3495,8 @@ function inBox(x, y, box) {
         assert.strictEqual(appSpec.id, 'livecockpit');
         assert.strictEqual(appSpec.title, 'LiveCockpit');
         assert.strictEqual(appSpec.loggingId, 'LVCK');
-        assert.strictEqual(appSpec.requires && appSpec.requires['cluster-render'], '2.9.20');
-        assert.strictEqual(appSpec.requires && appSpec.requires['waze-on-cluster'], '2.9.14');
+        assert.strictEqual(appSpec.requires && appSpec.requires['cluster-render'], '2.9.21');
+        assert.strictEqual(appSpec.requires && appSpec.requires['waze-on-cluster'], '2.9.15');
         assert.strictEqual(appSpec.requires && appSpec.requires['cockpit-fullview'], '1.2.3');
         assert(!appSpec.npmFiles, 'jpeg_decoder.js must be bundled directly without npmFiles');
         assert(fs.existsSync(path.join(APP_DIR, 'jpeg_decoder.js')));

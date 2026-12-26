@@ -1,5 +1,16 @@
 # Changelog
 
+## LiveCockpit 0.1.59
+
+- **FullView-Karte verschwindet wieder unter den Rundinstrumenten:** in 0.1.58 lag sie als großes Rechteck über
+  BMWs Anzeigen. Die Ausblendung am Rand griff nach dem Umstieg auf Roberts neuen Stand nicht mehr, wenn die Karte
+  nur gepackt gezeichnet wird (always_packed, bei uns Standard).
+- Eine Route im BMW-Navi nimmt die Handykarte nur noch weg, wenn „BMW-Navi hat Vorrang“ eingeschaltet ist.
+- FullView startet auch, während BMWs Assistenzansicht im Kombi zu sehen ist.
+- Karten im Kombiinstrument: Position, Größe und Beispiel der Abbiegekarte sind bei der großen Karte ausgegraut. Dort
+  zeichnet Apple die Abbiegekarte selbst, die Regler hatten keine Wirkung.
+- Unsere Builds: cluster-render 2.9.21, waze-on-cluster 2.9.15, App 2.9.15.
+
 ## LiveCockpit 0.1.58
 
 - **Karte im Kombi auf Roberts aktuellem Stand** (Maps on cluster 0.11.4 / waze-on-cluster 0.21.2 /

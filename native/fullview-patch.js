@@ -18,9 +18,9 @@ const UPSTREAM_PINS = {
   idriveAppsCommit: 'eb99ddf22c21aeb41eaf93d504b05fdddc1baca3',
   mguStoreRepo: 'robertnisipeanu/mgu-store',
   mguStoreCommit: '37702a880f1ed5fd346f4c944127fb276920be9c',
-  clusterRenderVersion: '2.9.20',
-  wazeOnClusterVersion: '2.9.14',
-  robertnWazeAppVersion: '2.9.14',
+  clusterRenderVersion: '2.9.21',
+  wazeOnClusterVersion: '2.9.15',
+  robertnWazeAppVersion: '2.9.15',
   mguRenderVersion: '0.6.26'
 };
 
@@ -459,6 +459,8 @@ function patchHostVideoMask(crDir) {
         '        ok = g->uniform(block_quad_, "u_mask", mask, 4) && g->uniform(block_quad_, "u_mask_sz", mask_sz, 2) &&',
         '             cut_uniforms(g, block_quad_);',
         '    }',
+        '    if (!atlas_quad_)   /* always_packed: the only quad */',
+        '        masked_quads_ = ok && masked;',
         '    return ok;',
         '}',
         '',
@@ -477,18 +479,17 @@ function patchHostVideoMask(crDir) {
         '',
         'void VideoLayer::set_mask()',
         '{',
-        '    if (!g_ || !atlas_quad_ || !masked_quads_)',
+        '    if (!g_ || !masked_quads_)',
         '        return;',
         '    const Rect r = drawn_params().rect;',
         '    const float mask[4] = {(float)edge_.mask_mode, (float)edge_.mask_feather, (float)r.x, (float)r.y};',
         '    const float mask_sz[2] = {(float)r.w, (float)r.h};',
-        '    g_->uniform(atlas_quad_, "u_mask", mask, 4);',
-        '    g_->uniform(atlas_quad_, "u_mask_sz", mask_sz, 2);',
-        '    cut_uniforms(g_, atlas_quad_);',
-        '    if (block_quad_) {',
-        '        g_->uniform(block_quad_, "u_mask", mask, 4);',
-        '        g_->uniform(block_quad_, "u_mask_sz", mask_sz, 2);',
-        '        cut_uniforms(g_, block_quad_);',
+        '    for (int q : {atlas_quad_, block_quad_}) {',
+        '        if (!q)',
+        '            continue;',
+        '        g_->uniform(q, "u_mask", mask, 4);',
+        '        g_->uniform(q, "u_mask_sz", mask_sz, 2);',
+        '        cut_uniforms(g_, q);',
         '    }',
         '}',
         '',
@@ -511,14 +512,15 @@ function patchHostVideoMask(crDir) {
         '    mask_fx_[1] = mask_block;',
         '    if (g_) {',
         '        const bool want_mask = edge_.has_mask() && mask_fx_[0] && (!p_.pan_blocks || mask_fx_[1]);',
-        '        if (want_mask != masked_quads_ && atlas_quad_) {',
-        '            g_->drop_quad(atlas_quad_);',
-        '            atlas_quad_ = 0;',
-        '            if (block_quad_) {',
+        '        /* always_packed has the packed quad alone, no atlas (upstream #304) */',
+        '        if (want_mask != masked_quads_ && (atlas_quad_ || block_quad_)) {',
+        '            if (atlas_quad_)',
+        '                g_->drop_quad(atlas_quad_);',
+        '            if (block_quad_)',
         '                g_->drop_quad(block_quad_);',
-        '                block_quad_ = 0;',
-        '            }',
-        '            make_atlas_quads(g_);',
+        '            atlas_quad_ = block_quad_ = 0;',
+        '            if (atlas_buf_)',
+        '                make_atlas_quads(g_);',
         '            if (p_.pan_blocks && block_buf_[0]) {',
         '                make_block_quads(g_);',
         '                if (block_quad_)',
@@ -685,6 +687,39 @@ function patchHostVideoMask(crDir) {
   }
 }
 
+// cluster-render's own tests know nothing of our mask: native/cockpit_mask_test.cpp goes into its compositor_test.cpp,
+// so `make test` (CI and release.yml) fails when an upstream change to the video layer leaves the map unmasked.
+function patchMaskTest(crDir) {
+  const p = path.join(crDir, 'test', 'compositor_test.cpp');
+  if (!fs.existsSync(p)) return;
+  let t = fs.readFileSync(p, 'utf8');
+  if (t.indexOf('cockpit_mask(') !== -1) return;
+  const main = 'int main()\n{\n    image_first_upload();\n';
+  const calls = [[true, false], [true, true], [false, false], [false, true]]
+    .map((c) => '    cockpit_mask(' + c[0] + ', ' + c[1] + ');\n').join('');
+  t = replaceExactOrThrow(
+    t,
+    main,
+    fs.readFileSync(path.join(__dirname, 'cockpit_mask_test.cpp'), 'utf8').replace(/\r\n/g, '\n') + main + calls,
+    'test/compositor_test.cpp main'
+  );
+  fs.writeFileSync(p, t, 'utf8');
+}
+
+// Upstream 0.21 takes the phone map off cluster and HUD for as long as BMW's own route guides, with no setting for it.
+// LiveCockpit has one ("BMW navigation first", bmwNavPriority, off by default) and switches the map itself.
+function patchBmwRoute(wocDir) {
+  const p = path.join(wocDir, 'src', 'main.cpp');
+  const main = fs.readFileSync(p, 'utf8');
+  if (main.indexOf('COCKPIT_BMW_ROUTE') !== -1) return;
+  fs.writeFileSync(p, replaceExactOrThrow(
+    main,
+    '        feed.set_bmw_route(guided && guidance.bmw_route());\n',
+    '        /* COCKPIT_BMW_ROUTE: no feed.set_bmw_route(); LiveCockpit\'s "BMW navigation first" decides (ctl "cluster") */\n',
+    'waze-on-cluster/src/main.cpp set_bmw_route'
+  ), 'utf8');
+}
+
 function patchCarplayPhysicalSize(wocDir) {
   const cpPath = path.join(wocDir, 'patch', 'carplay_patch.js');
   if (!fs.existsSync(cpPath)) return;
@@ -838,6 +873,7 @@ function patchIdriveApps(rootDir) {
   patchMapGeometry(crDir);
   // 1b. Embed alpha-cutout dial/bezel mask + discard directly in video shaders so KOMBI4 dials stay 100% intact
   patchHostVideoMask(crDir);
+  patchMaskTest(crDir);
 
   // 2. Bump cluster-render SemVer cleanly (> 2.0.29 forks) & ensure uninstallable in MGU Store
   const crCompPath = path.join(crDir, 'component.json');
@@ -856,6 +892,7 @@ function patchIdriveApps(rootDir) {
 
   // 3b. Scale/crop unhosted 1632x720 frame with live 1.0x..1.5x centered zoom in native 1088x480 mode
   patchNativeMapZoom(wocDir);
+  patchBmwRoute(wocDir);
   // 3c. Scale CarPlay physical mm proportionally with --res so 1632x720 stays at ~200 PPI (@2x, never @3x)
   patchCarplayPhysicalSize(wocDir);
 
@@ -1061,6 +1098,14 @@ function patchIdriveApps(rootDir) {
         "(ps.res && ps.res !== SIZE) || ps.safe || ps.mapurl === 'outdated'",
         "(ps.res && ps.res !== SIZE && ps.res !== '1632x720') || (ps.safe && ps.res !== '1632x720') ||\n            (ps.mapurl === 'outdated' && ps.res !== '1632x720')",
         'apps/robertn_waze_cluster/src/waze_cluster_control.js'
+      );
+      // The service draws its turn card on neither a scaled nor a hosted 1632x720 map (Apple's own card shows there):
+      // grey out the card's position, size and example instead of offering switches that do nothing
+      wocCtrl = replaceExactOrThrow(
+        wocCtrl,
+        "return !this.native() && this.turnCard() !== null && this.clusterOn() !== false;",
+        "return !this.native() && this.turnCard() !== null && this.clusterOn() !== false &&\n            !(this.patchStatus && this.patchStatus.res === '1632x720');",
+        'apps/robertn_waze_cluster/src/waze_cluster_control.js canSetTurnCard'
       );
       fs.writeFileSync(wocCtrlPath, wocCtrl, 'utf8');
     }

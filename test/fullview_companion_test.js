@@ -195,8 +195,8 @@ function testActivateNoOpWhenWazeAbsent() {
 
 function testAppRequiresAndSchema2Catalog() {
   const appJson = JSON.parse(fs.readFileSync(path.join(ROOT, 'apps', 'livecockpit', 'app.json'), 'utf8'));
-  assert.strictEqual(appJson.requires['cluster-render'], '2.9.20');
-  assert.strictEqual(appJson.requires['waze-on-cluster'], '2.9.14');
+  assert.strictEqual(appJson.requires['cluster-render'], '2.9.21');
+  assert.strictEqual(appJson.requires['waze-on-cluster'], '2.9.15');
   assert.strictEqual(appJson.requires['cockpit-fullview'], '1.2.3');
 
   const dryRes = childProcess.execFileSync(
@@ -401,20 +401,21 @@ function testFullviewUpstreamPatcherAndExtraCatalog() {
     ].join('\n'),
     'utf8'
   );
+  fs.writeFileSync(path.join(wocDir, 'src', 'main.cpp'), '        server.tick(now, guided && guidance.guiding() == 1);\n        feed.set_bmw_route(guided && guidance.bmw_route());\n', 'utf8');
   fs.writeFileSync(path.join(wocDir, 'component.json'), JSON.stringify({ id: 'waze-on-cluster', kind: 'tool', version: '0.14.15', requires: { 'cluster-render': '0.5.3' } }), 'utf8');
   fs.writeFileSync(path.join(wocAppDir, 'release.json'), JSON.stringify({ requires: { 'waze-on-cluster': '0.14.2' } }), 'utf8');
   fs.writeFileSync(path.join(wocAppDir, 'package', 'package.json'), JSON.stringify({ name: 'robertn_waze_cluster', version: '0.6.16' }), 'utf8');
   fs.writeFileSync(path.join(wocAppDir, 'mgu-app.json'), JSON.stringify({ id: 'robertn_waze_cluster', version: '0.6.16' }), 'utf8');
   fs.writeFileSync(
     path.join(wocAppDir, 'src', 'waze_cluster_control.js'),
-    "const SIZE = '1088x480';\nfunction outdated(ps) { return !!((ps.mode && ps.mode !== 'avb') || (ps.panel && ps.panel !== 'high') ||\n            (ps.res && ps.res !== SIZE) || ps.safe || ps.mapurl === 'outdated'); }\n",
+    "const SIZE = '1088x480';\nfunction outdated(ps) { return !!((ps.mode && ps.mode !== 'avb') || (ps.panel && ps.panel !== 'high') ||\n            (ps.res && ps.res !== SIZE) || ps.safe || ps.mapurl === 'outdated'); }\nfunction canSetTurnCard() {\n        return !this.native() && this.turnCard() !== null && this.clusterOn() !== false;\n}\nmodule.exports = canSetTurnCard;\n",
     'utf8'
   );
 
   const res = patchIdriveApps(idriveRoot);
-  assert.strictEqual(res.clusterRenderVersion, '2.9.20');
-  assert.strictEqual(res.wazeOnClusterVersion, '2.9.14');
-  assert.strictEqual(res.robertnWazeAppVersion, '2.9.14');
+  assert.strictEqual(res.clusterRenderVersion, '2.9.21');
+  assert.strictEqual(res.wazeOnClusterVersion, '2.9.15');
+  assert.strictEqual(res.robertnWazeAppVersion, '2.9.15');
   assert.strictEqual(fs.readFileSync(path.join(crDir, 'kit', 'yuv_atlas.cpp'), 'utf8'), origAtlas, 'kit/yuv_atlas.cpp must stay untouched for upstream TraceGpu shader hash parity');
   assert.strictEqual(fs.readFileSync(path.join(crDir, 'kit', 'block_pack.cpp'), 'utf8'), origBlock, 'kit/block_pack.cpp must stay untouched for upstream TraceGpu shader hash parity');
   assert.ok(fs.readFileSync(path.join(crDir, 'src', 'video_layer.h'), 'utf8').includes('kMaskAtlasFragmentShader'));
@@ -424,6 +425,15 @@ function testFullviewUpstreamPatcherAndExtraCatalog() {
   assert.ok(vlCppOut.includes('ax < 620.0 - fPx * 1.4') && vlCppOut.includes('-42.11') && vlCppOut.includes('topY = 86.0 + 26.0 * tTop * tTop + mPocket * 60.0 * (1.0 - smoothstep(90.0, 150.0, ax))') && vlCppOut.includes('botY = 606.0 - 8.0 * tBot * tBot') && vlCppOut.includes('dayBoost') && vlCppOut.includes('fSide') && vlCppOut.includes('fTop') && vlCppOut.includes('fBot'));
   assert.ok(vlCppOut.includes('halfW = 560.0 - 220.0 * aDy') && vlCppOut.includes('sqrt(dy * dy + 0.025)') && !vlCppOut.includes('leftX = 612.0') && vlCppOut.includes('112.0 - wy') && vlCppOut.includes('wy - 608.0'));
   assert.ok(vlCppOut.includes('VideoLayer::set_mask()'));
+  // always_packed (the car's setting) has no atlas quad: the mask must not depend on one (0.1.58 drew the map unmasked;
+  // native/cockpit_mask_test.cpp runs the real thing in CI)
+  assert.ok(vlCppOut.includes('if (want_mask != masked_quads_ && (atlas_quad_ || block_quad_)) {'));
+  assert.ok(vlCppOut.includes('if (!g_ || !masked_quads_)') && !vlCppOut.includes('!g_ || !atlas_quad_ || !masked_quads_'));
+  const mainOut = fs.readFileSync(path.join(wocDir, 'src', 'main.cpp'), 'utf8');
+  assert.ok(mainOut.includes('COCKPIT_BMW_ROUTE') && !/^\s*feed\.set_bmw_route/m.test(mainOut), 'only LiveCockpit\'s setting takes the map off for a BMW route');
+  const canSetTurnCard = require(path.join(wocAppDir, 'src', 'waze_cluster_control.js'));
+  const card = (res) => canSetTurnCard.call({ native: () => false, turnCard: () => 'top', clusterOn: () => true, patchStatus: res && { res } });
+  assert.deepStrictEqual([card(null), card('1088x480'), card('1632x720')], [true, true, false], 'turn card settings grey at 1632x720');
   const mfOut = fs.readFileSync(path.join(wocDir, 'src', 'map_feed.cpp'), 'utf8');
   assert.ok(mfOut.includes('COCKPIT_NATIVE_MAP_ZOOM') && mfOut.includes('read_cockpit_native_zoom_pct()') && mfOut.includes('remake_layer()'));
   // upstream's layouts (another frame size) keep their own fitting: the zoom is for the configured stream only
@@ -449,8 +459,8 @@ function testFullviewUpstreamPatcherAndExtraCatalog() {
   assert.ok(vlCppOut.includes('mPocket * 60.0'), 'the M-logo pocket is back in the shader (0.1.42)');
   assert.strictEqual(JSON.parse(fs.readFileSync(path.join(crDir, 'component.json'), 'utf8')).uninstallable, true);
   assert.strictEqual(JSON.parse(fs.readFileSync(path.join(wocDir, 'component.json'), 'utf8')).uninstallable, true);
-  assert.strictEqual(JSON.parse(fs.readFileSync(path.join(wocAppDir, 'package', 'package.json'), 'utf8')).version, '2.9.14');
-  assert.strictEqual(JSON.parse(fs.readFileSync(path.join(wocAppDir, 'mgu-app.json'), 'utf8')).version, '2.9.14');
+  assert.strictEqual(JSON.parse(fs.readFileSync(path.join(wocAppDir, 'package', 'package.json'), 'utf8')).version, '2.9.15');
+  assert.strictEqual(JSON.parse(fs.readFileSync(path.join(wocAppDir, 'mgu-app.json'), 'utf8')).version, '2.9.15');
   assert.ok(fs.readFileSync(path.join(wocAppDir, 'src', 'waze_cluster_control.js'), 'utf8').includes("ps.res !== '1632x720'"));
   assert.ok(fs.readFileSync(path.join(wocAppDir, 'src', 'waze_cluster_control.js'), 'utf8').includes("(ps.safe && ps.res !== '1632x720')") &&
     fs.readFileSync(path.join(wocAppDir, 'src', 'waze_cluster_control.js'), 'utf8').includes("(ps.mapurl === 'outdated' && ps.res !== '1632x720')"));

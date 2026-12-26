@@ -1921,7 +1921,11 @@ class OverlayRenderer {
         // PHONE_GATE_HOLD_MS without a live stream so short CarPlay stalls/alerts don't flicker the layout.
         // Skipped when no waze status exists (waze-on-cluster absent) or the user turned the cluster map off.
         const phoneGateActive = this.phoneGateEnabled && Boolean(this.wazeStatus) && s.clusterMapDisable !== true && s.hideWithoutPhone !== false;
-        const wazeLiveNow = Boolean(wazeOn || (this.wazeStatus && this.wazeStatus.state === 'frozen'));
+        // 'starting' with the stock map in the slot: the phone's picture is there, but BMW's own view keeps it off slot
+        // 0x100 (since cluster-render 2.9.20 the assisted driving view, 0x111). FullView draws on the panel instead.
+        const waitsForStock = Boolean(this.wazeStatus && this.wazeStatus.state === 'starting' &&
+            this.wazeStatus.reason === 'the stock map holds the slot');
+        const wazeLiveNow = Boolean(wazeOn || waitsForStock || (this.wazeStatus && this.wazeStatus.state === 'frozen'));
         if (wazeLiveNow) this._phoneLastSeen = now;
         this.phoneLive = !phoneGateActive || wazeLiveNow || (now - this._phoneLastSeen) < PHONE_GATE_HOLD_MS;
         // BMW navigation first (bmw_nav_priority.js): a BMW route -> no LiveCockpit layout, the stock KOMBI with BMW's map

@@ -77,6 +77,13 @@ jobs:
             const { MASK_VIDEO_SHADERS_CPP } = require('./native/fullview-patch.js');
             const re = /const char \*const (kMask\w+) = R\"\(([\s\S]*?)\)\";/g; let m, n = 0;
             while ((m = re.exec(MASK_VIDEO_SHADERS_CPP))) { require('fs').writeFileSync('/tmp/' + m[1] + '.frag', m[2]); n++; }
-            if (n !== 2) { console.error('expected 2 mask shaders, found ' + n); process.exit(1); }"
+            if (n !== 2) { console.error('expected 2 mask shaders, found ' + n); process.exit(1); }
+            // the packed shader once more as mask_block_shader(true) makes it, with upstream's map dictionary lookup
+            const fs = require('fs'), direct = 'vec2 map_block(vec2 b) { return b; }';
+            const look = /kMapLookup = R\"\(([\s\S]*?)\)\";/.exec(fs.readFileSync('/tmp/up/idrive-apps/native/cluster-render/kit/block_pack.cpp', 'utf8'));
+            const block = fs.readFileSync('/tmp/kMaskBlockFragmentShader.frag', 'utf8');
+            if (!look || !block.includes(direct)) { console.error('map dictionary lookup not found'); process.exit(1); }
+            fs.writeFileSync('/tmp/kMaskBlockIndexed.frag', block.replace(direct, () => look[1]));"
           glslangValidator /tmp/kMaskAtlasFragmentShader.frag
           glslangValidator /tmp/kMaskBlockFragmentShader.frag
+          glslangValidator /tmp/kMaskBlockIndexed.frag

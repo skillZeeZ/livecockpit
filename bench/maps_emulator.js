@@ -1,7 +1,7 @@
 'use strict';
 /**
  * bench/maps_emulator.js - the state behind the emulator's "Karten im Kombiinstrument" page (Robert
- * Nisipeanu's robertn_waze_cluster, upstream 0.11.4 = our 2.9.14, iDrive 7), as patchd and the render
+ * Nisipeanu's robertn_waze_cluster, upstream 0.11.4 = our 2.9.15, iDrive 7), as patchd and the render
  * keep it on the car: choices, ranges and defaults, what waits for a restart, and when a row is greyed.
  * It drives the emulator's map preview (colours, turn card, HUD box). Nothing here talks to a car.
  *
