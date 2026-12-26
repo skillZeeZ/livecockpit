@@ -1,5 +1,5 @@
 {
-  "seq": 54,
+  "seq": 55,
   "vehicles": [
     {
       "code": "AB0FBC68E2D8",
@@ -240,6 +240,11 @@
     {
       "code": "A1F35E2AAF37",
       "label": "Buchung 9D2D8CA1",
+      "added": "2026-12-26"
+    },
+    {
+      "code": "A4437479D4B6",
+      "label": "Buchung 46FF68A1",
       "added": "2026-12-26"
     },
     {
