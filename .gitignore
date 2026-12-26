@@ -34,3 +34,6 @@ tools/cutout-tuner/car-settings.local.json
 # BMW KOMBI pictures extracted from the user's own PSdZData (tools/da-kombi); never commit
 apps/livecockpit/da_kombi/
 apps/livecockpit/da_kombi.pack
+
+# BMW's typeface (the emulator reads the owner's copy from outside the repo); never commit
+BMWT*.[to]tf

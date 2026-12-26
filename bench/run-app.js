@@ -61,6 +61,9 @@ process.env.CLUSTER_INFO_DIR = ipcDir;
 process.env.COCKPIT_PLUS_BENCH = '1';
 process.env.CLUSTER_METRICS_BENCH = '1';
 
+/* "Logs an Entwickler senden" must not reach the real receiver from the emulator */
+try { require(path.join(stageDir, 'source', 'javascript', 'log_upload_key.js')).UPLOAD_URL = ''; } catch (e) { /* an app without it */ }
+
 const { headUnit } = require(path.join(VENDOR_TOOLS, 'hu-stub.js'));
 const hu = headUnit(stageDir, { live: true, dataDir: dataRoot, log: benchLogger, image: () => Promise.resolve() });
 
@@ -244,13 +247,13 @@ function pushManualSignals() {
                 intersection: {
                     direction: 'RIGHT',
                     formattedDistance: { rawDistance: 220, distance: '220', unit: 'METER' },
-                    description: { elements: [{ text: 'å¤©åºœå¤§é“ä¸­æ®µ' }] },
+                    description: { elements: [{ text: 'Leopoldstraße' }] },
                 },
             },
         });
         hu.feed('de.bmw.infotainment.navigation.guiding.Guidance', 'nextIntersection', {
             distance: { rawDistance: 220, distance: '220', unit: 'METER' },
-            intersection: { elements: [{ text: 'å¤©åºœå¤§é“ä¸­æ®µ' }] },
+            intersection: { elements: [{ text: 'Leopoldstraße' }] },
         });
         hu.feed('de.bmw.infotainment.navigation.guiding.Guidance', 'finalDestinationInfo', {
             estimatedArrivalTime: { time: { hour: 20, minute: 45, invalid: false } },

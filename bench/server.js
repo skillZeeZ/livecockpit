@@ -26,6 +26,17 @@ const HTTP_HOST = process.env.BENCH_HOST || '127.0.0.1';
 const BENCH_PASS = process.env.BENCH_PASS || '';
 const { MASK_VIDEO_SHADERS_CPP } = require(path.join(ROOT_DIR, 'native', 'fullview-patch.js'));
 const maps = require('./maps_emulator');
+/* The owner's own copy of BMW's typeface, outside the repo (never commit or ship it): BMW_FONT_DIR, else
+ * ../livecockpit-backups/bmw-font. With it the central display and the app's cluster and HUD texts look as in
+ * the car; without it they fall back to Segoe UI / the bundled font. */
+const FONT_DIR = process.env.BMW_FONT_DIR || path.resolve(ROOT_DIR, '..', 'livecockpit-backups', 'bmw-font');
+const FONT_FILES = { '/font/bmw-light.ttf': 'BMWTALG.ttf', '/font/bmw-regular.ttf': 'BMWTARG.ttf' };
+/** the font file goes only to this computer and the home network, not through a tunnel or proxy */
+function atHome(req) {
+    if (req.headers['cf-connecting-ip'] || req.headers['x-forwarded-for'] || req.headers.forwarded) return false;
+    const h = String(req.headers.host || '').replace(/:\d+$/, '');
+    return /^(localhost|127\.\d+\.\d+\.\d+|\[::1\]|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)$/.test(h);
+}
 const IPC_SOCK = process.env.BENCH_SOCK || (
     process.platform === 'win32'
         ? ('\\\\.\\pipe\\id7-cockpit-plus-bench-' + process.pid)
@@ -361,7 +372,7 @@ function launchWorker() {
             CLUSTER_METRICS_BENCH: '1',
             LIVECOCKPIT_GATE: process.env.LIVECOCKPIT_GATE || 'off', // desktop bench: no car, no VIN
             WOC_PATCH_SOCK: PATCH_SOCK,
-        }),
+        }, fs.existsSync(path.join(FONT_DIR, 'BMWTARG.ttf')) ? { BMW_FONT_DIR: FONT_DIR } : {}),
     });
     workerProc.on('message', (msg) => {
         if (!msg) return;
@@ -377,15 +388,28 @@ function launchWorker() {
     });
 }
 
+/** the request's JSON object; anything else (broken, null, an array) counts as {}. Over 256 KiB: refused */
 function parseJsonBody(req) {
-    return new Promise((resolve) => {
+    return new Promise((resolve, reject) => {
         const parts = [];
-        req.on('data', (d) => parts.push(d));
-        req.on('end', () => {
-            try { resolve(JSON.parse(Buffer.concat(parts).toString('utf8') || '{}')); }
-            catch (e) { resolve({}); }
+        let size = 0;
+        req.on('data', (d) => {
+            size += d.length;
+            if (size > 262144) { reject(Object.assign(new Error('request too large'), { status: 413 })); req.destroy(); return; }
+            parts.push(d);
         });
+        req.on('end', () => {
+            let v = null;
+            try { v = JSON.parse(Buffer.concat(parts).toString('utf8') || '{}'); } catch (e) { /* {} */ }
+            resolve(v && typeof v === 'object' && !Array.isArray(v) ? v : {});
+        });
+        req.on('error', reject);
     });
+}
+function sendFile(res, file, type, cache) {
+    const st = fs.createReadStream(file);
+    st.on('open', () => { res.writeHead(200, { 'content-type': type, 'cache-control': cache }); st.pipe(res); });
+    st.on('error', () => { if (!res.headersSent) res.writeHead(404); res.end(); });
 }
 
 function parseQuery(rawUrl) {
@@ -419,7 +443,22 @@ function maskShaders() {
     return out;
 }
 
-const httpServer = http.createServer(async (req, res) => {
+/* the maps page's state after a command, and when the example card or a recording has run out */
+let mapsPushed = '';
+function pushMaps(always) {
+    const v = maps.view(), txt = JSON.stringify(v);
+    if (always || txt !== mapsPushed) { mapsPushed = txt; pushSse({ t: 'maps', maps: v }); }
+}
+setInterval(pushMaps, 1000).unref();
+
+/* one failed request must never take the emulator down */
+const httpServer = http.createServer((req, res) => {
+    handleRequest(req, res).catch((e) => {
+        emitLog('warn', 'Anfrage ' + req.method + ' ' + req.url.split('?')[0] + ': ' + (e && e.message));
+        if (!res.headersSent) { res.writeHead((e && e.status) || 500, { 'content-type': 'application/json' }); res.end('{"error":"request failed"}'); } else res.end();
+    });
+});
+async function handleRequest(req, res) {
     const route = req.url.split('?')[0];
     if (!authorized(req)) {
         res.writeHead(401, { 'www-authenticate': 'Basic realm="LiveCockpit Emulator", charset="UTF-8"', 'content-type': 'text/plain; charset=utf-8' });
@@ -428,16 +467,20 @@ const httpServer = http.createServer(async (req, res) => {
     res.setHeader('x-content-type-options', 'nosniff');
     res.setHeader('referrer-policy', 'no-referrer');
     if (req.method === 'GET' && route === '/') {
-        res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
-        return fs.createReadStream(path.join(__dirname, 'emulator.html')).pipe(res);
+        return sendFile(res, path.join(__dirname, 'emulator.html'), 'text/html; charset=utf-8', 'no-store');
     }
     if (req.method === 'GET' && route === '/klassisch') {
-        res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
-        return fs.createReadStream(path.join(__dirname, 'ui.html')).pipe(res);
+        return sendFile(res, path.join(__dirname, 'ui.html'), 'text/html; charset=utf-8', 'no-store');
     }
-    if (req.method === 'GET' && route === '/idrive.js') {
-        res.writeHead(200, { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-store' });
-        return fs.createReadStream(path.join(__dirname, 'idrive.js')).pipe(res);
+    if (req.method === 'GET' && ['/idrive.js', '/idrive_look.js', '/idrive_maps.js'].includes(route)) {
+        return sendFile(res, path.join(__dirname, route.slice(1)), 'text/javascript; charset=utf-8', 'no-store');
+    }
+    if (req.method === 'GET' && /^\/maps-previews\/[a-z0-9_-]+\.png$/.test(route)) {
+        return sendFile(res, path.join(__dirname, 'maps-previews', path.basename(route)), 'image/png', 'public, max-age=300');
+    }
+    if (req.method === 'GET' && Object.prototype.hasOwnProperty.call(FONT_FILES, route)) {
+        if (!atHome(req)) { res.writeHead(404); return res.end(); }
+        return sendFile(res, path.join(FONT_DIR, FONT_FILES[route]), 'font/ttf', 'private, max-age=3600');
     }
     if (req.method === 'GET' && route === '/icon/livecockpit.png') {
         res.writeHead(200, { 'content-type': 'image/png', 'cache-control': 'public, max-age=300' });
@@ -454,7 +497,7 @@ const httpServer = http.createServer(async (req, res) => {
     if (req.method === 'POST' && route === '/maps') {
         const body = await parseJsonBody(req);
         const r = maps.command(body);
-        if (r.ok) pushSse({ t: 'maps', maps: maps.view() });
+        if (r.ok) pushMaps(true);
         res.writeHead(r.ok ? 200 : 400, { 'content-type': 'application/json' });
         return res.end(JSON.stringify(r));
     }
@@ -523,13 +566,11 @@ const httpServer = http.createServer(async (req, res) => {
         return res.end();
     }
     if (req.method === 'GET' && route === '/hmi') {
-        try {
-            res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
-            return res.end(JSON.stringify(hmiDescription(parseQuery(req.url).lang)));
-        } catch (e) {
-            res.writeHead(503, { 'content-type': 'application/json' });
-            return res.end(JSON.stringify({ error: 'no RHMI yet: ' + e.message }));
-        }
+        let body = '', code = 200;
+        try { body = JSON.stringify(hmiDescription(parseQuery(req.url).lang)); }
+        catch (e) { code = 503; body = JSON.stringify({ error: 'no RHMI yet: ' + e.message }); }   // the app is just being built
+        res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+        return res.end(body);
     }
     if (req.method === 'POST' && route === '/hmi') {
         const body = await parseJsonBody(req);
@@ -547,7 +588,7 @@ const httpServer = http.createServer(async (req, res) => {
     }
     res.writeHead(404);
     res.end();
-});
+}
 
 function cleanupSocketPath() {
     if (IPC_SOCK && IPC_SOCK.indexOf('\\\\.\\pipe\\') !== 0) {

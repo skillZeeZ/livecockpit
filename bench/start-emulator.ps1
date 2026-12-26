@@ -23,11 +23,11 @@ if (($Netzwerk -or $Internet) -and -not $Passwort) {
     $Passwort = -join (1..12 | ForEach-Object { $chars | Get-Random })
 }
 
-# die App für den Emulator bauen (stub SDK), wie npm run build:stub
-$py = (Get-Command py -ErrorAction SilentlyContinue)
-$pyArgs = @('-I', 'vendor/cauliflowermossgrape-idrive7-apps/kit/tools/build.py', '--app-root', '.', '--stub-sdk', 'livecockpit')
-if ($py) { & py @pyArgs } else { & python @pyArgs }
-if ($LASTEXITCODE -ne 0) { throw 'Build für den Emulator fehlgeschlagen' }
+# Läuft auf dem Port schon etwas, würde ein Tunnel dieses andere Programm freigeben, vielleicht ohne Passwort.
+if (Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue) {
+    Write-Host "Port $Port ist schon belegt. Den laufenden Emulator beenden oder einen anderen Port nehmen: -Port 8079" -ForegroundColor Yellow
+    exit 1
+}
 
 $env:PORT = "$Port"
 $env:BENCH_PASS = $Passwort
@@ -48,7 +48,15 @@ if ($Internet) {
 
 $server = Start-Process node -ArgumentList 'bench/server.js' -PassThru -NoNewWindow
 try {
-    Start-Sleep 3
+    # der Server baut zuerst die App (stub SDK) und antwortet dann; 401 heißt: wartet auf das Passwort
+    $ready = $false
+    for ($i = 0; $i -lt 60 -and -not $ready; $i++) {
+        Start-Sleep 1
+        if ($server.HasExited) { throw 'Der Emulator ist beim Start abgebrochen, siehe Meldung oben.' }
+        try { $null = Invoke-WebRequest -UseBasicParsing -TimeoutSec 3 "http://127.0.0.1:$Port/maps"; $ready = -not $Passwort }
+        catch { $ready = [bool]($_.Exception.Response -and [int]$_.Exception.Response.StatusCode -eq 401) }
+    }
+    if (-not $ready) { throw 'Der Emulator antwortet nicht wie erwartet.' }
     Write-Host ''
     if ($Netzwerk) {
         $ips = Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.IPAddress -notlike '127.*' -and $_.IPAddress -notlike '169.254.*' } | Select-Object -ExpandProperty IPAddress

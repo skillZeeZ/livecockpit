@@ -17,7 +17,7 @@
   .pill { display: inline-block; padding: 2px 9px; border-radius: 99px; font-size: 12px; border: 1px solid var(--line); color: var(--muted); }
   .pill.ok { color: var(--ok); border-color: #1f5a43; } .pill.bad { color: var(--bad); border-color: #6b2a2d; }
   main { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 14px; padding: 14px 16px; align-items: start; }
-  @media (max-width: 1100px) { main { grid-template-columns: 1fr; } }
+  @media (max-width: 1100px) { main { grid-template-columns: minmax(0, 1fr); } }
   .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
   .card-hd { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--line); }
   .card-hd strong { font-size: 14px; } .card-hd span { color: var(--muted); font-size: 12px; }
@@ -43,8 +43,24 @@
   pre#log { margin: 0; max-height: 360px; overflow: auto; font: 12px/1.4 ui-monospace, Consolas, monospace; color: #a9b6c8; white-space: pre-wrap; }
   .val { color: var(--accent); font-variant-numeric: tabular-nums; min-width: 46px; text-align: right; }
   .cid { outline: none; background: #000; cursor: pointer; }
-  .cid:focus { box-shadow: inset 0 0 0 2px #2f7cf6; }
-  .ctl { padding: 8px 12px; border-top: 1px solid var(--line); }
+  .cid:focus-visible { box-shadow: 0 0 0 2px #ff6a00; }
+  /* the iDrive controller in the centre console */
+  .ctl { display: flex; justify-content: center; padding: 14px 12px 16px; border-top: 1px solid var(--line); background: linear-gradient(180deg, #17181a, #0f1011); }
+  .console { display: grid; grid-template-columns: 88px 184px 88px; gap: 6px 8px; justify-items: stretch; }
+  .console button { font: 600 11px/1 "Segoe UI", system-ui, sans-serif; letter-spacing: .06em; color: #e4e5e7; background: linear-gradient(180deg, #26272a, #1b1c1e); border: 1px solid #000; border-top-color: #3b3c40;
+    border-radius: 6px; height: 32px; padding: 0; cursor: pointer; }
+  .console button:hover { background: linear-gradient(180deg, #303135, #232427); } .console button:active { background: #141516; }
+  .console button:focus-visible { outline: 2px solid #ff6a00; outline-offset: 1px; }
+  .console svg { vertical-align: middle; }
+  .knob { grid-column: 2; justify-self: center; position: relative; width: 176px; height: 176px; border-radius: 50%; margin: 4px 0;
+    background: repeating-conic-gradient(#8d8f93 0 2deg, #45474b 2deg 4deg); box-shadow: 0 6px 18px rgba(0,0,0,.7), inset 0 0 0 3px #c9cacd, inset 0 0 0 15px rgba(20,20,22,.25); }
+  .console .knob button { position: absolute; border: 0; background: none; color: #d7d8da; border-radius: 0; }
+  .console .knob .top { left: 17px; top: 17px; width: 142px; height: 142px; border-radius: 50%; background: radial-gradient(circle at 38% 30%, #34363a, #17181a 70%); box-shadow: 0 0 0 2px #0a0a0b, inset 0 1px 2px rgba(255,255,255,.15); font-size: 10px; color: #85888d; }
+  .console .knob .top:active { transform: scale(.98); }
+  .console .knob .t { width: 40px; height: 34px; font-size: 16px; font-weight: 400; } .console .knob .t:hover { color: #ff6a00; }
+  .knob .n { left: 68px; top: 18px; } .knob .s { left: 68px; bottom: 18px; } .knob .w { left: 16px; top: 71px; } .knob .e { right: 16px; top: 71px; }
+  .console .turn { font-size: 20px; font-weight: 400; align-self: center; height: 56px; border-radius: 28px; } .console .opt { grid-column: 3; }
+  @media (max-width: 430px) { .console { grid-template-columns: minmax(0, 1fr) 176px minmax(0, 1fr); width: 100%; } .ctl { padding-inline: 8px; } }
   .note { background: #142030; border: 1px solid #22384f; border-radius: 8px; padding: 8px 10px; font-size: 12px; color: #b9c8da; margin-bottom: 12px; }
 </style>
 </head>
@@ -64,12 +80,20 @@
       <canvas class="screen" id="panel" width="1920" height="720"></canvas>
     </div>
     <div class="card" style="margin-top:14px">
-      <div class="card-hd"><strong>Zentraldisplay (iDrive)</strong><span>Klicken oder Tastatur: ↑ ↓ / Mausrad drehen · Enter drücken · Backspace zurück · H Menü</span></div>
+      <div class="card-hd"><strong>Zentraldisplay (iDrive 7)</strong><span>Klicken oder Tastatur: ↑ ↓ / Mausrad drehen · Enter drücken · ← → kippen · Backspace zurück · H Hauptmenü</span></div>
       <div id="cid" class="cid"></div>
-      <div class="ctl btns">
-        <button class="btn" data-k="menu">MENÜ</button><button class="btn" data-k="back">⟵ ZURÜCK</button>
-        <button class="btn" data-k="up">↺ drehen</button><button class="btn" data-k="press">● drücken</button><button class="btn" data-k="down">↻ drehen</button>
-      </div>
+      <div class="ctl"><div class="console" id="console">
+        <button data-k="media">MEDIA</button><button data-k="home">HOME</button><button data-k="map">MAP</button>
+        <button data-k="com">COM</button><button data-k="apps" aria-label="Apps"><svg width="20" height="20" viewBox="-12 -12 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle r="9.5"/><ellipse rx="4.3" ry="9.5"/><path d="M-9.5 0H9.5"/></svg></button><button data-k="nav">NAV</button>
+        <button class="turn ccw" data-k="ccw" aria-label="Links drehen" title="Links drehen">↺</button>
+        <div class="knob" id="knob">
+          <button class="top" data-k="press" aria-label="Drücken" title="Drücken (Mausrad: drehen)">DRÜCKEN</button>
+          <button class="t n" data-k="up" aria-label="Nach oben kippen" title="Schnellzugriff">⌃</button><button class="t s" data-k="down" aria-label="Nach unten kippen">⌄</button>
+          <button class="t w" data-k="left" aria-label="Nach links kippen" title="Zurück">‹</button><button class="t e" data-k="right" aria-label="Nach rechts kippen" title="Öffnen">›</button>
+        </div>
+        <button class="turn cw" data-k="cw" aria-label="Rechts drehen" title="Rechts drehen">↻</button>
+        <button data-k="back">BACK</button><button class="opt" data-k="option">OPTION</button>
+      </div></div>
     </div>
     <div class="row2">
       <div class="card">
@@ -108,7 +132,8 @@
         <div class="item"><label for="v_dials">Rundinstrumente zeichnen</label><input type="checkbox" id="v_dials" checked></div>
         <div class="item"><label for="v_guides">Hilfslinien (Karte, sicherer Bereich, Ausschnitte)</label><input type="checkbox" id="v_guides"></div>
         <div class="item"><label for="v_day">Tag (für Kartenfarben „Auto“)</label><input type="checkbox" id="v_day"></div>
-        <div class="item"><label for="v_phone">Telefon zeigt Navigation</label><input type="checkbox" id="v_phone" checked></div>
+        <div class="item"><label for="v_phone">Telefon verbunden (CarPlay)</label><input type="checkbox" id="v_phone" checked></div>
+        <div class="item"><label for="v_nav">Zielführung auf dem Telefon läuft</label><input type="checkbox" id="v_nav" checked></div>
         <div class="item"><span>Telefon-App</span>
           <select id="v_app"><option value="apple">Apple Karten</option><option value="google">Google Maps</option><option value="waze">Waze</option></select></div>
       </div>
@@ -123,6 +148,8 @@
   </aside>
 </main>
 
+<script src="/idrive_look.js"></script>
+<script src="/idrive_maps.js"></script>
 <script src="/idrive.js"></script>
 <script>
 'use strict';
@@ -146,7 +173,7 @@ $('tabs').addEventListener('click', (ev) => {
   document.querySelectorAll('#tabs button').forEach((x) => x.classList.toggle('on', x === b));
   document.querySelectorAll('.tab').forEach((x) => x.classList.toggle('on', x.id === 'tab-' + b.dataset.tab));
 });
-['v_dials', 'v_guides', 'v_day', 'v_phone', 'v_app'].forEach((id) => $(id).addEventListener('change', () => { dirty = true; }));
+['v_dials', 'v_guides', 'v_day', 'v_phone', 'v_nav', 'v_app'].forEach((id) => $(id).addEventListener('change', () => { dirty = true; }));
 
 function log(line) { const p = $('log'); p.textContent = line + '\n' + p.textContent.slice(0, 20000); }
 function post(url, body) {
@@ -220,24 +247,26 @@ function pushManual() {
 /* ---------------- LiveCockpit-Menü ---------------- */
 function renderSettings(msg) {
   settings = msg;
-  const box = $('settingsBox'); box.innerHTML = '';
+  const box = $('settingsBox'), had = box.contains(document.activeElement) ? document.activeElement.dataset.key : ''; box.innerHTML = '';
   (msg.schema || []).forEach((item) => {
     const w = document.createElement('div'); w.className = 'item';
     const l = document.createElement('span'); l.textContent = item.label || item.key; w.appendChild(l);
     const cur = msg.values ? msg.values[item.key] : item.default;
     if (item.type === 'bool') {
-      const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = !!cur;
+      const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = !!cur; cb.dataset.key = item.key;
       cb.onchange = () => post('/setting', { key: item.key, value: cb.checked });
       w.appendChild(cb);
     } else {
-      const s = document.createElement('select');
-      const opts = item.type === 'choice' ? item.options : (item.steps || []).map((v) => [v, String(v) + (item.unit ? ' ' + item.unit : '')]);
+      const s = document.createElement('select'); s.dataset.key = item.key;
+      const opts = item.type === 'choice' ? item.options.slice() : (item.steps || []).map((v) => [v, String(v) + (item.unit ? ' ' + item.unit : '')]);
+      if (!opts.some(([v]) => v === cur)) opts.unshift([cur, String(cur) + (item.unit ? ' ' + item.unit : '') + ' (aktuell)']);
       opts.forEach(([v, text]) => { const o = document.createElement('option'); o.value = JSON.stringify(v); o.textContent = text; if (v === cur) o.selected = true; s.appendChild(o); });
       s.onchange = () => post('/setting', { key: item.key, value: JSON.parse(s.value) });
       w.appendChild(s);
     }
     box.appendChild(w);
   });
+  if (had) { const again = [...box.querySelectorAll('[data-key]')].find((x) => x.dataset.key === had); if (again) again.focus({ preventScroll: true }); }
 }
 
 function renderMaps() { if (maps && window.IDrive) IDrive.onMaps(maps); }
@@ -252,9 +281,19 @@ function mapIsDay() {
   return c === 'day' || (c === 'auto' && $('v_day').checked);
 }
 function roundRect(ctx, x, y, w, h, r) { ctx.beginPath(); ctx.roundRect(x, y, w, h, r); }
-function drawPhoneFrame(ctx, W, H, fullview) {
-  const day = mapIsDay(), app = $('v_app').value, nav = $('v_phone').checked;
+/** the map reaches the car's displays only from a connected iPhone whose CarPlay runs patched */
+const phoneOn = () => $('v_phone').checked;
+const guiding = () => phoneOn() && $('v_nav').checked;
+const mapLive = () => phoneOn() && (!maps || maps.cpRunning);
+/** day: the colours; "Kartenfarben im Kombi" (mapIsDay) counts for cluster and HUD, not for CarPlay on the central display */
+function drawPhoneFrame(ctx, W, H, fullview, day) {
+  const app = $('v_app').value, nav = guiding();
   ctx.save();
+  if (!phoneOn()) {
+    ctx.fillStyle = '#0b0d11'; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = '#7b8796'; ctx.font = '500 40px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.fillText('Kein Telefon verbunden', W / 2, H / 2);
+    ctx.restore(); return;
+  }
   ctx.fillStyle = day ? '#e9e5dc' : '#1b2330';
   ctx.fillRect(0, 0, W, H);
   // blocks and streets
@@ -308,16 +347,16 @@ function drawPhoneFrame(ctx, W, H, fullview) {
 /* Robert's own turn card (drawn by the render over the native map, not in FullView) */
 function drawWocCard(ctx, x0, y0, w, h) {
   if (!maps || maps.turnCard === 'off') return;
-  const nav = $('v_phone').checked || maps.example;
-  if (!nav) return;
+  const example = maps.example;            // the button's example takes the place of the real card
+  if (!example && !guiding()) return;
   const k = maps.cardSize / 100, cw = 300 * k, ch = 96 * k;
   const x = x0 + (w - cw) / 2, y = maps.turnCard === 'top' ? y0 + 14 : y0 + h * 0.66 + 40;
   ctx.save();
   ctx.fillStyle = 'rgba(14,18,24,.88)'; roundRect(ctx, x, y, cw, ch, 14 * k); ctx.fill();
   ctx.fillStyle = '#fff'; ctx.font = '700 ' + Math.round(32 * k) + 'px system-ui, sans-serif'; ctx.textAlign = 'left';
-  ctx.fillText('↱ 350 m', x + 16 * k, y + 40 * k);
+  ctx.fillText(example ? '↰ 200 m' : '↱ 350 m', x + 16 * k, y + 40 * k);
   ctx.font = '500 ' + Math.round(20 * k) + 'px system-ui, sans-serif'; ctx.fillStyle = '#c8d2de';
-  ctx.fillText((maps.example && !$('v_phone').checked ? 'Beispielstraße' : 'Leopoldstraße') + ' · 14:52 · 18 min', x + 16 * k, y + 74 * k);
+  ctx.fillText(example ? 'Beispielstraße' : 'Leopoldstraße · 14:52 · 18 min', x + 16 * k, y + 74 * k);
   ctx.restore();
 }
 
@@ -410,7 +449,7 @@ function drawDials(ctx) {
     ctx.strokeStyle = 'rgba(29,78,216,.7)'; ctx.lineWidth = 8; ctx.beginPath(); pts.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))); ctx.stroke();
     ctx.strokeStyle = 'rgba(236,244,255,.94)'; ctx.lineWidth = 3.5; ctx.beginPath(); pts.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))); ctx.stroke();
     if (typeof redFrom === 'number') { ctx.strokeStyle = 'rgba(239,68,68,.92)'; ctx.lineWidth = 5; ctx.beginPath(); pts.slice(redFrom).forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))); ctx.stroke(); }
-    ctx.fillStyle = '#f2f6fc'; ctx.font = '700 23px system-ui, sans-serif'; ctx.textAlign = 'center';
+    ctx.fillStyle = '#f2f6fc'; ctx.font = '700 23px "IDR Type", system-ui, sans-serif'; ctx.textAlign = 'center';
     labels.forEach(([x, y, s]) => ctx.fillText(s, x, y));
     const r = Math.max(0, Math.min(1, ratio)), i = Math.min(pts.length - 2, Math.floor(r * (pts.length - 1))), f = r * (pts.length - 1) - i;
     const tx = pts[i][0] + (pts[i + 1][0] - pts[i][0]) * f, ty = pts[i][1] + (pts[i + 1][1] - pts[i][1]) * f;
@@ -422,14 +461,14 @@ function drawDials(ctx) {
     [[1705, 515, '1'], [1732, 415, '2'], [1704, 305, '3'], [1612, 200, '4'], [1455, 138, '6'], [1255, 118, '7']], rpm / 7000, false, 5);
   const g = ctx.createLinearGradient(0, 628, 0, 720); g.addColorStop(0, 'rgba(6,10,16,.6)'); g.addColorStop(.3, 'rgba(6,10,16,.96)'); g.addColorStop(1, '#04070c');
   ctx.fillStyle = g; ctx.fillRect(0, 628, 1920, 92);
-  ctx.fillStyle = '#e8eff9'; ctx.font = '600 28px system-ui, sans-serif'; ctx.textAlign = 'left';
+  ctx.fillStyle = '#e8eff9'; ctx.font = '600 28px "IDR Type", system-ui, sans-serif'; ctx.textAlign = 'left';
   ctx.fillText('410 km', 186, 694);
   const now = new Date(); ctx.fillText(String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0'), 362, 694);
-  ctx.textAlign = 'right'; ctx.fillStyle = t.program === 'S' ? '#f87171' : '#b7c7dc'; ctx.font = '700 22px system-ui, sans-serif';
+  ctx.textAlign = 'right'; ctx.fillStyle = t.program === 'S' ? '#f87171' : '#b7c7dc'; ctx.font = '700 22px "IDR Type", system-ui, sans-serif';
   ctx.fillText(t.program === 'S' ? 'SPORT' : 'COMFORT', 1384, 696);
-  ctx.textAlign = 'left'; ctx.fillStyle = '#f4f7fc'; ctx.font = '700 40px system-ui, sans-serif';
+  ctx.textAlign = 'left'; ctx.fillStyle = '#f4f7fc'; ctx.font = '700 40px "IDR Type", system-ui, sans-serif';
   ctx.fillText(t.program === 'S' || t.program === 'M' ? t.program + Math.round(t.gear || 1) : (t.stage || 'D'), 1402, 694);
-  ctx.fillStyle = '#e8eff9'; ctx.font = '600 28px system-ui, sans-serif'; ctx.fillText('+4,5 °C', 1546, 694);
+  ctx.fillStyle = '#e8eff9'; ctx.font = '600 28px "IDR Type", system-ui, sans-serif'; ctx.fillText('+4,5 °C', 1546, 694);
   ctx.restore();
 }
 function drawLayers(ctx, target) {
@@ -441,14 +480,14 @@ function drawLayers(ctx, target) {
 function renderPanel() {
   const ctx = panelCtx, hosted = !!(host && host.shown);
   const showCluster = !maps || maps.showOn === 'cluster' || maps.showOn === 'both';
-  drawPhoneFrame(phoneCtx, 1632, 720, hosted);
+  drawPhoneFrame(phoneCtx, 1632, 720, hosted, mapIsDay());
   ctx.fillStyle = '#04070d'; ctx.fillRect(0, 0, 1920, 720);
-  let mapDesc = 'keine Karte';
-  if (showCluster && $('v_phone').checked !== null) {
+  let mapDesc = !showCluster ? 'Karte aus' : !maps || maps.cpRunning ? 'Karte wartet auf Telefon' : 'keine Karte (CarPlay ohne Patch)';
+  if (showCluster && mapLive()) {
     if (hosted) {
       const cuts = parseCuts(host.mask_cuts);
       if (drawMaskedMap(host, host.mask_mode || 0, host.mask_feather || 52, cuts, host.mask_cut_soft || 12)) ctx.drawImage(glCv, 0, 0);
-      mapDesc = 'FullView ' + host.w + '×' + host.h + ' · Maske ' + (host.mask_mode || 0) + ' · ' + cuts.length + ' Ausschnitte';
+      mapDesc = 'FullView ' + host.w + '×' + host.h + ' · Maske ' + (host.mask_mode || 0) + ' · ' + cuts.length + ' Ausschnitte' + (maps && maps.example ? ' · eigene Abbiegekarte: in FullView nicht gezeichnet (wie im Auto)' : '');
     } else {
       // native map slot: the centred 1088x480 area, the phone's frame scaled in, no mask
       const r = { x: 416, y: 120, w: 1088, h: 480 };
@@ -462,7 +501,7 @@ function renderPanel() {
   if ($('v_guides').checked) drawGuides(ctx, hosted);
   $('panelMeta').textContent = n + ' LiveCockpit-Ebenen · ' + mapDesc;
   $('hostState').textContent = 'Karte: ' + (hosted ? 'FullView' : 'Kartenfeld');
-  $('phoneMeta').textContent = hosted ? 'mit ETA (FullView) · sicherer Bereich ' + safe : 'nur Karte';
+  $('phoneMeta').textContent = !phoneOn() ? '–' : hosted ? 'mit ETA (FullView) · sicherer Bereich ' + safe : 'nur Karte';
 }
 function drawGuides(ctx, hosted) {
   ctx.save(); ctx.lineWidth = 2; ctx.font = '14px ui-monospace, monospace';
@@ -485,15 +524,14 @@ function renderHud() {
   ctx.fillStyle = g; ctx.fillRect(0, 0, 800, 480);
   ctx.strokeStyle = 'rgba(200,215,235,.22)'; ctx.lineWidth = 3;
   ctx.beginPath(); ctx.moveTo(400, 235); ctx.lineTo(130, 480); ctx.moveTo(400, 235); ctx.lineTo(670, 480); ctx.stroke();
-  const showHud = maps && (maps.showOn === 'hud' || maps.showOn === 'both');
+  const showHud = maps && mapLive() && (maps.showOn === 'hud' || maps.showOn === 'both');
   if (showHud) {
-    const w = Math.round(800 * maps.hudSize / 100) & ~3, h = Math.round(w * 720 / 1632) & ~3;
-    const x = (800 - w) / 2 + maps.hudX, y = (480 - h) / 2 + maps.hudY;
+    const { x, y, w, h } = maps.hudBox;
     ctx.save(); roundRect(ctx, x, y, w, h, Math.max(6, h / 12)); ctx.clip();
     ctx.globalAlpha = .92; ctx.drawImage(phoneCv, x, y, w, h); ctx.restore();
   }
   const n = drawLayers(ctx, 'hud');
-  $('hudMeta').textContent = n + ' Ebenen' + (showHud ? ' · Karte ' + maps.hudSize + ' %' : '');
+  $('hudMeta').textContent = n + ' Ebenen' + (showHud ? ' · Karte ' + (maps.hudSize ? maps.hudSize + ' %' : 'Standard') : '');
 }
 function loop() {
   if (dirty) { dirty = false; renderPanel(); renderHud(); }
@@ -533,15 +571,23 @@ function connect() {
 
 buildDrive();
 IDrive.mount($('cid'), {
-  phoneOn: () => $('v_phone').checked,
-  setPhone: (on) => { $('v_phone').checked = on; dirty = true; },
+  phoneOn, guiding,
+  setPhone: (on) => { $('v_phone').checked = on; phoneChanged(); },
+  drawPhone: (ctx, w, h) => drawPhoneFrame(ctx, w, h, false, $('v_day').checked),
 });
-document.querySelectorAll('.ctl [data-k]').forEach((b) => b.addEventListener('click', () => {
+function phoneChanged() { dirty = true; if ($('v_phone').checked) post('/maps', { cmd: 'phone-connected' }); }
+$('console').addEventListener('click', (ev) => {
+  const b = ev.target.closest('[data-k]'); if (!b) return;
   const k = b.dataset.k;
-  if (k === 'menu') IDrive.menu(); else if (k === 'back') IDrive.back(); else if (k === 'press') IDrive.press(); else IDrive.turn(k === 'up' ? -1 : 1);
-  $('cid').focus();
-}));
-$('v_phone').addEventListener('change', () => IDrive.refresh());
+  if (k === 'home') IDrive.menu(); else if (k === 'back') IDrive.back(); else if (k === 'press') IDrive.press();
+  else if (k === 'cw' || k === 'ccw') IDrive.turn(k === 'cw' ? 1 : -1);
+  else if (['up', 'down', 'left', 'right'].includes(k)) IDrive.tilt(k); else IDrive.key(k);
+  if (ev.detail) IDrive.focus();   // after a mouse click the keyboard goes on driving the display
+});
+$('knob').addEventListener('wheel', IDrive.wheel, { passive: false });
+$('v_phone').addEventListener('change', phoneChanged);
+['v_phone', 'v_nav', 'v_day', 'v_app'].forEach((id) => $(id).addEventListener('change', () => IDrive.refresh()));
+IDrive.focus();
 initGL();
 connect();
 loop();
