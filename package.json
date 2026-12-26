@@ -7,6 +7,7 @@
   "scripts": {
     "test": "node test/run_tests.js && node test/fullview_companion_test.js && node test/vehicle_gate_test.js && node test/install_gate_test.js && node test/refuel_avg_test.js && node test/carplay_safe_test.js && node test/log_sender_test.js && node test/speed_stats_test.js",
     "bench": "node bench/server.js",
+    "emulator": "powershell -ExecutionPolicy Bypass -File bench/start-emulator.ps1",
     "build:stub": "python3 vendor/cauliflowermossgrape-idrive7-apps/kit/tools/build.py --app-root . --stub-sdk livecockpit",
     "build:release": "python3 vendor/cauliflowermossgrape-idrive7-apps/kit/tools/build.py --app-root . --language de --omit-sdk livecockpit",
     "gate": "node tools/gate/gate.js"

@@ -70,6 +70,55 @@ hu.ui.text = (compName, value, row, cell) => {
     return origUiText(compName, value, row, cell);
 };
 
+/* ---- the RHMI as the car shows it: what the app writes into its components, for the emulator's iDrive screen ---- */
+const hmi = { comps: Object.create(null), stack: [] };
+/* the car's HmiText runs every text through the app's i18n t() (kit/runtime/hmi-text.js): the same here */
+let hmiT = (s) => String(s);
+try { const i18n = require(path.join(stageDir, 'source', 'javascript', 'kit', 'i18n.js')); if (typeof i18n.t === 'function') hmiT = (s) => String(i18n.t(String(s))); } catch (e) { /* untranslated */ }
+const hmiComp = (n) => hmi.comps[n] || (hmi.comps[n] = {});
+let hmiTimer = null;
+function publishHmi() {
+    if (hmiTimer) return;
+    hmiTimer = setTimeout(() => {
+        hmiTimer = null;
+        postToParent({ t: 'hmi', stack: (hu.stack || []).slice(), comps: hmi.comps });
+    }, 60);
+}
+function wrapUi(name, apply) {
+    const orig = hu.ui[name];
+    hu.ui[name] = function () {
+        try { apply.apply(null, arguments); publishHmi(); } catch (e) { /* model only */ }
+        return orig.apply(hu.ui, arguments);
+    };
+}
+wrapUi('text', (n, v, row, cell) => {
+    const c = hmiComp(n);
+    if (!row && (!cell || cell === 'Text')) c.text = hmiT(v);
+    else { c.cells = c.cells || {}; const r = c.cells[row || 0] = c.cells[row || 0] || {}; r[cell || 'Text'] = hmiT(v); }
+});
+wrapUi('cells', (n, row, cells) => {
+    const c = hmiComp(n); c.cells = c.cells || {};
+    const tr = {};
+    Object.keys(cells || {}).forEach((k) => { tr[k] = hmiT(cells[k]); });
+    c.cells[row || 0] = Object.assign({}, c.cells[row || 0], tr);
+});
+wrapUi('checked', (n, v) => { hmiComp(n).checked = !!v; });
+wrapUi('enabled', (n, v) => { hmiComp(n).enabled = !!v; });
+wrapUi('visible', (n, v) => { hmiComp(n).visible = !!v; });
+wrapUi('selected', (n, v) => { hmiComp(n).selected = Number(v) || 0; });
+hu.on('screens', publishHmi);
+hu.on('hmiscreen', (n) => postToParent({ t: 'log', level: 'info', s: 'HMI: ' + n + ' (Bildschirm des Autos, im Emulator nicht nachgebildet)' }));
+
+function hmiCommand(msg) {
+    const ui = hu.ui, top = hu.stack[hu.stack.length - 1];
+    if (msg.a === 'click' && msg.id) ui.comp(msg.id).emit('action', msg.row === undefined || msg.row === null ? {} : { row: Number(msg.row) });
+    else if (msg.a === 'focus' && msg.id) ui.comp(msg.id).emit('focus', { value: msg.value !== false });
+    else if (msg.a === 'enter') { if (!hu.stack.length) ui.open((hu.spec.screens[0] || {}).name || 'MAIN'); else publishHmi(); }
+    else if (msg.a === 'back') { if (hu.stack.length > 1) ui.close(top); else ui.home(); }
+    else if (msg.a === 'home') ui.home();
+    else if (msg.a === 'sync') publishHmi();
+}
+
 function publishSettings() {
     postToParent({
         t: 'settings',
@@ -82,15 +131,15 @@ hu.settings.onChange(publishSettings);
 function applyBenchSetting(key, val) {
     const meta = hu.settings.item(key);
     if (!meta) return benchLogger.warn('unknown setting key: ' + key);
-    const widget = hu.ui.comp('SET_' + key.toUpperCase());
+    /* straight into the settings (as the HMI's list does in the end): an 'action' on the widget is lost
+     * while the kit has not wired the settings screen yet, as right after hu.start() */
     if (meta.type === 'bool') {
-        if (Boolean(hu.settings.get(key)) !== Boolean(val)) widget.emit('action', {});
+        if (Boolean(hu.settings.get(key)) !== Boolean(val)) hu.settings.set(key, Boolean(val));
         return;
     }
     const candidates = meta.type === 'choice' ? meta.options.map((opt) => opt[0]) : meta.steps;
-    const idx = candidates.indexOf(val);
-    if (idx < 0) return benchLogger.warn('invalid value for ' + key + ': ' + JSON.stringify(val));
-    widget.emit('action', { row: idx });
+    if (candidates.indexOf(val) < 0) return benchLogger.warn('invalid value for ' + key + ': ' + JSON.stringify(val));
+    if (hu.settings.get(key) !== val) hu.settings.set(key, val);
 }
 
 const { DemoGenerator, computeFrictionBrake } = require(path.join(stageDir, 'source', 'javascript', 'signals.js'));
@@ -195,13 +244,13 @@ function pushManualSignals() {
                 intersection: {
                     direction: 'RIGHT',
                     formattedDistance: { rawDistance: 220, distance: '220', unit: 'METER' },
-                    description: { elements: [{ text: '天府大道中段' }] },
+                    description: { elements: [{ text: 'å¤©åºœå¤§é“ä¸­æ®µ' }] },
                 },
             },
         });
         hu.feed('de.bmw.infotainment.navigation.guiding.Guidance', 'nextIntersection', {
             distance: { rawDistance: 220, distance: '220', unit: 'METER' },
-            intersection: { elements: [{ text: '天府大道中段' }] },
+            intersection: { elements: [{ text: 'å¤©åºœå¤§é“ä¸­æ®µ' }] },
         });
         hu.feed('de.bmw.infotainment.navigation.guiding.Guidance', 'finalDestinationInfo', {
             estimatedArrivalTime: { time: { hour: 20, minute: 45, invalid: false } },
@@ -311,6 +360,8 @@ process.on('message', (msg) => {
         }
     } else if (msg.t === 'set') {
         applyBenchSetting(msg.key, msg.value);
+    } else if (msg.t === 'hmi') {
+        hmiCommand(msg);
     }
 });
 
@@ -326,6 +377,7 @@ if (!hadSavedSettings) {
     applyBenchSetting('unitSystem', 'metric');
     applyBenchSetting('demo', 'ice');
     applyBenchSetting('hvSocGauge', false);
+    applyBenchSetting('uiLanguage', 'de');
 }
 publishSettings();
 benchLogger.info('G20 330i ICE metric bench active (' + path.relative(process.cwd(), stageDir) + ')');

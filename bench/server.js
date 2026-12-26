@@ -20,11 +20,35 @@ const visible = require(path.join(ROOT_DIR, 'shared', 'visible'));
 
 const APP_ID = 'livecockpit';
 const HTTP_PORT = Number(process.env.PORT || 8078);
+/* Emulator: BENCH_HOST 0.0.0.0 makes it reachable in the network (then BENCH_PASS is required);
+ * BENCH_PASS: password for every request (HTTP Basic, any user name). */
+const HTTP_HOST = process.env.BENCH_HOST || '127.0.0.1';
+const BENCH_PASS = process.env.BENCH_PASS || '';
+const { MASK_VIDEO_SHADERS_CPP } = require(path.join(ROOT_DIR, 'native', 'fullview-patch.js'));
+const maps = require('./maps_emulator');
 const IPC_SOCK = process.env.BENCH_SOCK || (
     process.platform === 'win32'
         ? ('\\\\.\\pipe\\id7-cockpit-plus-bench-' + process.pid)
         : path.join(os.tmpdir(), 'id7-cockpit-plus-bench-' + process.pid + '.sock')
 );
+let latestHmi = null;
+const STAGE_DIR = path.join(ROOT_DIR, 'dist', APP_ID);
+/* The app's RHMI description as the car loads it, with one language's strings resolved */
+function hmiDescription(lang) {
+    const base = path.join(STAGE_DIR, 'rhmiData');
+    const ui = JSON.parse(fs.readFileSync(path.join(base, 'uiDescription', 'uiDescription.json'), 'utf8'));
+    const pick = /^[a-z]{2}_[A-Z]{2}$/.test(lang || '') ? lang : 'de_DE';
+    let strings = {};
+    for (const l of [pick, 'en_US']) {
+        try { strings = JSON.parse(fs.readFileSync(path.join(base, 'strings', l + '.json'), 'utf8')); break; } catch (e) { /* next */ }
+    }
+    return { containers: ui.containers, strings, lang: pick };
+}
+/* patchd's socket (waze-on-cluster patch.sock), emulated: LiveCockpit's FullView safe area lands here */
+const PATCH_SOCK = process.platform === 'win32'
+    ? ('\\\\.\\pipe\\livecockpit-bench-patch-' + process.pid)
+    : path.join(os.tmpdir(), 'livecockpit-bench-patch-' + process.pid + '.sock');
+let cockpitSafe = '800x430+416+138';
 const MAX_LAYERS_PER_CONN = Number(process.env.BENCH_LAYER_CAP || 24);
 const MAX_PIXEL_MEMORY = 16 * 1024 * 1024;
 const DISPLAY_TARGETS = {
@@ -116,7 +140,9 @@ const ipcServer = net.createServer((socket) => {
         try { cmd = JSON.parse(payload.toString('utf8')); } catch (e) { rpcErrorCount++; return; }
 
         if (cmd.op === 'hello') {
-            sendSocketEvent(socket, { ev: 'hello', backend: 'bench', targets: 'hud panel map', host_layers: 1, proto: 1 });
+            /* host_mask / host_cuts as LiveCockpit's cluster-render 2.9.x: the app sends its FullView mask */
+            sendSocketEvent(socket, { ev: 'hello', backend: 'bench', targets: 'hud panel map', host_layers: 1, host_edge: 1,
+                host_mask: 1, host_cuts: 6, proto: 1 });
         } else if (cmd.op === 'layer') {
             let ownedCount = 0;
             activeLayers.forEach((l) => { if (l.connId === connId) ownedCount++; });
@@ -161,6 +187,10 @@ const ipcServer = net.createServer((socket) => {
                 w: Number(cmd.w) || 1632,
                 h: Number(cmd.h) || 720,
                 shown: cmd.shown !== 0,
+                mask_mode: Number(cmd.mask_mode) || 0,
+                mask_feather: cmd.mask_feather === undefined ? 52 : Number(cmd.mask_feather),
+                mask_cuts: String(cmd.mask_cuts || ''),
+                mask_cut_soft: cmd.mask_cut_soft === undefined ? 12 : Number(cmd.mask_cut_soft),
             };
             pushSse({ t: 'host', host: activeHost, feather: bezelFeatherPx });
         } else if (cmd.op === 'unhost') {
@@ -260,6 +290,40 @@ const ipcServer = net.createServer((socket) => {
     });
 });
 
+const patchServer = net.createServer((socket) => {
+    let buf = '';
+    socket.on('data', (chunk) => {
+        buf += chunk.toString('utf8');
+        if (buf.length > 65536) { socket.destroy(); return; }
+        let nl;
+        while ((nl = buf.indexOf('\n')) >= 0) {
+            const line = buf.slice(0, nl).trim();
+            buf = buf.slice(nl + 1);
+            if (!line) continue;
+            let msg;
+            try { msg = JSON.parse(line); } catch (e) { continue; }
+            const reply = (o) => { try { socket.write(JSON.stringify(o) + '\n'); } catch (e) { /* closed */ } };
+            if (msg.cmd === 'cockpit-safe') {
+                const m = /^(\d{3,4})x(\d{3})\+(\d{1,4})\+(\d{1,3})$/.exec(String(msg.value || ''));
+                const ok = m && +m[1] >= 320 && +m[2] >= 240 && +m[3] + +m[1] <= 1632 && +m[4] + +m[2] <= 720;
+                if (!ok) { reply({ ev: 'cockpit-safe-reply', ok: false, reason: 'safe area must be WxH+X+Y inside 1632x720' }); continue; }
+                const again = msg.value !== cockpitSafe;
+                cockpitSafe = msg.value;
+                emitLog('info', 'patchd (emuliert): sicherer Bereich ' + cockpitSafe + (again ? ', CarPlay neu geplant' : ''));
+                reply({ ev: 'cockpit-safe-reply', ok: true, value: cockpitSafe, reapply: again });
+                pushSse({ t: 'safe', value: cockpitSafe });
+            } else if (msg.cmd === 'cockpit-logs') {
+                reply({ ev: 'cockpit-logs-reply', ok: false, reason: 'Emulator: keine Logs vom Auto' });
+            } else if (msg.cmd === 'status') {
+                reply({ ev: 'status', state: 'patched', panel: 'high', mode: 'avb', res: '1632x720', safe: cockpitSafe, mapurl: 'outdated' });
+            } else {
+                reply({ ev: 'refused', cmd: msg.cmd, reason: 'Emulator: nicht nachgebildet' });
+            }
+        }
+    });
+    socket.on('error', () => {});
+});
+
 function findPython() {
     const candidates = process.platform === 'win32'
         ? [
@@ -288,7 +352,7 @@ function launchWorker() {
     });
     String(buildOut).split('\n').filter(Boolean).forEach((line) => emitLog('info', 'build: ' + line.trim()));
 
-    workerProc = fork(path.join(__dirname, 'run-app.js'), [path.join(ROOT_DIR, 'dist', APP_ID), path.join(ROOT_DIR, 'bench', '.data', APP_ID)], {
+    workerProc = fork(path.join(__dirname, 'run-app.js'), [STAGE_DIR, path.join(ROOT_DIR, 'bench', '.data', APP_ID)], {
         env: Object.assign({}, process.env, {
             COCKPIT_PLUS_SOCKET: IPC_SOCK,
             CLUSTER_METRICS_SOCKET: IPC_SOCK,
@@ -296,6 +360,7 @@ function launchWorker() {
             COCKPIT_PLUS_BENCH: '1',
             CLUSTER_METRICS_BENCH: '1',
             LIVECOCKPIT_GATE: process.env.LIVECOCKPIT_GATE || 'off', // desktop bench: no car, no VIN
+            WOC_PATCH_SOCK: PATCH_SOCK,
         }),
     });
     workerProc.on('message', (msg) => {
@@ -304,6 +369,7 @@ function launchWorker() {
         else if (msg.t === 'settings') { latestSettings = msg; pushSse(msg); }
         else if (msg.t === 'telemetry') { latestTelemetry = msg.v; pushSse(msg); }
         else if (msg.t === 'log') { emitLog(msg.level || 'info', msg.s); }
+        else if (msg.t === 'hmi') { latestHmi = msg; pushSse(msg); }
     });
     workerProc.on('exit', (code) => {
         emitLog(code ? 'error' : 'info', 'worker exited with code ' + code);
@@ -334,11 +400,63 @@ function parseQuery(rawUrl) {
     return q;
 }
 
+function authorized(req) {
+    if (!BENCH_PASS) return true;
+    const m = /^Basic\s+(.+)$/i.exec(req.headers.authorization || '');
+    if (!m) return false;
+    const txt = Buffer.from(m[1], 'base64').toString('utf8');
+    const pass = txt.slice(txt.indexOf(':') + 1);
+    const a = Buffer.from(pass), b = Buffer.from(BENCH_PASS);
+    return a.length === b.length && require('crypto').timingSafeEqual(a, b);
+}
+
+/* The car's two mask fragment shaders, exactly as cluster-render compiles them */
+function maskShaders() {
+    const out = {};
+    const re = /const char \*const (kMask\w+) = R"\(([\s\S]*?)\)";/g;
+    let m;
+    while ((m = re.exec(MASK_VIDEO_SHADERS_CPP))) out[m[1]] = m[2];
+    return out;
+}
+
 const httpServer = http.createServer(async (req, res) => {
     const route = req.url.split('?')[0];
+    if (!authorized(req)) {
+        res.writeHead(401, { 'www-authenticate': 'Basic realm="LiveCockpit Emulator", charset="UTF-8"', 'content-type': 'text/plain; charset=utf-8' });
+        return res.end('Passwort nötig');
+    }
+    res.setHeader('x-content-type-options', 'nosniff');
+    res.setHeader('referrer-policy', 'no-referrer');
     if (req.method === 'GET' && route === '/') {
         res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
+        return fs.createReadStream(path.join(__dirname, 'emulator.html')).pipe(res);
+    }
+    if (req.method === 'GET' && route === '/klassisch') {
+        res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
         return fs.createReadStream(path.join(__dirname, 'ui.html')).pipe(res);
+    }
+    if (req.method === 'GET' && route === '/idrive.js') {
+        res.writeHead(200, { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-store' });
+        return fs.createReadStream(path.join(__dirname, 'idrive.js')).pipe(res);
+    }
+    if (req.method === 'GET' && route === '/icon/livecockpit.png') {
+        res.writeHead(200, { 'content-type': 'image/png', 'cache-control': 'public, max-age=300' });
+        return fs.createReadStream(path.join(ROOT_DIR, 'apps', APP_ID, 'icon.png')).on('error', () => res.end()).pipe(res);
+    }
+    if (req.method === 'GET' && route === '/shaders') {
+        res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+        return res.end(JSON.stringify(maskShaders()));
+    }
+    if (req.method === 'GET' && route === '/maps') {
+        res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+        return res.end(JSON.stringify(maps.view()));
+    }
+    if (req.method === 'POST' && route === '/maps') {
+        const body = await parseJsonBody(req);
+        const r = maps.command(body);
+        if (r.ok) pushSse({ t: 'maps', maps: maps.view() });
+        res.writeHead(r.ok ? 200 : 400, { 'content-type': 'application/json' });
+        return res.end(JSON.stringify(r));
     }
     if (req.method === 'GET' && route.indexOf('/assets/') === 0) {
         const fileName = path.basename(route.slice(8));
@@ -389,6 +507,9 @@ const httpServer = http.createServer(async (req, res) => {
         pushSse({ t: 'hello', targets: DISPLAY_TARGETS, geometry: visible }, res);
         pushSse({ t: 'scene', layers: serializeScene(), pixels: allocatedBytes() }, res);
         pushSse({ t: 'host', host: activeHost, feather: bezelFeatherPx }, res);
+        pushSse({ t: 'maps', maps: maps.view() }, res);
+        pushSse({ t: 'safe', value: cockpitSafe }, res);
+        if (latestHmi) pushSse(latestHmi, res);
         activeLayers.forEach((l) => pushSse({ t: 'px', key: l.key, iw: l.iw, ih: l.ih, x: 0, y: 0, w: l.iw, h: l.ih }, res));
         if (latestSettings) pushSse(latestSettings, res);
         if (latestStatusText) pushSse({ t: 'status', s: latestStatusText }, res);
@@ -398,6 +519,23 @@ const httpServer = http.createServer(async (req, res) => {
     if (req.method === 'POST' && route === '/signals') {
         const body = await parseJsonBody(req);
         if (workerProc) workerProc.send({ t: 'signals', mode: body.mode, values: body.values || {} });
+        res.writeHead(204);
+        return res.end();
+    }
+    if (req.method === 'GET' && route === '/hmi') {
+        try {
+            res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+            return res.end(JSON.stringify(hmiDescription(parseQuery(req.url).lang)));
+        } catch (e) {
+            res.writeHead(503, { 'content-type': 'application/json' });
+            return res.end(JSON.stringify({ error: 'no RHMI yet: ' + e.message }));
+        }
+    }
+    if (req.method === 'POST' && route === '/hmi') {
+        const body = await parseJsonBody(req);
+        const a = String(body.a || '');
+        if (!['click', 'focus', 'enter', 'back', 'home', 'sync'].includes(a)) { res.writeHead(400); return res.end(); }
+        if (workerProc) workerProc.send({ t: 'hmi', a, id: body.id ? String(body.id).slice(0, 64) : undefined, row: body.row, value: body.value });
         res.writeHead(204);
         return res.end();
     }
@@ -418,9 +556,16 @@ function cleanupSocketPath() {
 }
 
 cleanupSocketPath();
+if (PATCH_SOCK.indexOf('\\\\.\\pipe\\') !== 0) { try { fs.unlinkSync(PATCH_SOCK); } catch (e) { /* none */ } }
+patchServer.listen(PATCH_SOCK);
 ipcServer.listen(IPC_SOCK, () => {
-    httpServer.listen(HTTP_PORT, '127.0.0.1', () => {
-        emitLog('info', 'bench listening at http://127.0.0.1:' + HTTP_PORT + ' (sock ' + IPC_SOCK + ')');
+    const loopback = HTTP_HOST === '127.0.0.1' || HTTP_HOST === 'localhost' || HTTP_HOST === '::1';
+    if (!loopback && !BENCH_PASS) {
+        console.error('[bench] BENCH_HOST=' + HTTP_HOST + ' needs BENCH_PASS (a password), refusing to start');
+        process.exit(2);
+    }
+    httpServer.listen(HTTP_PORT, HTTP_HOST, () => {
+        emitLog('info', 'Emulator: http://' + (loopback ? '127.0.0.1' : HTTP_HOST) + ':' + HTTP_PORT + (BENCH_PASS ? ' (mit Passwort)' : '') + ' (sock ' + IPC_SOCK + ')');
         launchWorker();
     });
 });

@@ -1,0 +1,550 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LiveCockpit Emulator</title>
+<style>
+  :root {
+    --bg: #0a0d12; --panel: #11161e; --line: #232c39; --text: #e6ebf2; --muted: #8b97a8;
+    --accent: #4aa3ff; --ok: #3ecf8e; --warn: #f5b942; --bad: #f2555a;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  header { display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  header h1 { font-size: 17px; margin: 0; font-weight: 650; }
+  header .sub { color: var(--muted); font-size: 13px; }
+  .pill { display: inline-block; padding: 2px 9px; border-radius: 99px; font-size: 12px; border: 1px solid var(--line); color: var(--muted); }
+  .pill.ok { color: var(--ok); border-color: #1f5a43; } .pill.bad { color: var(--bad); border-color: #6b2a2d; }
+  main { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 14px; padding: 14px 16px; align-items: start; }
+  @media (max-width: 1100px) { main { grid-template-columns: 1fr; } }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+  .card-hd { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+  .card-hd strong { font-size: 14px; } .card-hd span { color: var(--muted); font-size: 12px; }
+  canvas.screen { display: block; width: 100%; height: auto; background: #000; }
+  .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 14px; }
+  @media (max-width: 800px) { .row2 { grid-template-columns: 1fr; } }
+  .tabs { display: flex; border-bottom: 1px solid var(--line); overflow-x: auto; }
+  .tabs button { flex: 1; background: none; border: 0; border-bottom: 2px solid transparent; color: var(--muted); padding: 9px 6px; font: inherit; font-size: 13px; cursor: pointer; white-space: nowrap; }
+  .tabs button.on { color: var(--text); border-bottom-color: var(--accent); }
+  .tab { display: none; padding: 12px; } .tab.on { display: block; }
+  .grp { margin-bottom: 14px; } .grp h3 { margin: 0 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); font-weight: 600; }
+  .item { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px solid #19212c; }
+  .item:last-child { border-bottom: 0; }
+  .item label, .item > span { flex: 1; }
+  .hint { color: var(--muted); font-size: 12px; margin: 4px 0 0; }
+  select, input[type=range] { max-width: 190px; }
+  select { background: #0c1118; color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; font: inherit; font-size: 13px; }
+  button.btn { background: #18212d; color: var(--text); border: 1px solid #2c3848; border-radius: 7px; padding: 6px 10px; font: inherit; font-size: 13px; cursor: pointer; }
+  button.btn:hover { border-color: var(--accent); } button.btn.on { background: #173353; border-color: var(--accent); }
+  button.btn:disabled { opacity: .45; cursor: default; }
+  .btns { display: flex; flex-wrap: wrap; gap: 6px; }
+  .status { font-weight: 600; } .status.ok { color: var(--ok); } .status.warn { color: var(--warn); } .status.bad { color: var(--bad); }
+  pre#log { margin: 0; max-height: 360px; overflow: auto; font: 12px/1.4 ui-monospace, Consolas, monospace; color: #a9b6c8; white-space: pre-wrap; }
+  .val { color: var(--accent); font-variant-numeric: tabular-nums; min-width: 46px; text-align: right; }
+  .cid { outline: none; background: #000; cursor: pointer; }
+  .cid:focus { box-shadow: inset 0 0 0 2px #2f7cf6; }
+  .ctl { padding: 8px 12px; border-top: 1px solid var(--line); }
+  .note { background: #142030; border: 1px solid #22384f; border-radius: 8px; padding: 8px 10px; font-size: 12px; color: #b9c8da; margin-bottom: 12px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>LiveCockpit Emulator</h1>
+  <span class="sub">Kombi 1920×720 · HUD 800×480 · FullView-Karte 1632×720 mit dem Masken-Shader aus dem Auto</span>
+  <span class="pill" id="conn">verbinde…</span>
+  <span class="pill" id="shaderState">Shader…</span>
+  <span class="pill" id="hostState">Karte: –</span>
+</header>
+
+<main>
+  <section>
+    <div class="card">
+      <div class="card-hd"><strong>Kombiinstrument</strong><span id="panelMeta">–</span></div>
+      <canvas class="screen" id="panel" width="1920" height="720"></canvas>
+    </div>
+    <div class="card" style="margin-top:14px">
+      <div class="card-hd"><strong>Zentraldisplay (iDrive)</strong><span>Klicken oder Tastatur: ↑ ↓ / Mausrad drehen · Enter drücken · Backspace zurück · H Menü</span></div>
+      <div id="cid" class="cid"></div>
+      <div class="ctl btns">
+        <button class="btn" data-k="menu">MENÜ</button><button class="btn" data-k="back">⟵ ZURÜCK</button>
+        <button class="btn" data-k="up">↺ drehen</button><button class="btn" data-k="press">● drücken</button><button class="btn" data-k="down">↻ drehen</button>
+      </div>
+    </div>
+    <div class="row2">
+      <div class="card">
+        <div class="card-hd"><strong>Head-up-Display</strong><span id="hudMeta">–</span></div>
+        <canvas class="screen" id="hud" width="800" height="480"></canvas>
+      </div>
+      <div class="card">
+        <div class="card-hd"><strong>Telefon-Bild (CarPlay, 1632×720)</strong><span id="phoneMeta">–</span></div>
+        <canvas class="screen" id="phone" width="1632" height="720"></canvas>
+      </div>
+    </div>
+  </section>
+
+  <aside class="card">
+    <div class="tabs" id="tabs">
+      <button data-tab="drive" class="on">Fahrt</button>
+      <button data-tab="lc">Alle Einstellungen</button>
+      <button data-tab="view">Ansicht</button>
+      <button data-tab="log">Log</button>
+    </div>
+
+    <div class="tab on" id="tab-drive">
+      <div class="grp"><h3>Situation</h3><div class="btns" id="presets"></div></div>
+      <div class="grp"><h3>Werte</h3><div id="sliders"></div></div>
+      <div class="grp"><h3>Zustand</h3><div id="toggles"></div></div>
+    </div>
+
+    <div class="tab" id="tab-lc">
+      <div class="note">Alle LiveCockpit-Einstellungen auf einen Blick (Abkürzung). Im Auto findest du sie im Zentraldisplay unter Apps › LiveCockpit.</div>
+      <div id="settingsBox"><span class="hint">wartet auf die App…</span></div>
+    </div>
+
+
+    <div class="tab" id="tab-view">
+      <div class="grp"><h3>Darstellung</h3>
+        <div class="item"><label for="v_dials">Rundinstrumente zeichnen</label><input type="checkbox" id="v_dials" checked></div>
+        <div class="item"><label for="v_guides">Hilfslinien (Karte, sicherer Bereich, Ausschnitte)</label><input type="checkbox" id="v_guides"></div>
+        <div class="item"><label for="v_day">Tag (für Kartenfarben „Auto“)</label><input type="checkbox" id="v_day"></div>
+        <div class="item"><label for="v_phone">Telefon zeigt Navigation</label><input type="checkbox" id="v_phone" checked></div>
+        <div class="item"><span>Telefon-App</span>
+          <select id="v_app"><option value="apple">Apple Karten</option><option value="google">Google Maps</option><option value="waze">Waze</option></select></div>
+      </div>
+      <div class="grp"><h3>Sicherer Bereich (vom emulierten patchd)</h3>
+        <div class="item"><span>Wert</span><span class="val" id="safeVal">–</span></div>
+        <p class="hint">Kommt aus dem LiveCockpit-Menü (Position der Abbiegehinweise). Apple und Google setzen Abbiegekarte und ETA-Pille an den linken Rand, wenn die Mitte des Bereichs bei x ≤ 816 liegt, sonst an den rechten.</p>
+      </div>
+      <div class="grp"><h3>Alte Testbank</h3><a href="/klassisch" style="color:var(--accent)">/klassisch öffnen</a></div>
+    </div>
+
+    <div class="tab" id="tab-log"><pre id="log"></pre></div>
+  </aside>
+</main>
+
+<script src="/idrive.js"></script>
+<script>
+'use strict';
+const $ = (id) => document.getElementById(id);
+const panelCtx = $('panel').getContext('2d');
+const hudCtx = $('hud').getContext('2d');
+const phoneCv = $('phone'), phoneCtx = phoneCv.getContext('2d');
+
+let layers = new Map();          // key -> layer meta
+const layerCanvases = new Map(); // key -> canvas with the layer's pixels
+let host = null;                 // the map's host as the app asked for it (FullView)
+let maps = null;                 // Maps on cluster page state
+let safe = '800x430+416+138';
+let settings = null;
+let telemetry = { speedKmh: 0, rpm: 0, gear: 0, stage: 'P', program: 'D' };
+let dirty = true;
+
+/* ---------------- tabs ---------------- */
+$('tabs').addEventListener('click', (ev) => {
+  const b = ev.target.closest('button'); if (!b) return;
+  document.querySelectorAll('#tabs button').forEach((x) => x.classList.toggle('on', x === b));
+  document.querySelectorAll('.tab').forEach((x) => x.classList.toggle('on', x.id === 'tab-' + b.dataset.tab));
+});
+['v_dials', 'v_guides', 'v_day', 'v_phone', 'v_app'].forEach((id) => $(id).addEventListener('change', () => { dirty = true; }));
+
+function log(line) { const p = $('log'); p.textContent = line + '\n' + p.textContent.slice(0, 20000); }
+function post(url, body) {
+  return fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+    .then((r) => r.json().catch(() => ({}))).catch(() => ({}));
+}
+
+/* ---------------- Fahrt ---------------- */
+let manual = { speed: 0, rpm: 750, gear: 0, stage: 'P', program: 'D', oil: 88, coolant: 90, boost: 0, gLong: 0, pedalPct: 0,
+  driverBraking: true, absActive: false, tyreFlBar: 2.4, navActive: true };
+const PRESETS = [
+  { id: 'demo', label: 'Demo-Schleife', demo: true },
+  { id: 'park', label: 'Parken (P)', v: { speed: 0, rpm: 750, gear: 0, stage: 'P', program: 'D', boost: 0, gLong: 0, pedalPct: 0, driverBraking: true, navActive: false } },
+  { id: 'city', label: 'Stadt 50', v: { speed: 50, rpm: 1500, gear: 4, stage: 'D', program: 'D', boost: 0.18, gLong: 0.02, pedalPct: 18, driverBraking: false, navActive: true } },
+  { id: 'land', label: 'Landstraße 100', v: { speed: 100, rpm: 1700, gear: 7, stage: 'D', program: 'D', boost: 0.3, gLong: 0.01, pedalPct: 22, driverBraking: false, navActive: true } },
+  { id: 'bab', label: 'Autobahn 160', v: { speed: 160, rpm: 2300, gear: 8, stage: 'D', program: 'D', boost: 0.55, gLong: 0.02, pedalPct: 40, driverBraking: false, navActive: true } },
+  { id: 'sport', label: 'Sport, Vollgas', v: { speed: 120, rpm: 4800, gear: 4, stage: 'D', program: 'S', boost: 1.05, gLong: 0.32, pedalPct: 95, driverBraking: false, navActive: true } },
+  { id: 'brake', label: 'Vollbremsung + ABS', v: { speed: 80, rpm: 1600, gear: 5, stage: 'D', program: 'D', boost: 0, gLong: -0.62, pedalPct: 0, driverBraking: true, absActive: true, navActive: true } },
+  { id: 'cold', label: 'Kaltstart', v: { speed: 30, rpm: 1400, gear: 3, stage: 'D', program: 'D', oil: 40, coolant: 55, boost: 0.1, gLong: 0.02, pedalPct: 15, driverBraking: false, navActive: false } },
+  { id: 'tyre', label: 'Reifendruck niedrig', v: { speed: 70, rpm: 1500, gear: 6, stage: 'D', program: 'D', tyreFlBar: 1.8, driverBraking: false, navActive: true } },
+];
+const SLIDERS = [
+  ['speed', 'Tempo (km/h)', 0, 260, 1], ['rpm', 'Drehzahl (U/min)', 0, 7000, 50], ['gear', 'Gang', 0, 8, 1],
+  ['boost', 'Ladedruck (bar)', 0, 1.5, 0.02], ['oil', 'Öltemperatur (°C)', 20, 135, 1], ['coolant', 'Kühlwasser (°C)', 30, 120, 1],
+  ['gLong', 'Längsbeschleunigung (g)', -0.75, 0.5, 0.01], ['pedalPct', 'Gaspedal (%)', 0, 100, 1], ['tyreFlBar', 'Reifen vorn links (bar)', 1.4, 3.0, 0.05],
+];
+function buildDrive() {
+  const pb = $('presets');
+  PRESETS.forEach((p) => {
+    const b = document.createElement('button'); b.className = 'btn'; b.textContent = p.label; b.dataset.id = p.id;
+    b.onclick = () => {
+      document.querySelectorAll('#presets button').forEach((x) => x.classList.toggle('on', x === b));
+      if (p.demo) { post('/signals', { mode: 'demo' }); return; }
+      manual = Object.assign({}, manual, p.v); syncDrive(); pushManual();
+    };
+    pb.appendChild(b);
+  });
+  const sb = $('sliders');
+  SLIDERS.forEach(([k, label, min, max, step]) => {
+    const d = document.createElement('div'); d.className = 'item';
+    d.innerHTML = '<span>' + label + '</span><input type="range" min="' + min + '" max="' + max + '" step="' + step + '" id="s_' + k + '"><span class="val" id="sv_' + k + '"></span>';
+    d.querySelector('input').oninput = (ev) => { manual[k] = Number(ev.target.value); $('sv_' + k).textContent = manual[k]; pushManual(); };
+    sb.appendChild(d);
+  });
+  const tb = $('toggles');
+  const sel = document.createElement('div'); sel.className = 'item';
+  sel.innerHTML = '<span>Wählhebel / Programm</span><span><select id="t_stage"><option>P</option><option>R</option><option>N</option><option>D</option></select> ' +
+    '<select id="t_program"><option value="D">Comfort</option><option value="S">Sport</option><option value="M">Manuell</option></select></span>';
+  tb.appendChild(sel);
+  $('t_stage').onchange = (e) => { manual.stage = e.target.value; pushManual(); };
+  $('t_program').onchange = (e) => { manual.program = e.target.value; pushManual(); };
+  [['driverBraking', 'Bremse getreten'], ['absActive', 'ABS greift ein'], ['navActive', 'BMW-Navigation führt']].forEach(([k, label]) => {
+    const d = document.createElement('div'); d.className = 'item';
+    d.innerHTML = '<label for="t_' + k + '">' + label + '</label><input type="checkbox" id="t_' + k + '">';
+    d.querySelector('input').onchange = (e) => { manual[k] = e.target.checked; pushManual(); };
+    tb.appendChild(d);
+  });
+  syncDrive();
+}
+function syncDrive() {
+  SLIDERS.forEach(([k]) => { $('s_' + k).value = manual[k]; $('sv_' + k).textContent = manual[k]; });
+  $('t_stage').value = manual.stage; $('t_program').value = manual.program;
+  ['driverBraking', 'absActive', 'navActive'].forEach((k) => { $('t_' + k).checked = !!manual[k]; });
+}
+let manualTimer = null;
+function pushManual() {
+  clearTimeout(manualTimer);
+  manualTimer = setTimeout(() => post('/signals', { mode: 'manual', values: manual }), 60);
+}
+
+/* ---------------- LiveCockpit-Menü ---------------- */
+function renderSettings(msg) {
+  settings = msg;
+  const box = $('settingsBox'); box.innerHTML = '';
+  (msg.schema || []).forEach((item) => {
+    const w = document.createElement('div'); w.className = 'item';
+    const l = document.createElement('span'); l.textContent = item.label || item.key; w.appendChild(l);
+    const cur = msg.values ? msg.values[item.key] : item.default;
+    if (item.type === 'bool') {
+      const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = !!cur;
+      cb.onchange = () => post('/setting', { key: item.key, value: cb.checked });
+      w.appendChild(cb);
+    } else {
+      const s = document.createElement('select');
+      const opts = item.type === 'choice' ? item.options : (item.steps || []).map((v) => [v, String(v) + (item.unit ? ' ' + item.unit : '')]);
+      opts.forEach(([v, text]) => { const o = document.createElement('option'); o.value = JSON.stringify(v); o.textContent = text; if (v === cur) o.selected = true; s.appendChild(o); });
+      s.onchange = () => post('/setting', { key: item.key, value: JSON.parse(s.value) });
+      w.appendChild(s);
+    }
+    box.appendChild(w);
+  });
+}
+
+function renderMaps() { if (maps && window.IDrive) IDrive.onMaps(maps); }
+
+/* ---------------- Telefon-Bild (was CarPlay schickt) ---------------- */
+function safeRect() {
+  const m = /^(\d+)x(\d+)\+(\d+)\+(\d+)$/.exec(safe || '');
+  return m ? { w: +m[1], h: +m[2], x: +m[3], y: +m[4] } : { w: 800, h: 430, x: 416, y: 138 };
+}
+function mapIsDay() {
+  const c = maps ? maps.colours : 'night';
+  return c === 'day' || (c === 'auto' && $('v_day').checked);
+}
+function roundRect(ctx, x, y, w, h, r) { ctx.beginPath(); ctx.roundRect(x, y, w, h, r); }
+function drawPhoneFrame(ctx, W, H, fullview) {
+  const day = mapIsDay(), app = $('v_app').value, nav = $('v_phone').checked;
+  ctx.save();
+  ctx.fillStyle = day ? '#e9e5dc' : '#1b2330';
+  ctx.fillRect(0, 0, W, H);
+  // blocks and streets
+  ctx.fillStyle = day ? '#f6f3ec' : '#222c3a';
+  for (let gx = -40; gx < W; gx += 150) for (let gy = -30; gy < H; gy += 120) ctx.fillRect(gx + 12, gy + 12, 126, 96);
+  ctx.fillStyle = day ? '#c9e3b5' : '#1d3326';
+  ctx.fillRect(W * 0.08, H * 0.58, 220, 140);
+  ctx.fillStyle = day ? '#a9d3f0' : '#16324a';
+  ctx.beginPath(); ctx.ellipse(W * 0.82, H * 0.2, 170, 70, -0.3, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = day ? '#ffffff' : '#3a4759'; ctx.lineWidth = 16;
+  [[0, H * 0.33, W, H * 0.28], [0, H * 0.72, W, H * 0.78], [W * 0.3, 0, W * 0.27, H], [W * 0.68, 0, W * 0.73, H]].forEach(([a, b, c, d]) => {
+    ctx.beginPath(); ctx.moveTo(a, b); ctx.lineTo(c, d); ctx.stroke();
+  });
+  ctx.strokeStyle = day ? '#f8d77a' : '#6b5b2a'; ctx.lineWidth = 22;
+  ctx.beginPath(); ctx.moveTo(0, H * 0.52); ctx.bezierCurveTo(W * 0.3, H * 0.45, W * 0.6, H * 0.6, W, H * 0.5); ctx.stroke();
+  const cx = W / 2, cy = H * 0.66;
+  if (nav) {
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.strokeStyle = app === 'waze' ? '#33ccff' : '#1a73e8'; ctx.lineWidth = 18;
+    ctx.beginPath(); ctx.moveTo(cx, H + 20); ctx.lineTo(cx, cy); ctx.quadraticCurveTo(cx + 4, H * 0.36, cx + 120, H * 0.3); ctx.lineTo(W * 0.9, H * 0.12); ctx.stroke();
+  }
+  // puck
+  ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(cx, cy, 20, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#1a73e8'; ctx.beginPath(); ctx.moveTo(cx, cy - 15); ctx.lineTo(cx + 12, cy + 12); ctx.lineTo(cx, cy + 6); ctx.lineTo(cx - 12, cy + 12); ctx.closePath(); ctx.fill();
+
+  // the map app's own card and ETA pill (FullView asks CarPlay with ?showETA=yes) in the safe area
+  if (fullview && nav) {
+    const s = safeRect(), leading = s.x + s.w / 2 <= W / 2, pad = 14;
+    const cw = Math.min(380, s.w - 2 * pad), chh = 124, pw = Math.min(330, s.w - 2 * pad), ph = 58;
+    const x = leading ? s.x + pad : s.x + s.w - pad - cw, px = leading ? s.x + pad : s.x + s.w - pad - pw;
+    const cardBg = app === 'google' ? '#0b6e4f' : app === 'waze' ? '#f2f2f2' : (day ? '#ffffff' : '#20262e');
+    const cardFg = app === 'waze' ? '#111' : (app === 'google' || !day ? '#fff' : '#111');
+    ctx.shadowColor = 'rgba(0,0,0,.35)'; ctx.shadowBlur = 12;
+    ctx.fillStyle = cardBg; roundRect(ctx, x, s.y + pad, cw, chh, 18); ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = cardFg; ctx.font = '700 40px system-ui, sans-serif'; ctx.textAlign = 'left';
+    ctx.fillText('↱', x + 18, s.y + pad + 56);
+    ctx.fillText('350 m', x + 70, s.y + pad + 54);
+    ctx.font = '500 26px system-ui, sans-serif'; ctx.fillText('Leopoldstraße', x + 18, s.y + pad + 100);
+    ctx.shadowBlur = 12;
+    ctx.fillStyle = day ? '#ffffff' : '#20262e'; roundRect(ctx, px, s.y + s.h - pad - ph, pw, ph, ph / 2); ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = day ? '#111' : '#fff'; ctx.font = '700 26px system-ui, sans-serif';
+    ctx.fillText('14:52', px + 22, s.y + s.h - pad - 20);
+    ctx.fillStyle = '#30b050'; ctx.fillText('18 min', px + 112, s.y + s.h - pad - 20);
+    ctx.fillStyle = day ? '#555' : '#bbb'; ctx.fillText('12 km', px + 212, s.y + s.h - pad - 20);
+  }
+  ctx.restore();
+}
+
+/* Robert's own turn card (drawn by the render over the native map, not in FullView) */
+function drawWocCard(ctx, x0, y0, w, h) {
+  if (!maps || maps.turnCard === 'off') return;
+  const nav = $('v_phone').checked || maps.example;
+  if (!nav) return;
+  const k = maps.cardSize / 100, cw = 300 * k, ch = 96 * k;
+  const x = x0 + (w - cw) / 2, y = maps.turnCard === 'top' ? y0 + 14 : y0 + h * 0.66 + 40;
+  ctx.save();
+  ctx.fillStyle = 'rgba(14,18,24,.88)'; roundRect(ctx, x, y, cw, ch, 14 * k); ctx.fill();
+  ctx.fillStyle = '#fff'; ctx.font = '700 ' + Math.round(32 * k) + 'px system-ui, sans-serif'; ctx.textAlign = 'left';
+  ctx.fillText('↱ 350 m', x + 16 * k, y + 40 * k);
+  ctx.font = '500 ' + Math.round(20 * k) + 'px system-ui, sans-serif'; ctx.fillStyle = '#c8d2de';
+  ctx.fillText((maps.example && !$('v_phone').checked ? 'Beispielstraße' : 'Leopoldstraße') + ' · 14:52 · 18 min', x + 16 * k, y + 74 * k);
+  ctx.restore();
+}
+
+/* ---------------- WebGL: die Karte mit dem Masken-Shader des Autos ---------------- */
+const glCv = document.createElement('canvas'); glCv.width = 1920; glCv.height = 720;
+const gl = glCv.getContext('webgl', { premultipliedAlpha: false, preserveDrawingBuffer: true, antialias: false });
+let progMap = null, mapTex = null;
+function compile(type, src) {
+  const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) { const e = gl.getShaderInfoLog(s); gl.deleteShader(s); throw new Error(e); }
+  return s;
+}
+function program(fsSrc) {
+  const p = gl.createProgram();
+  gl.attachShader(p, compile(gl.VERTEX_SHADER, 'attribute vec2 a_pos; void main() { gl_Position = vec4(a_pos, 0.0, 1.0); }'));
+  gl.attachShader(p, compile(gl.FRAGMENT_SHADER, fsSrc));
+  gl.bindAttribLocation(p, 0, 'a_pos'); gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+  p.u = {}; const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+  for (let i = 0; i < n; i++) { const a = gl.getActiveUniform(p, i); p.u[a.name] = gl.getUniformLocation(p, a.name); }
+  return p;
+}
+/* The car's atlas shader's mask block (helpers + "float ma" .. discard), here over the phone's RGB picture */
+function buildMapShader(atlasSrc) {
+  const helpers = atlasSrc.slice(atlasSrc.indexOf('varying vec2 v_uv;') + 'varying vec2 v_uv;'.length, atlasSrc.indexOf('void main() {'));
+  const a = atlasSrc.indexOf('    float ma = 1.0;');
+  const d = atlasSrc.indexOf('if (ma <= 0.002) discard;', a);
+  const close = atlasSrc.indexOf('}', d);
+  if (a < 0 || d < 0 || close < 0) throw new Error('Masken-Block im Shader nicht gefunden');
+  return 'precision highp float;\n' +
+    'uniform sampler2D u_map; uniform float u_opacity; uniform vec4 u_mask; uniform vec2 u_mask_sz;\n' +
+    'uniform vec4 u_cut0; uniform vec4 u_cut1; uniform vec4 u_cut2; uniform vec4 u_cut3; uniform vec4 u_cut4; uniform vec4 u_cut5; uniform float u_cut_soft;\n' +
+    'uniform vec4 u_rect;\nvec2 v_uv;\n' + helpers + '\nvoid main() {\n' +
+    '  vec2 world = vec2(gl_FragCoord.x, 720.0 - gl_FragCoord.y);\n' +
+    '  v_uv = (world - u_rect.xy) / u_rect.zw;\n' +
+    '  if (v_uv.x < 0.0 || v_uv.y < 0.0 || v_uv.x > 1.0 || v_uv.y > 1.0) discard;\n' +
+    '  vec3 rgb = texture2D(u_map, v_uv).rgb;\n' + atlasSrc.slice(a, close + 1) + '\n' +
+    '  gl_FragColor = vec4(clamp(rgb, 0.0, 1.0), u_opacity * ma);\n}';
+}
+async function initGL() {
+  const el = $('shaderState');
+  try {
+    const shaders = await (await fetch('/shaders')).json();
+    const errs = [];
+    ['kMaskAtlasFragmentShader', 'kMaskBlockFragmentShader'].forEach((n) => { try { compile(gl.FRAGMENT_SHADER, shaders[n]); } catch (e) { errs.push(n + ': ' + e.message); } });
+    progMap = program(buildMapShader(shaders.kMaskAtlasFragmentShader));
+    const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+    mapTex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, mapTex);
+    [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER].forEach((p) => gl.texParameteri(gl.TEXTURE_2D, p, gl.LINEAR));
+    [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T].forEach((p) => gl.texParameteri(gl.TEXTURE_2D, p, gl.CLAMP_TO_EDGE));
+    el.textContent = errs.length ? 'Shader-Fehler' : 'Fahrzeug-Shader kompiliert ✓';
+    el.className = 'pill ' + (errs.length ? 'bad' : 'ok'); el.title = errs.join('\n');
+    if (errs.length) log(errs.join('\n'));
+  } catch (e) { el.textContent = 'Shader-Fehler'; el.className = 'pill bad'; el.title = e.message; log('Shader: ' + e.message); }
+  dirty = true;
+}
+function parseCuts(text) {
+  const n = String(text || '').trim().split(/\s+/).map(Number).filter((v) => Number.isFinite(v));
+  const out = []; for (let i = 0; i + 3 < n.length && out.length < 6; i += 4) out.push(n.slice(i, i + 4));
+  return out;
+}
+/* the masked map into glCv (1920x720), rect in panel pixels */
+function drawMaskedMap(rect, maskMode, feather, cuts, cutSoft) {
+  gl.viewport(0, 0, 1920, 720); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+  if (!progMap) return false;
+  gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+  gl.useProgram(progMap);
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, mapTex);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, phoneCv);
+  const u = progMap.u;
+  gl.uniform1i(u.u_map, 0); gl.uniform1f(u.u_opacity, 1);
+  gl.uniform4f(u.u_rect, rect.x, rect.y, rect.w, rect.h);
+  gl.uniform4f(u.u_mask, maskMode, feather, rect.x, rect.y); gl.uniform2f(u.u_mask_sz, rect.w, rect.h);
+  for (let i = 0; i < 6; i++) {
+    const c = cuts[i], loc = u['u_cut' + i];
+    if (loc) gl.uniform4f(loc, c ? c[0] : 0, c ? c[1] : 0, c ? c[0] + c[2] : 0, c ? c[1] + c[3] : 0);
+  }
+  if (u.u_cut_soft) gl.uniform1f(u.u_cut_soft, cutSoft);
+  gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  return true;
+}
+
+/* ---------------- Kombi ---------------- */
+function drawDials(ctx) {
+  const t = telemetry, spd = Math.max(0, t.speedKmh || 0), rpm = Math.max(0, t.rpm || 0);
+  ctx.save(); ctx.lineCap = 'round';
+  const dial = (pts, labels, ratio, left, redFrom) => {
+    ctx.strokeStyle = 'rgba(29,78,216,.7)'; ctx.lineWidth = 8; ctx.beginPath(); pts.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))); ctx.stroke();
+    ctx.strokeStyle = 'rgba(236,244,255,.94)'; ctx.lineWidth = 3.5; ctx.beginPath(); pts.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))); ctx.stroke();
+    if (typeof redFrom === 'number') { ctx.strokeStyle = 'rgba(239,68,68,.92)'; ctx.lineWidth = 5; ctx.beginPath(); pts.slice(redFrom).forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))); ctx.stroke(); }
+    ctx.fillStyle = '#f2f6fc'; ctx.font = '700 23px system-ui, sans-serif'; ctx.textAlign = 'center';
+    labels.forEach(([x, y, s]) => ctx.fillText(s, x, y));
+    const r = Math.max(0, Math.min(1, ratio)), i = Math.min(pts.length - 2, Math.floor(r * (pts.length - 1))), f = r * (pts.length - 1) - i;
+    const tx = pts[i][0] + (pts[i + 1][0] - pts[i][0]) * f, ty = pts[i][1] + (pts[i + 1][1] - pts[i][1]) * f;
+    ctx.strokeStyle = '#ef4444'; ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(left ? tx - 86 : tx + 86, ty + 24); ctx.stroke();
+  };
+  dial([[716, 70], [395, 96], [202, 224], [142, 360], [188, 502], [296, 594], [696, 608]].reverse(),
+    [[220, 515, '30'], [188, 415, '60'], [216, 305, '90'], [308, 200, '150'], [465, 138, '210'], [665, 118, '330']], spd / 330, true);
+  dial([[1204, 70], [1525, 96], [1718, 224], [1778, 360], [1732, 502], [1624, 594], [1224, 608]].reverse(),
+    [[1705, 515, '1'], [1732, 415, '2'], [1704, 305, '3'], [1612, 200, '4'], [1455, 138, '6'], [1255, 118, '7']], rpm / 7000, false, 5);
+  const g = ctx.createLinearGradient(0, 628, 0, 720); g.addColorStop(0, 'rgba(6,10,16,.6)'); g.addColorStop(.3, 'rgba(6,10,16,.96)'); g.addColorStop(1, '#04070c');
+  ctx.fillStyle = g; ctx.fillRect(0, 628, 1920, 92);
+  ctx.fillStyle = '#e8eff9'; ctx.font = '600 28px system-ui, sans-serif'; ctx.textAlign = 'left';
+  ctx.fillText('410 km', 186, 694);
+  const now = new Date(); ctx.fillText(String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0'), 362, 694);
+  ctx.textAlign = 'right'; ctx.fillStyle = t.program === 'S' ? '#f87171' : '#b7c7dc'; ctx.font = '700 22px system-ui, sans-serif';
+  ctx.fillText(t.program === 'S' ? 'SPORT' : 'COMFORT', 1384, 696);
+  ctx.textAlign = 'left'; ctx.fillStyle = '#f4f7fc'; ctx.font = '700 40px system-ui, sans-serif';
+  ctx.fillText(t.program === 'S' || t.program === 'M' ? t.program + Math.round(t.gear || 1) : (t.stage || 'D'), 1402, 694);
+  ctx.fillStyle = '#e8eff9'; ctx.font = '600 28px system-ui, sans-serif'; ctx.fillText('+4,5 °C', 1546, 694);
+  ctx.restore();
+}
+function drawLayers(ctx, target) {
+  const list = Array.from(layers.values()).filter((l) => l.target === target && l.visible && l.kind !== 'effect')
+    .sort((a, b) => (a.z - b.z) || (a.ref - b.ref));
+  list.forEach((l) => { const c = layerCanvases.get(l.key); if (c) ctx.drawImage(c, 0, 0, l.iw, l.ih, l.x, l.y, l.w, l.h); });
+  return list.length;
+}
+function renderPanel() {
+  const ctx = panelCtx, hosted = !!(host && host.shown);
+  const showCluster = !maps || maps.showOn === 'cluster' || maps.showOn === 'both';
+  drawPhoneFrame(phoneCtx, 1632, 720, hosted);
+  ctx.fillStyle = '#04070d'; ctx.fillRect(0, 0, 1920, 720);
+  let mapDesc = 'keine Karte';
+  if (showCluster && $('v_phone').checked !== null) {
+    if (hosted) {
+      const cuts = parseCuts(host.mask_cuts);
+      if (drawMaskedMap(host, host.mask_mode || 0, host.mask_feather || 52, cuts, host.mask_cut_soft || 12)) ctx.drawImage(glCv, 0, 0);
+      mapDesc = 'FullView ' + host.w + '×' + host.h + ' · Maske ' + (host.mask_mode || 0) + ' · ' + cuts.length + ' Ausschnitte';
+    } else {
+      // native map slot: the centred 1088x480 area, the phone's frame scaled in, no mask
+      const r = { x: 416, y: 120, w: 1088, h: 480 };
+      ctx.drawImage(phoneCv, 0, 0, 1632, 720, r.x, r.y, r.w, r.h);
+      drawWocCard(ctx, r.x, r.y, r.w, r.h);
+      mapDesc = 'Kartenfeld 1088×480 (ohne FullView)';
+    }
+  }
+  if ($('v_dials').checked) drawDials(ctx);
+  const n = drawLayers(ctx, 'panel');
+  if ($('v_guides').checked) drawGuides(ctx, hosted);
+  $('panelMeta').textContent = n + ' LiveCockpit-Ebenen · ' + mapDesc;
+  $('hostState').textContent = 'Karte: ' + (hosted ? 'FullView' : 'Kartenfeld');
+  $('phoneMeta').textContent = hosted ? 'mit ETA (FullView) · sicherer Bereich ' + safe : 'nur Karte';
+}
+function drawGuides(ctx, hosted) {
+  ctx.save(); ctx.lineWidth = 2; ctx.font = '14px ui-monospace, monospace';
+  if (hosted) {
+    ctx.setLineDash([8, 6]); ctx.strokeStyle = '#60a5fa'; ctx.strokeRect(host.x, host.y, host.w, host.h);
+    ctx.fillStyle = '#60a5fa'; ctx.fillText('Karte ' + host.w + '×' + host.h + '+' + host.x + '+' + host.y, host.x + 6, host.y + 18);
+    const s = safeRect(), kx = host.w / 1632, ky = host.h / 720;
+    ctx.strokeStyle = '#3ecf8e'; ctx.strokeRect(host.x + s.x * kx, host.y + s.y * ky, s.w * kx, s.h * ky);
+    ctx.fillStyle = '#3ecf8e'; ctx.fillText('sicherer Bereich ' + safe, host.x + s.x * kx + 6, host.y + s.y * ky + 18);
+    ctx.setLineDash([3, 3]); ctx.strokeStyle = '#f5b942'; ctx.fillStyle = '#f5b942';
+    parseCuts(host.mask_cuts).forEach((c, i) => { ctx.strokeRect(c[0], c[1], c[2], c[3]); ctx.fillText('A' + (i + 1), c[0] + 3, c[1] + 14); });
+  }
+  ctx.setLineDash([3, 2]); ctx.strokeStyle = 'rgba(56,199,255,.7)';
+  layers.forEach((l) => { if (l.visible && l.target === 'panel') ctx.strokeRect(l.x, l.y, l.w, l.h); });
+  ctx.restore();
+}
+function renderHud() {
+  const ctx = hudCtx;
+  const g = ctx.createLinearGradient(0, 0, 0, 480); g.addColorStop(0, '#0c1626'); g.addColorStop(.5, '#141920'); g.addColorStop(1, '#080b0f');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, 800, 480);
+  ctx.strokeStyle = 'rgba(200,215,235,.22)'; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(400, 235); ctx.lineTo(130, 480); ctx.moveTo(400, 235); ctx.lineTo(670, 480); ctx.stroke();
+  const showHud = maps && (maps.showOn === 'hud' || maps.showOn === 'both');
+  if (showHud) {
+    const w = Math.round(800 * maps.hudSize / 100) & ~3, h = Math.round(w * 720 / 1632) & ~3;
+    const x = (800 - w) / 2 + maps.hudX, y = (480 - h) / 2 + maps.hudY;
+    ctx.save(); roundRect(ctx, x, y, w, h, Math.max(6, h / 12)); ctx.clip();
+    ctx.globalAlpha = .92; ctx.drawImage(phoneCv, x, y, w, h); ctx.restore();
+  }
+  const n = drawLayers(ctx, 'hud');
+  $('hudMeta').textContent = n + ' Ebenen' + (showHud ? ' · Karte ' + maps.hudSize + ' %' : '');
+}
+function loop() {
+  if (dirty) { dirty = false; renderPanel(); renderHud(); }
+  requestAnimationFrame(loop);
+}
+setInterval(() => { dirty = true; }, 1000);   // clock, example timeout
+
+async function fetchPx(m) {
+  const r = await fetch('/px?key=' + encodeURIComponent(m.key) + '&x=' + m.x + '&y=' + m.y + '&w=' + m.w + '&h=' + m.h);
+  if (!r.ok) return;
+  const buf = new Uint8ClampedArray(await r.arrayBuffer());
+  let c = layerCanvases.get(m.key);
+  if (!c || c.width !== m.iw || c.height !== m.ih) { c = document.createElement('canvas'); c.width = m.iw; c.height = m.ih; layerCanvases.set(m.key, c); }
+  c.getContext('2d').putImageData(new ImageData(buf, m.w, m.h), m.x, m.y);
+  dirty = true;
+}
+
+/* ---------------- Ereignisse vom Server ---------------- */
+function connect() {
+  const es = new EventSource('/events');
+  es.onopen = () => { $('conn').textContent = 'verbunden'; $('conn').className = 'pill ok'; };
+  es.onerror = () => { $('conn').textContent = 'getrennt, neuer Versuch…'; $('conn').className = 'pill bad'; };
+  es.onmessage = (ev) => {
+    const m = JSON.parse(ev.data);
+    if (m.t === 'scene') { layers = new Map((m.layers || []).map((l) => [l.key, l])); dirty = true; }
+    else if (m.t === 'px') fetchPx(m);
+    else if (m.t === 'host') { host = m.host; dirty = true; renderMaps(); }
+    else if (m.t === 'maps') { maps = m.maps; renderMaps(); dirty = true; }
+    else if (m.t === 'safe') { safe = m.value; $('safeVal').textContent = safe; dirty = true; }
+    else if (m.t === 'settings') renderSettings(m);
+    else if (m.t === 'hmi') IDrive.onHmi(m);
+    else if (m.t === 'telemetry') { telemetry = Object.assign(telemetry, m.v || {}); dirty = true; }
+    else if (m.t === 'status') log('[Status] ' + m.s);
+    else if (m.t === 'log') log((m.level && m.level !== 'info' ? m.level.toUpperCase() + ' ' : '') + m.text);
+  };
+}
+
+buildDrive();
+IDrive.mount($('cid'), {
+  phoneOn: () => $('v_phone').checked,
+  setPhone: (on) => { $('v_phone').checked = on; dirty = true; },
+});
+document.querySelectorAll('.ctl [data-k]').forEach((b) => b.addEventListener('click', () => {
+  const k = b.dataset.k;
+  if (k === 'menu') IDrive.menu(); else if (k === 'back') IDrive.back(); else if (k === 'press') IDrive.press(); else IDrive.turn(k === 'up' ? -1 : 1);
+  $('cid').focus();
+}));
+$('v_phone').addEventListener('change', () => IDrive.refresh());
+initGL();
+connect();
+loop();
+</script>
+</body>
+</html>
