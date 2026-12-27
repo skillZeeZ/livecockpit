@@ -214,7 +214,7 @@ function createBackgroundRuntime(bg) {
                 settings: settings.values,
                 gate: gate.status(),
                 cpSafe: cpSafe.status(),
-                centerMap: { mode: renderer.centerMirror.mode, status: renderer.centerMirror.status },
+                centerMap: { mode: renderer.centerMirror.mode, chosen: renderer.centerMirror.chosen, status: renderer.centerMirror.status },
                 renderer: { ready: renderer.ready, connected: renderer.connected, refused: renderer.refused, slotStatus: renderer.slotStatus, summary: pick },
                 uds: (hub.uds && hub.uds.stats) || null,
                 speed: hub.speedStats ? hub.speedStats.stats() : null,
@@ -628,13 +628,11 @@ mgu.run({
 
         let lastCenterKey = '';
         function syncCenterMapStatus(force) {
-            const cm = renderer.centerMirror;
-            const st = cm.status || {};
-            const how = cm.shown && st.fps ? ' (' + st.fps + ' fps)' : '';
-            const key = cm.text() + how + '|' + getLanguage();
-            if (!force && key === lastCenterKey) return;
-            lastCenterKey = key;
-            setTwoRow('CENTER_MAP_STATUS', tr('Satellite map from the centre screen'), tr(cm.text()) + how);
+            const d = renderer.centerMirror.describe();
+            const line = (d.last ? tr('Last with CarPlay in front') + ': ' + tr(d.last) : tr(d.text)) + (d.fps ? ' (' + d.fps + ' fps)' : '');
+            if (!force && line === lastCenterKey) return;
+            lastCenterKey = line;
+            setTwoRow('CENTER_MAP_STATUS', tr('Satellite map from the centre screen'), line);
         }
 
         const LOG_STATE_TEXT = {

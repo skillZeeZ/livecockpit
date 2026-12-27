@@ -487,6 +487,7 @@ class ClusterRender extends EventEmitter {
                 if (o[k] !== undefined) m[k] = o[k];
             });
             if (o.pan_blocks !== undefined) m.pan_blocks = flag(o.pan_blocks);
+            if (o.always_packed !== undefined) m.always_packed = flag(o.always_packed);   /* LiveCockpit: upstream's client leaves it out */
         } else if (l.kind === 'image') {
             m.iw = o.iw;
             m.ih = o.ih;

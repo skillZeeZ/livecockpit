@@ -116,6 +116,7 @@ test('every reason has a menu text, in German too', () => {
     src.slice(src.indexOf('function gate('), src.indexOf('class Satellite')).replace(/return '([a-z_]+)'/g, (m, r) => { used.add(r); return m; });
     src.replace(/why = '([a-z_]+)'/g, (m, r) => { used.add(r); return m; });
     src.replace(/\? '([a-z_]+)' : '([a-z_]+)'; }/g, (m, a, b) => { used.add(a); used.add(b); return m; });
+    ['Last with CarPlay in front'].forEach((x) => assert.ok(de[x], x));
     ['camera', 'grabber', 'refused', 'looking', 'not_satellite', 'starting', 'old_renderer'].forEach((r) => assert.ok(used.has(r), r));
     used.forEach((r) => assert.ok(REASON_TEXT[r], 'no text for ' + r));
     Object.keys(REASON_TEXT).forEach((r) => assert.ok(de[REASON_TEXT[r]], 'no German for ' + REASON_TEXT[r]));
@@ -146,12 +147,19 @@ test('request: written once a second, read back by the service, gone when off', 
 
     link.request({ mode: 'on' }, now);
     link.poll(1000);
-    assert.strictEqual(link.text(), REASON_TEXT.absent);
-    fs.writeFileSync(link.statusPath, JSON.stringify({ state: 'shown', reason: '' }));
-    link.poll(1600);
+    assert.strictEqual(link.describe().text, REASON_TEXT.absent);
+    const says = (st, at) => { fs.writeFileSync(link.statusPath, JSON.stringify(st)); link.poll(at); const d = link.describe(); return [d.text, d.last, d.fps]; };
+    assert.deepStrictEqual(says({ state: 'shown', reason: '', fps: 11.8 }, 1600), ['Shown in the cluster', '', 11.8]);
     assert.ok(link.shown);
-    assert.strictEqual(link.text(), 'Shown in the cluster');
-    link.clear();
+    // the menu is open, so CarPlay is not in front: how it went before that
+    assert.deepStrictEqual(says({ state: 'waiting', reason: 'no_carplay', last: 'shown', last_fps: 12 }, 2200), [REASON_TEXT.no_carplay, 'Shown in the cluster', 12]);
+    assert.deepStrictEqual(says({ state: 'waiting', reason: 'no_carplay', last: 'grabber', last_fps: 12 }, 2800), [REASON_TEXT.no_carplay, REASON_TEXT.grabber, 0]);
+    assert.deepStrictEqual(says({ state: 'waiting', reason: 'no_carplay', last: '' }, 3400), [REASON_TEXT.no_carplay, '', 0]);
+    link.request({ mode: 'on', possible: false }, now);
+    assert.ok(!fs.existsSync(f), 'no place for it: not asked');
+    assert.strictEqual(link.describe().text, REASON_TEXT.idle, 'chosen, so not "Off"');
+    link.request({ mode: 'off' }, now);
+    assert.strictEqual(link.describe().text, 'Off');
 });
 
 test('LiveCockpit: asks only with its map layout up, and takes the covered phone map as shown', () => {
@@ -184,7 +192,20 @@ test('LiveCockpit: asks only with its map layout up, and takes the covered phone
     assert.strictEqual(render({ mapHostMode: 'native' }), null, 'no place for it with the stock map');
     assert.strictEqual(render({ enabled: false }), null);
 
+    // the two services' files are never written at the same moment: the speed digits (Auto) must not blink
+    const auto = { clusterSpeedOverlay: 'auto' };
+    const digits = () => { render(auto); return r.lastSummary.showClusterSpeed; };
+    r.cr.emit('host', 'map', { into: 'panel' });
+    r.cr.emit('hosting', 'map', { state: 'live' });
+    assert.strictEqual(digits(), true);
     woc('starting', 'under an alert on the cluster');
+    assert.strictEqual(digits(), true, 'covered, our own status not written yet');
+    fs.writeFileSync(f('status'), JSON.stringify({ state: 'shown', reason: '' }));
+    for (let i = 0; i < 10; i++) assert.strictEqual(digits(), true);
+    fs.writeFileSync(f('status'), JSON.stringify({ state: 'waiting', reason: 'camera' }));
+    assert.strictEqual(digits(), true, 'ours gone, the phone map not written as shown yet');
+    for (let i = 0; i < 5; i++) digits();
+    assert.strictEqual(digits(), false, "a real alert of BMW's");
     fs.writeFileSync(f('status'), JSON.stringify({ state: 'shown', reason: '' }));
     for (let i = 0; i < 30; i++) render();
     assert.strictEqual(r.phoneLive, true, 'the layout stays while the centre picture covers the phone map');
@@ -225,10 +246,10 @@ function rig(over) {
     r.want = { mode: 'auto' };
     r.m = new M.CenterMirror(Object.assign({ cr: r.cr, ivi: r.ivi, grab: r.grab, requestFile: r.req, runDir: r.dir, wocStatus: r.woc,
         tcpTables: [r.table], now: () => r.t, log: (x) => r.logs.push(x) }, over));
-    // sat: a picture full of detail; otherwise a plain one
+    // sat: a picture full of detail with plain cards on the left; otherwise a plain one
     const frame = (sat) => {
         const b = Buffer.from(new ArrayBuffer(1920 * 720 * 4)), px = new Uint32Array(b.buffer);
-        for (let i = 0; i < px.length; i++) px[i] = sat ? ((i * 2654435761) >>> 8) & 0x3f3f3f : 0x808080;
+        for (let i = 0; i < px.length; i++) px[i] = sat && i % 1920 > 780 ? ((i * 2654435761) >>> 8) & 0x3f3f3f : 0x808080;
         return b;
     };
     r.pics = { sat: frame(true), map: frame(false) };
@@ -255,6 +276,7 @@ test('auto: looks once a second, shows from the second satellite picture on, bac
     assert.deepStrictEqual(r.grab.starts, [1]);
     r.frame('map');
     assert.strictEqual(r.m.why, 'not_satellite');
+    r.want = { mode: 'auto', dx: -800, dy: 50 };      // judged where it always is, not where the driver moved the piece to
     r.frame('sat');
     assert.strictEqual(r.ops('video').length, 0);
     r.frame('sat');
@@ -295,7 +317,8 @@ test('on: any CarPlay picture, away with the camera, the reverse gear, the phone
     r.want = { mode: 'on' }; show();
     r.port(false); r.tick(); away('no_carplay');
     r.port(true); show();
-    r.want = { mode: 'on', front: false }; r.tick(); away('no_carplay');
+    r.want = { mode: 'on', front: false }; r.tick(); away('no_carplay'); r.tick();
+    assert.strictEqual(r.m.ref, 0, 'the menu that turns the HUD map on is open: its place is free');
     r.port(false); r.tick(); r.port(true); r.tick();
     assert.notStrictEqual(r.m.why, 'no_carplay', 'the phone picture back after it was gone: CarPlay has the screen again');
     r.want = { mode: 'on' }; show();
@@ -333,13 +356,23 @@ test('grabber fails: longer and longer pauses, given up after five, new try when
         fail();
         r.tick(2000);
         assert.strictEqual(r.grab.starts.length, i + 1, 'waits');
-        r.tick(61000);
+        r.tick(30000);
     }
     assert.strictEqual(r.grab.starts.length, 5);
     assert.strictEqual(r.m.why, 'grabber');
+    r.want = { mode: 'on', front: false }; r.tick();
+    assert.deepStrictEqual([r.m.status().reason, r.m.status().last], ['no_carplay', 'grabber'], 'the menu can still tell');
+    r.want = { mode: 'on' }; r.tick(300000);
+    assert.strictEqual(r.grab.starts.length, 6, 'one more try every five minutes');
+    fail(); r.tick(30000);
+    assert.strictEqual(r.grab.starts.length, 6);
     r.want = null; r.tick(4000);
     r.want = { mode: 'on' }; r.tick();
-    assert.strictEqual(r.grab.starts.length, 6);
+    assert.strictEqual(r.grab.starts.length, 7);
+    fail(); r.tick(4000); fail(); r.tick(7000);
+    assert.strictEqual(r.m.failures, 2);
+    for (let i = 0; i < 70; i++) r.frame('map');
+    assert.strictEqual(r.m.failures, 0, 'half a minute of pictures: forgotten');
 });
 
 // ---- the real client against a stand-in cluster-render ----
@@ -384,7 +417,7 @@ test('cluster-render client: the hello says whether a hosted video can be in fro
     const l = got.find((m) => m.op === 'layer');
     await until(() => got.some((m) => m.op === 'picture'), 'picture');
     assert.ok(got.find((m) => m.op === 'picture').bytes >= 1088 * 360 * 3 / 2);
-    assert.deepStrictEqual([l.kind, l.target, l.hosted, l.z, l.vw, l.vh], ['video', 'panel', 'map', 1, 1088, 360]);
+    assert.deepStrictEqual([l.kind, l.target, l.hosted, l.z, l.vw, l.vh, l.always_packed, l.pan_blocks], ['video', 'panel', 'map', 1, 1088, 360, 1, 1]);
     r.m.stop();
     srv.close();
 });
@@ -512,6 +545,7 @@ if (process.platform !== 'win32') {
             return why;
         };
         assert.strictEqual(await run(fake('process.exit(3)')), 'ended with 3');
+        assert.strictEqual(await run(fake('process.stderr.write("one\\nno screen\\n",()=>process.exit(1))')), 'ended with 1 (no screen)');
         assert.ok(/cannot start/.test(await run(path.join(tmp, 'missing'))));
         assert.strictEqual(await run(fake('process.on("SIGTERM",()=>process.exit(0));setInterval(()=>{},1000)'), 9000), 'no picture');
     });
@@ -535,7 +569,7 @@ test('package: the service and its files are in component.json, the unit starts 
     const unit = fs.readFileSync(path.join(ROOT, 'tools', 'cockpit-fullview', 'units', c.units[0].name), 'utf8');
     const exec = /^ExecStart=\/usr\/bin\/node \/var\/opt\/cockpit-fullview\/current\/(\S+)$/m.exec(unit);
     assert.ok(exec && have.indexOf(exec[1]) >= 0);
-    assert.ok(/^LimitCORE=1$/m.test(unit) && /^User=hmi_5000$/m.test(unit));
+    assert.ok(/^LimitCORE=1$/m.test(unit) && /^StandardOutput=journal$/m.test(unit) && /^User=hmi_5000$/m.test(unit));
     assert.ok(unit.indexOf('RuntimeDirectory=' + path.posix.basename('/run/cockpit-fullview-center')) > 0);
     const app = JSON.parse(fs.readFileSync(path.join(ROOT, 'apps', 'livecockpit', 'app.json'), 'utf8'));
     assert.strictEqual(app.settings.find((s) => s.key === 'centerMap').default, 'off');

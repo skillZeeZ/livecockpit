@@ -37,7 +37,8 @@ const LOOK_MS = 500;
 const SAT_ON = 0.25, SAT_OFF = 0.40, SAT_NEVER = 0.60;   /* share of flat blocks (center_picture.js look()) */
 const DROP_LAYER_MS = 5000;      /* hidden this long: the layer goes, a video place on the display is free again */
 const FIRST_FRAME_MS = 6000, FRAME_GAP_MS = 4000;
-const MAX_FAILURES = 5;
+const MAX_FAILURES = 5, GIVEN_UP_MS = 300000;   /* that many in a row: from then on a try every five minutes */
+const GOOD_MS = 30000;           /* pictures for this long: earlier failures are forgotten */
 const REFUSED_RETRY_MS = 30000;
 
 /* ---- the conditions ------------------------------------------------------------------------------------------- */
@@ -124,14 +125,14 @@ class Grabber extends EventEmitter {
         this.stop();
         const run = { fps: fps, fifo: path.join(this.o.dir, 'screen-' + process.pid + '-' + (++this.serial) + '.fifo'), fd: -1,
             buf: null, got: 0, frames: 0, child: null, exited: true, stopped: false, reading: false, poke: 0,
-            since: Date.now(), last: Date.now(), timer: null };
+            since: Date.now(), last: Date.now(), timer: null, said: '' };
         this.run = run;
         try {
             run.buf = Buffer.from(new ArrayBuffer(w * h * 4));
             childProcess.execFileSync('mkfifo', ['-m', '600', run.fifo], { stdio: 'ignore', timeout: 3000 });
             run.fd = fs.openSync(run.fifo, 'r+');
             run.child = childProcess.spawn(this.o.grabber, ['--screen=center', '--geometry=' + w + 'x' + h, '--fps=' + fps,
-                '--num-frames=0', '--pipeline=rgb,file', run.fifo], { stdio: 'ignore',
+                '--num-frames=0', '--pipeline=rgb,file', run.fifo], { stdio: ['ignore', 'ignore', 'pipe'],
                 env: Object.assign({}, process.env, { XDG_RUNTIME_DIR: this.o.waylandDir, WAYLAND_DISPLAY: 'wayland-0' }) });
             run.exited = false;
         } catch (e) {
@@ -141,11 +142,13 @@ class Grabber extends EventEmitter {
         const gone = (why) => {
             if (run.exited) return;
             run.exited = true;
-            this._end(run, why);
+            const said = run.said.trim().split('\n').pop();
+            this._end(run, why + (said ? ' (' + said + ')' : ''));
             this._close(run);
         };
+        run.child.stderr.on('data', (d) => { run.said = (run.said + d.toString('latin1').replace(/[^\x20-\x7e\n]/g, '')).slice(-200); });
         run.child.on('error', (e) => gone('cannot start: ' + e.message));
-        run.child.on('exit', (code, sig) => gone(sig ? 'ended by ' + sig : 'ended with ' + code));
+        run.child.on('close', (code, sig) => gone(sig ? 'ended by ' + sig : 'ended with ' + code));
         run.timer = setInterval(() => {
             const limit = run.frames ? Math.max(FRAME_GAP_MS, 3000 / run.fps) : FIRST_FRAME_MS;
             if (Date.now() - run.last > limit) this._end(run, run.frames ? 'no more pictures' : 'no picture');
@@ -235,9 +238,13 @@ class CenterMirror {
         this.failures = 0;
         this.nextStart = 0;
         this.lastGone = '';
+        this.goodSince = 0;
+        this.last = '';             /* how it went when CarPlay was last in front, for the menu: that is never in front of it */
+        this.lastFps = 0;
         this.lookAt = 0;
         this.look = null;
         this.atlas = null;
+        this.judged = null;
         this.shown = 0;
         this.convMs = 0;
         this.rate = { at: 0, n: 0, fps: 0 };
@@ -280,9 +287,9 @@ class CenterMirror {
         this.grab.on('gone', (why, frames, ms) => {
             this.failures = ms > 60000 ? 1 : this.failures + 1;
             this.lastGone = why;
-            this.nextStart = this.now() + Math.min(60000, 3000 * Math.pow(2, this.failures - 1));
+            this.nextStart = this.now() + (this.failures >= MAX_FAILURES ? GIVEN_UP_MS : 3000 * Math.pow(2, this.failures - 1));
             this.log('screen grabber ' + why + ' after ' + frames + ' pictures' +
-                (this.failures >= MAX_FAILURES ? '; not tried again until the setting is switched off and on' : ''));
+                (this.failures >= MAX_FAILURES ? '; next try in five minutes' : ''));
             this._hide();
             this.tick();
         });
@@ -313,6 +320,10 @@ class CenterMirror {
         const now = this.now();
         const before = this.request;
         this.request = readRequest(this.o.requestFile, now);
+        if (this.request && this.request.mode !== this.lastMode) {
+            this.lastMode = this.request.mode;
+            this.last = '';
+        }
         if (this.request && (!before || before.mode !== this.request.mode)) {
             this.failures = 0;
             this.nextStart = 0;
@@ -336,7 +347,7 @@ class CenterMirror {
         let why = gate({ request: this.request, ready: this.cr.ready === true && !this.quarantine,
             hostFront: this.cr.hostFront === true, host: this.host, port: this.port, ivi: this.ivi.state,
             camera: this.ivi.camera, hudMap: this.hudMap, inFront: !!this.request && (this.request.front || this.backInFront) });
-        if (!why && this.failures >= MAX_FAILURES) why = 'grabber';
+        if (!why && this.failures >= MAX_FAILURES && now < this.nextStart) why = 'grabber';
         if (!why && now - this.refusedAt < REFUSED_RETRY_MS) why = 'refused';
         const may = !why;
         if (!may) {
@@ -350,12 +361,17 @@ class CenterMirror {
             const fps = show ? this.o.showFps : PROBE_FPS;
             if (this.grab.fps !== fps && now >= this.nextStart) {
                 const s = this.screen();
+                this.goodSince = 0;
                 this.grab.start(fps, s.w, s.h);
             }
             if (show && !this.visible) why = 'starting';
             if (show && this.visible) why = '';
         }
-        if (this.ref && !this.visible && now - this.hiddenAt > (this.hudMap ? 0 : DROP_LAYER_MS)) this._dropLayer();
+        /* The map on the HUD is switched on in BMW's menu: our place is free by then, or it would be refused for good. */
+        const keep = why === 'hud_map' || why === 'no_carplay' ? 0 : DROP_LAYER_MS;
+        if (this.ref && !this.visible && now - this.hiddenAt >= keep) this._dropLayer();
+        if (['', 'not_satellite', 'grabber', 'refused'].indexOf(why) >= 0) this.last = why || 'shown';
+        if (!why && this.rate.fps) this.lastFps = this.rate.fps;
         if (why !== this.why) {
             this.why = why;
             this.log('centre picture: ' + (why || 'shown') + (why === 'camera' ? ' (surface 0x' + this.ivi.camera.toString(16) + ')' : '') +
@@ -370,17 +386,27 @@ class CenterMirror {
     }
 
     _frame(buf) {
+        if (!this.goodSince) this.goodSince = this.now();
+        else if (this.now() - this.goodSince > GOOD_MS) this.failures = 0;
         if (!this.request || !this.host) return;
         const t0 = process.hrtime();
         const s = this.screen();
         const p = pic.pieceFor(s.w, s.h, this.request.dx, this.request.dy);
         const size = p.w * p.h * 3 / 2;
         if (!this.atlas || this.atlas.length !== size) this.atlas = Buffer.alloc(size);
-        pic.toAtlas(new Uint32Array(buf.buffer, buf.byteOffset, buf.length >> 2), s.w, p, this.atlas);
+        const px = new Uint32Array(buf.buffer, buf.byteOffset, buf.length >> 2);
+        pic.toAtlas(px, s.w, p, this.atlas);
         const now = this.now();
         if (now - this.lookAt >= LOOK_MS - 50 || !this.look) {
             this.lookAt = now;
-            this.look = pic.look(this.atlas, p.w, p.h);
+            /* always the same part, whatever the driver moved the piece to: the phone's cards are plain drawings */
+            const j = pic.pieceFor(s.w, s.h, 0, 0);
+            let seen = this.atlas;
+            if (j.x !== p.x || j.y !== p.y) {
+                if (!this.judged || this.judged.length !== size) this.judged = Buffer.alloc(size);
+                seen = pic.toAtlas(px, s.w, j, this.judged);
+            }
+            this.look = pic.look(seen, j.w, j.h);
             const was = this.sat.on;
             if (this.sat.feed(this.look.flat) !== was) this.log(this.sat.on ? 'satellite picture' : 'no satellite picture any more');
         }
@@ -439,7 +465,7 @@ class CenterMirror {
     /* For LiveCockpit and the logs: no picture and no place in it, only how it goes. */
     status() {
         return { v: 1, state: !this.request ? 'off' : this.why ? 'waiting' : 'shown', reason: this.why,
-            mode: this.request ? this.request.mode : 'off', fps: this.rate.fps,
+            last: this.last, last_fps: this.lastFps, mode: this.request ? this.request.mode : 'off', fps: this.rate.fps,
             flat: this.look ? Math.round(this.look.flat * 100) : null, mean: this.look ? Math.round(this.look.mean) : null,
             conv_ms: Math.round(this.convMs * 10) / 10, screen: this.ivi.screen, compositor: this.ivi.state,
             camera: this.ivi.camera, port: this.port, refused: this.refused, grabber: this.lastGone, failures: this.failures };

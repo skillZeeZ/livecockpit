@@ -1365,6 +1365,7 @@ class OverlayRenderer {
         this.nativeZoomPath = o.nativeZoomPath || process.env.COCKPIT_NATIVE_ZOOM_PATH ||
             (fs.existsSync('/dev/shm') ? '/dev/shm/cockpit-native-zoom' : '/tmp/cockpit-native-zoom');
         this.nativeMapZoomPct = 140;
+        this._mapShownAt = -Infinity;
         this.centerMirror = o.centerMirror || new CenterMirrorLink();   // Google Maps' satellite view in the map's place
         this._writtenNativeZoom = null;
         this.mediaMarqueeActive = false;
@@ -1577,8 +1578,12 @@ class OverlayRenderer {
                 reason: st.reason ? String(st.reason) : '',
                 error: st.error ? String(st.error) : '',
             } : null;
-            // behind the centre screen's picture (center_mirror_link.js) the phone's map is there, only covered
-            const covered = Boolean(st && st.state === 'starting' && st.reason === 'under an alert on the cluster' && this.centerMirror.shown);
+            // Behind the centre screen's picture (center_mirror_link.js) the phone's map is there, only covered. The two
+            // services write their files on their own, up to a second apart: what was shown just now still counts.
+            const live = Boolean(st && st.state === 'showing') || this.centerMirror.shown;
+            if (live) this._mapShownAt = nowMs;
+            const covered = Boolean(st && st.state === 'starting' && st.reason === 'under an alert on the cluster' &&
+                this.centerMirror.mode !== 'off' && nowMs - this._mapShownAt < 2500);
             this.wazeShowing = Boolean(st && (st.state === 'showing' || covered) && (st.target === 'map' || st.target === 'panel'));
         } catch (e) {
             this.wazeStatus = null;
@@ -1953,7 +1958,8 @@ class OverlayRenderer {
         this._syncNativeMapZoom(s.nativeMapZoom);
         // only while our layout hosts the phone's map: without a host there is no place for the picture
         this.centerMirror.request({
-            mode: panelAllowed && this.hostModeActive !== 'native' && s.clusterMapDisable !== true ? s.centerMap : 'off',
+            mode: enabled ? s.centerMap : 'off',
+            possible: panelAllowed && this.hostModeActive !== 'native' && s.clusterMapDisable !== true,
             dx: s.centerMapX, dy: s.centerMapY, reverse: t.stage === 'R', front: !(hn && hn.screenOwner === 'NATIVE'),
         }, now);
         this.maskCutouts.poll(Date.now());

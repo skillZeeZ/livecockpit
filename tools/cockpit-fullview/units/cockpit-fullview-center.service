@@ -14,6 +14,10 @@ SupplementaryGroups=mgu_wayland video tm_oap_app
 RuntimeDirectory=cockpit-fullview-center
 # LiveCockpit reads status.json; the pipe with the picture is 0600
 RuntimeDirectoryMode=0755
+# one of node's worker threads waits for the picture at any time; the default is 4
+Environment=UV_THREADPOOL_SIZE=8
+# the head unit's default is null
+StandardOutput=journal
 ExecStart=/usr/bin/node /var/opt/cockpit-fullview/current/center_mirror.js
 Slice=standard.slice
 # behind CarPlay, the HMI and the phone's own cluster map whenever the processor is short
