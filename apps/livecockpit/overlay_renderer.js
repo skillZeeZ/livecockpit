@@ -345,6 +345,16 @@ const MEDIA_PROG_BAND_Y0 = 398;                           // remaining-time labe
 const MEDIA_PROG_BAND_Y1 = 458;                           // .. progress bar (440..452)
 
 /**
+ * Big number of the curved gauge while driving electrically: the same net kWh/100 km as the BMW page. The km/kWh
+ * value stops at 19 (5.3 kWh/100 km); it stays for mi/kWh and below 10 km/h, where there is no net value.
+ */
+function evHeadline(e, units) {
+    const calm = formatEvEff(e && e.evKmPerKwh, units);
+    const net = e && e.evKwh100;
+    return (typeof net === 'number' && isFinite(net) && calm.value !== '---' && calm.unit !== 'mi/kWh') ? formatEvKwh100(net, units) : calm;
+}
+
+/**
  * Efficiency values as the driver should read them: the tracker's 1 Hz display stage
  * (BMW-like) replaces the raw per-sample instant values, so every widget shows the
  * same calm number and render keys change at most once per second.
@@ -3557,7 +3567,7 @@ class OverlayRenderer {
         const e = eff || {};
         const f1 = (v) => (typeof v === 'number' && isFinite(v)) ? v.toFixed(1) : '-';
         return [type, profile.isEv ? 1 : 0, units.evEffUnit, f1(e.evKwh100),
-            profile.isEv && !(t.speedKmh >= 10) ? f1(t.hvKw) : '',
+            profile.isEv && (!(t.speedKmh >= 10) || f1(e.evKwh100) === '-') ? f1(t.hvKw) : '',
             f1(e.tripAvgEvKwh100), f1(e.refuelAvgEvKwh100)];
     }
 
@@ -3592,7 +3602,7 @@ class OverlayRenderer {
         let y = OEM_CARD_TOP;
         if (isEv) drawLightningBolt(cv, x0 + 20, y - 27, oem.accentRgba, 30);
         else oemIconDrop(cv, x0 + 14, y - 26);
-        if (isEv && !moving) {
+        if (isEv && (!moving || (!fin(e.evKwh100) && fin(t.hvKw)))) {      // kW until the first kWh/100 km value is there
             const w = putVal(fin(t.hvKw) ? t.hvKw.toFixed(1) : '---', xv, y, TXT, oem.accent);
             put(' kW', xv + w, y, UNIT, oem.accent);
         } else if (isEv) {
@@ -3671,9 +3681,9 @@ class OverlayRenderer {
         // hybrids and electric cars: the average pointer while driving electrically, and the electric km
         const evAvg100 = ref === 'refuel' && !(profile && profile.vehicleType === 'bev') ? e.refuelAvgEvKwh100 : e.tripAvgEvKwh100;
         const evAvg = fin(evAvg100) && evAvg100 > 0 ? 100 / evAvg100 : null;
-        const edriveKm = ref === 'refuel' ? e.refuelEdriveKm : e.tripEdriveKm;
+        const edriveKm = e.carTripEdriveKm;     // next to the car's own TRIP: the same trip
         const tt = Object.assign({}, t, { avgFuelL100: avg, avgEvKmPerKwh: evAvg, bcEdriveKm: fin(edriveKm) ? edriveKm : null });
-        const hero = isEvNow ? formatEvEff(dispEff.evKmPerKwh, units) : formatFuelEff(dispEff.fuelLPer100km, dispEff.isDfco, units);
+        const hero = isEvNow ? evHeadline(dispEff, units) : formatFuelEff(dispEff.fuelLPer100km, dispEff.isDfco, units);
         const isRegenNow = isEvNow
             ? Boolean((profile && profile.mode === 'ev_regen') || (fin(t.hvKw) && t.hvKw <= -0.5))
             : Boolean(dispEff.isDfco || (fin(t.hvKw) && t.hvKw <= -1.0));
@@ -3774,9 +3784,7 @@ class OverlayRenderer {
         let instNum = null;
         let instText = '---';
         if (isEv) {
-            const ef = formatEvEff(eff && eff.evKmPerKwh, units);
-            // recuperating: nothing is consumed (the tracker's km/kWh stops at 19, which read as 5.3 kWh/100 km)
-            instText = (isRegen && ef.value !== '---' && evMode !== 'mi_kwh') ? formatEvKwh100(0, units).value : ef.value;
+            instText = evHeadline(eff, units).value;
             const barEv = (eff && typeof eff.evBarKmPerKwh === 'number' && isFinite(eff.evBarKmPerKwh)) ? eff.evBarKmPerKwh : (eff && eff.evKmPerKwh);
             if (typeof barEv === 'number' && isFinite(barEv) && barEv > 0) {
                 if (evMode === 'kwh_100km') instNum = isRegen ? 0 : (100 / barEv);
@@ -3807,14 +3815,17 @@ class OverlayRenderer {
                 : (eff && typeof eff.tripAvgFuelL100 === 'number' && isFinite(eff.tripAvgFuelL100) && eff.tripAvgFuelL100 > 0
                     ? eff.tripAvgFuelL100 : null));
         if (isEv && typeof tel.avgEvKmPerKwh === 'number' && isFinite(tel.avgEvKmPerKwh) && tel.avgEvKmPerKwh > 0) {
-            if (evMode === 'kwh_100km') { avgNum = 100 / tel.avgEvKmPerKwh; avgText = avgNum.toFixed(1); }
-            else if (evMode === 'wh_mi') { avgNum = 1000 / (tel.avgEvKmPerKwh * 0.6213711922); avgText = String(Math.round(avgNum)); }
-            else { avgNum = tel.avgEvKmPerKwh * 0.6213711922; avgText = avgNum.toFixed(1); }
+            if (evMode === 'kwh_100km') avgNum = 100 / tel.avgEvKmPerKwh;
+            else if (evMode === 'wh_mi') avgNum = 1000 / (tel.avgEvKmPerKwh * 0.6213711922);
+            else avgNum = tel.avgEvKmPerKwh * 0.6213711922;
+            avgText = formatEvKwh100(100 / tel.avgEvKmPerKwh, units).value;
         } else if (!isEv && rawAvgFuel !== null) {
-            if (fuelMode === 'l_100km') { avgNum = rawAvgFuel; avgText = avgNum.toFixed(1); }
-            else if (fuelMode === 'km_l') { avgNum = 100 / rawAvgFuel; avgText = avgNum.toFixed(1); }
-            else if (fuelMode === 'mpg_uk') { avgNum = 282.480936 / rawAvgFuel; avgText = avgNum.toFixed(1); }
-            else { avgNum = 235.214583 / rawAvgFuel; avgText = avgNum.toFixed(1); }
+            if (fuelMode === 'l_100km') avgNum = rawAvgFuel;
+            else if (fuelMode === 'km_l') avgNum = 100 / rawAvgFuel;
+            else if (fuelMode === 'mpg_uk') avgNum = 282.480936 / rawAvgFuel;
+            else avgNum = 235.214583 / rawAvgFuel;
+            // a hybrid's fuel average starts near 0: 99.9 km/L / 99+ MPG like the BMW page, not 1223.0
+            avgText = formatFuelEff(rawAvgFuel, false, units).value;
         }
 
         const glowRgb = isEv ? [56, 199, 255] : (isIce ? [255, 138, 48] : [172, 198, 228]);
