@@ -39,7 +39,9 @@ test('site: one catalog per approved car, packages under the unlisted folder, ab
     fs.writeFileSync(path.join(pkg, 'catalog.json'), JSON.stringify({ schema: 2, components: [{
         id: 'livecockpit', kind: 'app', version: '9.9.9', icon: 'livecockpit.png',
         artifact: { name: 'livecockpit@9.9.9.tgz', size: tgz.length, sha256: crypto.createHash('sha256').update(tgz).digest('hex'),
-            url: 'https://github.com/skillZeeZ/livecockpit/releases/download/v9.9.9/livecockpit@9.9.9.tgz' } }] }));
+            url: 'https://github.com/skillZeeZ/livecockpit/releases/download/v9.9.9/livecockpit@9.9.9.tgz' } },
+    // the MGU Store's own tool: built along, never offered (cars showed it as a second, blocked "Renderer")
+    { id: 'mgu-render', kind: 'tool', version: '0.6.26', artifact: { name: 'mgu-render@0.6.26.tgz', size: 1, sha256: '0'.repeat(64) } }] }));
     const list = { seq: 3, vehicles: [{ code: 'AB0FBC68E2D8', label: 'Testauto 1' }, { code: '111122223333', label: 'Testauto 2' }] };
     const r = build({ pepper: PEPPER, packages: pkg, out, repo: 'skillZeeZ/livecockpit', list });
     assert.deepStrictEqual(r, { cars: 2, testCars: 0, components: 1 });
