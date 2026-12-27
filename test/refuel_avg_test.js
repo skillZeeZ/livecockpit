@@ -110,6 +110,33 @@ test('hybrid: a charged battery is no refuel', () => {
     assert.strictEqual(c.evValue(), null, 'reset after a real refuel');
 });
 
+test('a refuel is also seen when the new range comes late or in steps after a start', () => {
+    const kept = () => { const f = tmpFile(); fs.writeFileSync(f, JSON.stringify({ v: 1, distKm: 700, fuelL: 56, rangeKm: 60, since: null })); return new RefuelAverage({ file: f }); };
+    let r = kept();
+    let t = drive(r, 1000, 5, 0, 0.8, 60);
+    t = drive(r, t, 10, 50, 5, 60);
+    drive(r, t, 100, 100, 6, 660);
+    near(r.value(), 6, 0.3, 'old range first, new one after driving off');
+    r = kept();
+    t = 1000;
+    for (let km = 60; km <= 660; km += 30) t = drive(r, t, 2, 0, 0.8, km);
+    drive(r, t, 100, 100, 6, 660);
+    near(r.value(), 6, 0.6, 'in steps of 30 km');
+    r = kept();
+    t = drive(r, 1000, 400, 100, 6, 60);
+    drive(r, t, 60, 100, 6, 110);
+    assert(r.value() > 7.8, 'a better forecast later in the drive is no refuel');
+});
+
+test('hybrid: charging stays no refuel over the first km', () => {
+    const f = tmpFile();
+    fs.writeFileSync(f, JSON.stringify({ v: 1, all: true, distKm: 100, fuelL: 2, evKwh: 10, evKm: 100, edrive: 60, rangeKm: 425, eRangeKm: 5, since: null }));
+    const r = new RefuelAverage({ file: f });
+    let t = 1000;
+    for (let i = 0; i < 300; i++) t = electric(r, t, 1, 50, 8, 475 - Math.floor(i / 72), 55 - Math.floor(i / 72));
+    assert(r.edriveKm() > 60, 'kept');
+});
+
 test('hybrid: km with an unknown fuel flow give no average instead of a too low one', () => {
     const f = tmpFile();
     const r = new RefuelAverage({ file: f });

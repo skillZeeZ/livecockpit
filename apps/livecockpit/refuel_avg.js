@@ -8,7 +8,9 @@
  * the distance driven, keeps the sums in its data folder across starts, and starts again at a refuel.
  *
  * A refuel is a jump of the fuel range (KombiIF.statusRangeTankStatus.range) by REFUEL_JUMP_KM or more,
- * seen while standing or between two starts (the usual case: the car is refuelled with the engine off).
+ * seen while standing or between two starts (the usual case: the car is refuelled with the engine off). The car
+ * may still report the old range first and then climb in steps, also after driving off: for the first
+ * START_KM of a start the range is compared with the lowest one since the kept value, at any speed.
  *
  * Plug-in hybrids: fuel and battery energy are both averaged over every km, also the electric ones (like
  * BMW's trip computer). Sums kept by 0.1.60 and older left the electric km out: they are dropped at the first
@@ -20,6 +22,7 @@ const fs = require('fs');
 const { countsBattery, MAX_FUEL_GAP } = require('./efficiency');
 
 const REFUEL_JUMP_KM = 40;
+const START_KM = 3;
 const SAVE_EVERY_MS = 30000;
 const MIN_DIST_KM = 1;
 
@@ -45,8 +48,10 @@ class RefuelAverage {
         this.dirty = false;
         this.lastSaveT = 0;
         this.saveFailed = false;
-        this.sawRange = false;    // first range of this start not yet compared with the kept one
+        this.startKm = 0;         // km since this start
         this._load();
+        // lowest range since the kept one, with the electric range at that moment
+        this.low = fin(this.rangeKm) ? { km: this.rangeKm, eKm: this.eRangeKm } : null;
     }
 
     _load() {
@@ -108,18 +113,23 @@ class RefuelAverage {
         const speed = fin(s.speedKmh) ? Math.max(0, s.speedKmh) : 0;
 
         if (fin(s.rangeKm) && s.rangeKm > 0) {
-            const first = !this.sawRange;
-            this.sawRange = true;
-            const charged = fin(s.eRangeKm) && fin(this.eRangeKm) ? Math.max(0, s.eRangeKm - this.eRangeKm) : 0;
-            if (fin(this.rangeKm) && s.rangeKm - this.rangeKm - charged >= REFUEL_JUMP_KM && (first || speed < 3)) {
-                this.reset(t, 'range ' + Math.round(this.rangeKm) + ' -> ' + Math.round(s.rangeKm) + ' km');
+            const starting = this.startKm < START_KM;
+            const from = starting ? this.low : { km: this.rangeKm, eKm: this.eRangeKm };
+            if (from && fin(from.km)) {
+                const charged = fin(s.eRangeKm) && fin(from.eKm) ? Math.max(0, s.eRangeKm - from.eKm) : 0;
+                if (s.rangeKm - from.km - charged >= REFUEL_JUMP_KM && (starting || speed < 3)) {
+                    this.reset(t, 'range ' + Math.round(from.km) + ' -> ' + Math.round(s.rangeKm) + ' km');
+                    this.low = null;
+                }
             }
+            if (!this.low || s.rangeKm < this.low.km) this.low = { km: s.rangeKm, eKm: fin(s.eRangeKm) ? s.eRangeKm : this.eRangeKm };
             if (this.rangeKm !== s.rangeKm) { this.rangeKm = s.rangeKm; this.dirty = true; }
             if (fin(s.eRangeKm)) this.eRangeKm = s.eRangeKm;
         }
 
         if (this.lastT > 0 && t > this.lastT) {
             const dtS = (t - this.lastT) / 1000;
+            if (dtS <= 5) this.startKm += speed * dtS / 3600;
             if (dtS <= 5 && s.engineOn && fin(s.lPerHour) && s.lPerHour >= 0) {
                 const dtH = dtS / 3600;
                 this.distKm += speed * dtH;
