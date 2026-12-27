@@ -123,8 +123,12 @@ function catalogFor(arg) {
     return { code, url: keys.catalogUrl(REPO, keys.catalogKey(readPepper(), code)) };
 }
 
+/* The head unit's host key is neither asked about nor kept (as mgu-store's mgu-install.js): it changes with a restart, and cars
+ * can share an address. Remembered, the next run on the same car ended in "REMOTE HOST IDENTIFICATION HAS CHANGED". */
+const HOST_KEY_OPTS = ['-o', 'StrictHostKeyChecking=no', '-o', 'UserKnownHostsFile=/dev/null', '-o', 'LogLevel=ERROR'];
+
 function sshArgs(o, remote) {
-    return ['-i', o.identity, '-o', 'ConnectTimeout=8', '-o', 'StrictHostKeyChecking=accept-new', '-o', 'BatchMode=yes',
+    return ['-i', o.identity, '-o', 'ConnectTimeout=8', ...HOST_KEY_OPTS, '-o', 'BatchMode=yes',
         ...(o.bind ? ['-b', o.bind] : []), 'root@' + o.host, remote];
 }
 
