@@ -66,11 +66,15 @@ function build(opts) {
     return finishSite(out, repo, { cars, testCars, components: componentCount });
 }
 
+// Built along with the other natives but not offered: mgu-render ("Renderer") belongs to the MGU Store, which installs and
+// updates it from its own source on every car. Our older copy only showed up as a second "Renderer", "not installable".
+const NOT_SERVED = ['mgu-render'];
+
 // one package set -> its catalog body; the packages are copied content-addressed under artRel
 function catalogBody(pkgDir, artOut, artRel, base) {
     const catalog = JSON.parse(fs.readFileSync(path.join(pkgDir, 'catalog.json'), 'utf8'));
     if (!catalog || catalog.schema !== 2 || !Array.isArray(catalog.components)) throw new Error('catalog.json is not Schema 2');
-    const components = catalog.components.map((c) => {
+    const components = catalog.components.filter((c) => NOT_SERVED.indexOf(c.id) < 0).map((c) => {
         const a = c.artifact || {};
         const src = path.join(pkgDir, a.name || '');
         if (!a.name || !fs.existsSync(src)) throw new Error('package missing for ' + c.id + ': ' + a.name);
