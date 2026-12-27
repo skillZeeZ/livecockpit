@@ -292,6 +292,67 @@ function inBox(x, y, box) {
         assert(found, 'efficiency page must be reachable with the BC button');
     });
 
+    await test('Hybrid / electric car: consumption while driving electrically on both efficiency pages, combustion unchanged', () => {
+        const et = new EfficiencyTracker();
+        let t = 1e6;
+        const run = (sec, s) => { let r; for (let i = 0; i < sec * 4; i++) { t += 250; r = et.update(Object.assign({ rpm: 0, engineOn: false, electrified: true }, s), t); } return r; };
+        const close = (v, want, tol, what) => assert(typeof v === 'number' && Math.abs(v - want) <= tol, what + ': ' + v);
+        let e = run(360, { speedKmh: 50, hvKw: 8 });
+        close(e.evDispKwh100, 16, 0.1, 'current electric consumption');
+        close(e.tripAvgEvKwh100, 16, 0.1, 'electric average since start');
+        assert.strictEqual(e.tripAvgFuelL100, 0, 'no fuel burnt is 0, not empty');
+        close(e.tripEdriveKm, 5, 0.05, 'electric km');
+        e = run(10, { speedKmh: 40, hvKw: -15 });
+        close(e.evDispKwh100, 0, 0.1, 'recuperating consumes nothing');
+        assert(e.tripAvgEvKwh100 < 16, 'recuperation lowers the average');
+        e = run(180, { speedKmh: 100, hvKw: 0, rpm: 1800, engineOn: true, dmeFuelLh: 6 });
+        close(e.tripAvgFuelL100, 100 * 0.3 / 10.11, 0.1, 'fuel over all km, also the electric ones');
+        // combustion car: averages exactly as before, no electric values
+        const ice = new EfficiencyTracker();
+        let i1;
+        for (let i = 0; i < 400; i++) i1 = ice.update({ speedKmh: 100, rpm: 1800, engineOn: true, electrified: false, hvKw: null, dmeFuelLh: 6 }, 1e6 + i * 250);
+        close(i1.tripAvgFuelL100, 6, 0.01, 'combustion average');
+        assert.strictEqual(i1.tripAvgEvKwh100, null);
+        assert.strictEqual(i1.tripEdriveKm, null);
+
+        assert.deepStrictEqual([0, 16, 250, null].map((v) => unitsMod.formatEvKwh100(v, { evEffUnit: 'kwh_100km' }).value), ['0.0', '16.0', '99.9', '---']);
+        assert.strictEqual(unitsMod.formatEvKwh100(16, { evEffUnit: 'mi_kwh' }).value, unitsMod.formatEvEff(100 / 16, { evEffUnit: 'mi_kwh' }).value);
+        assert.strictEqual(unitsMod.formatEvKwh100(16, { evEffUnit: 'wh_mi' }).value, unitsMod.formatEvEff(100 / 16, { evEffUnit: 'wh_mi' }).value);
+        assert.strictEqual(unitsMod.formatEvKwh100(0, { evEffUnit: 'mi_kwh' }).value, '99+');
+
+        const units = Object.assign({}, unitsMod.METRIC_PRESET, { evEffUnit: 'kwh_100km', fuelEffUnit: 'km_l' });
+        const effEv = { fuelLPer100km: null, evKmPerKwh: 6.25, evDispKmPerKwh: 6.25, evDispKwh100: 16, fuelDispL100: null, lPerHour: 0, lPerHourDisp: 0, dispSeq: 5, isDfco: false,
+            tripAvgFuelL100: 0, tripAvgEvKwh100: 15.2, tripEdriveKm: 5.1, refuelAvgFuelL100: 1.4, refuelAvgEvKwh100: 12.7, refuelEdriveKm: 31.4 };
+        const paint = (type, style, eff) => {
+            const r = new OverlayRenderer({ allowPanel: true });
+            const isIce = type === 'ice';
+            const profile = { vehicleType: type, engineOn: isIce, isEv: !isIce, mode: isIce ? 'gas_warm' : 'ev_drive', isCold: false, coldCeilingRpm: null, alert: null };
+            const sett = { enabled: true, widgetMedia: false, widgetTrip: true, widgetTpms: false, widgetEfficiency: true, widgetGearMode: false, efficiencyStyle: style, widgetTripRef: 'refuel' };
+            for (let step = 0; step < 6; step++) {
+                r.render({ units, profile, efficiency: eff, telemetry: { speedKmh: 50, rpm: isIce ? 1500 : 0, stage: 'D', program: 'D', hvKw: isIce ? null : 8, frangeKm: 420, erangeKm: 40, tripDistKm: 40, frictionG: 0, media: { active: false, bcStep: step } } }, sett, 5000 + step * 300);
+                if (r.lastSummary.rightWidgetPage === 'efficiency') return r;
+            }
+            throw new Error('efficiency page not reached');
+        };
+        const phev = paint('phev', 'bmw', effEv);
+        assert(/\|phev\|1\|kwh_100km\|16\.0\|\|15\.2\|12\.7$/.test(phev.lastRightWidgetKey), 'BMW page follows the electric values: ' + phev.lastRightWidgetKey);
+        const litRows = (r) => { const cv = r.layers.right_widget.cv; let n = 0; for (let y = 0; y < cv.h; y++) for (let x = 0; x < cv.w; x++) if (cv.d[(y * cv.w + x) * 4 + 3] > 100) { n++; break; } return n; };
+        const bev = paint('bev', 'bmw', effEv);
+        assert(litRows(phev) > litRows(bev) + 60, 'a hybrid has fuel and electric lines, an electric car only its electric average');
+        // a car taken for a hybrid without any battery reading keeps the fuel page
+        const rq = new OverlayRenderer({ allowPanel: true });
+        assert.deepStrictEqual(rq._efficiencyEvKey({ speedKmh: 50, hvKw: null }, units, { tripAvgEvKwh100: null }, { vehicleType: 'phev', isEv: false }), []);
+        const iceEff = { fuelLPer100km: 6, fuelInstLPer100km: 6, fuelDispL100: 6, lPerHour: 3, lPerHourDisp: 3, dispSeq: 5, isDfco: false, tripAvgFuelL100: 6.1, refuelAvgFuelL100: 6.4 };
+        assert(/\|6\.4\|6\.1$/.test(paint('ice', 'bmw', iceEff).lastRightWidgetKey), 'combustion page key unchanged');
+
+        const r = new OverlayRenderer({ allowPanel: true });
+        r._tripRef = 'refuel';
+        r._rawEff = { evInstKmPerKwh: 6.25 };
+        const m = r._curvedEfficiencyModel({ speedKmh: 50, hvKw: 8 }, effEv, { vehicleType: 'phev', isEv: true, mode: 'ev_drive' }, units, 1000);
+        close(m.t.avgEvKmPerKwh, 100 / 12.7, 0.001, 'curved gauge: electric average pointer');
+        assert.strictEqual(m.t.bcEdriveKm, 31.4, 'curved gauge: electric km');
+    });
+
     /* 5. VehicleProfile Hysteresis, Cold Ceiling & Smart Alerts */
     await test('VehicleProfile auto PHEV/ICE detection, 1.5s hysteresis, cold ceiling & alerts', () => {
         const vp = new VehicleProfile();

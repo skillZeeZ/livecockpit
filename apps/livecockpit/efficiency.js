@@ -24,6 +24,11 @@ const CAL_EMA = 0.15;        // weight of one new reading once calibrated
 const CAL_OUTLIER = 2.0;     // reject readings off by more than this factor (after CAL_TRUST readings)
 const CAL_TRUST = 3;
 
+/** Battery power counts as consumption, except energy flowing in at a standstill with the engine off (charging). */
+function countsBattery(hvKw, speedKmh, engineOn) {
+    return typeof hvKw === 'number' && isFinite(hvKw) && (hvKw >= 0 || engineOn || speedKmh > 0.5);
+}
+
 class EfficiencyTracker {
     constructor() {
         this.reset();
@@ -59,6 +64,10 @@ class EfficiencyTracker {
         this.tripFuelL = 0;
         this.tripEvDistKm = 0;
         this.tripEvKwh = 0;
+        // Hybrids and electric cars: battery energy over every km, and the km driven with the engine off
+        this.tripNetKm = 0;
+        this.tripNetKwh = 0;
+        this.tripEdriveKm = 0;
 
         // Display stage (BMW-like): integrate over DISPLAY_WINDOW_MS, publish once per window
         this.dispStartT = 0;
@@ -69,7 +78,8 @@ class EfficiencyTracker {
         this.dAccFuelH = 0;
         this.dAccKwh = 0;
         this.dAccEvH = 0;
-        this.disp = { fuelL100: null, lPerHour: null, isDfco: false, evKmPerKwh: null, seq: 0 };
+        this.dAccNetKwh = 0;
+        this.disp = { fuelL100: null, lPerHour: null, isDfco: false, evKmPerKwh: null, evKwh100: null, seq: 0 };
     }
 
     /**
@@ -95,11 +105,12 @@ class EfficiencyTracker {
             }
             if (!engineOn && hvKw !== null) {
                 this.dAccKwh += Math.max(0, hvKw) * dtH;
+                this.dAccNetKwh += hvKw * dtH;
                 this.dAccEvH += dtH;
             }
         } else if (dtS > 5.0) {
             this.dispStartT = t;       // gap in the data: start a fresh window
-            this.dAccH = this.dAccKm = this.dAccL = this.dAccFuelH = this.dAccKwh = this.dAccEvH = 0;
+            this.dAccH = this.dAccKm = this.dAccL = this.dAccFuelH = this.dAccKwh = this.dAccEvH = this.dAccNetKwh = 0;
             return;
         }
         if (t - this.dispStartT < DISPLAY_WINDOW_MS || this.dAccH <= 0) return;
@@ -122,9 +133,13 @@ class EfficiencyTracker {
         d.evKmPerKwh = (this.dAccEvH > 0 && avgKmh > 1.5)
             ? ema(d.evKmPerKwh, this.dAccKwh > 0.0005 ? clamp(this.dAccKm / this.dAccKwh, 0.8, 19.0) : 19.0)
             : null;
+        // kWh/100 km as the driver reads it: 0 while recuperating, nothing below walking pace
+        d.evKwh100 = (this.dAccEvH > 0 && avgKmh >= MIN_L100_KMH)
+            ? ema(d.evKwh100, clamp((this.dAccNetKwh / this.dAccKm) * 100, 0, 99.9))
+            : null;
         d.seq++;
         this.dispStartT = t;
-        this.dAccH = this.dAccKm = this.dAccL = this.dAccFuelH = this.dAccKwh = this.dAccEvH = 0;
+        this.dAccH = this.dAccKm = this.dAccL = this.dAccFuelH = this.dAccKwh = this.dAccEvH = this.dAccNetKwh = 0;
     }
 
     _updateInjectionFlow(injRaw, nowMs, dmeFuelLh, rpm, dmeFuelT) {
@@ -235,7 +250,9 @@ class EfficiencyTracker {
     }
 
     /**
-     * Feed one telemetry sample and return raw instantaneous metrics (held steady at 0 mph):
+     * Feed one telemetry sample and return raw instantaneous metrics (held steady at 0 mph).
+     * sample.electrified: plug-in hybrid or electric car. Its averages count every km (like BMW's trip
+     * computer): fuel over all km, also the electric ones, and battery energy (net of recuperation) over all km.
      * { evKmPerKwh, evInstKmPerKwh, fuelLPer100km, fuelInstLPer100km, lPerHour, isDfco }
      */
     update(sample, nowMs) {
@@ -248,6 +265,7 @@ class EfficiencyTracker {
         const engineOn = typeof s.engineOn === 'boolean' ? s.engineOn : (rpm >= 450);
         const hvKw = typeof s.hvKw === 'number' && isFinite(s.hvKw) ? s.hvKw : null;
         const dmeFuelLh = typeof s.dmeFuelLh === 'number' && isFinite(s.dmeFuelLh) ? s.dmeFuelLh : null;
+        const electrified = s.electrified === true;
         const bcL100 = typeof s.bcFuelLPer100km === 'number' && isFinite(s.bcFuelLPer100km) && s.bcFuelLPer100km > 0
             ? s.bcFuelLPer100km : null;
         if (bcL100 !== null) this.lastBcL100 = bcL100;
@@ -308,16 +326,29 @@ class EfficiencyTracker {
                     this.tripEvDistKm += dKm;
                     this.tripEvKwh += Math.max(0, hvKw) * dtH;
                 }
+                if (electrified) {
+                    if (!engineOn) {
+                        this.tripDistKm += dKm;
+                        this.tripEdriveKm += dKm;
+                    }
+                    if (countsBattery(hvKw, speedKmh, engineOn)) {
+                        this.tripNetKm += dKm;
+                        this.tripNetKwh += hvKw * dtH;
+                    }
+                }
             }
         }
         this.lastSampleT = t;
         this._updateDisplay(t, speedKmh, lPerHour, engineOn, hvKw);
 
-        const tripAvgFuelL100 = (this.tripDistKm >= 0.05 && this.tripFuelL > 0)
-            ? clamp((this.tripFuelL / this.tripDistKm) * 100, 0.5, 99.9)
+        const tripAvgFuelL100 = (this.tripDistKm >= 0.05 && (this.tripFuelL > 0 || this.tripEdriveKm > 0))
+            ? clamp((this.tripFuelL / this.tripDistKm) * 100, this.tripEdriveKm > 0 ? 0 : 0.5, 99.9)
             : null;
         const tripAvgEvKmPerKwh = (this.tripEvDistKm >= 0.05 && this.tripEvKwh > 0.002)
             ? clamp(this.tripEvDistKm / this.tripEvKwh, 0.8, 19.0)
+            : null;
+        const tripAvgEvKwh100 = (electrified && this.tripNetKm >= 0.2)
+            ? clamp((this.tripNetKwh / this.tripNetKm) * 100, 0, 99.9)
             : null;
 
         return {
@@ -329,11 +360,14 @@ class EfficiencyTracker {
             isDfco: this.isDfco,
             tripAvgFuelL100,
             tripAvgEvKmPerKwh,
+            tripAvgEvKwh100,
+            tripEdriveKm: electrified ? this.tripEdriveKm : null,
             // 1 Hz display values (use these for anything the driver reads)
             fuelDispL100: this.disp.fuelL100,
             lPerHourDisp: this.disp.lPerHour,
             isDfcoDisp: this.disp.isDfco,
             evDispKmPerKwh: this.disp.evKmPerKwh,
+            evDispKwh100: this.disp.evKwh100,
             dispSeq: this.disp.seq,
             // diagnostics (log only)
             fuelSrc: this.fuelSrc,
@@ -344,4 +378,4 @@ class EfficiencyTracker {
     }
 }
 
-module.exports = { EfficiencyTracker };
+module.exports = { EfficiencyTracker, countsBattery };

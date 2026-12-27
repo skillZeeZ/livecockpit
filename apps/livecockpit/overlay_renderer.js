@@ -31,7 +31,7 @@ const fontsMod = require('./kit/fonts');
 const { t: tr, getLanguage } = require('./kit/i18n');
 const { installStockBmwFonts, getFontSource } = require('./bmw_font');
 const {
-    formatTemp, formatSpeed, formatEvEff, formatFuelEff, formatPress, formatPowerKw,
+    formatTemp, formatSpeed, formatEvEff, formatEvKwh100, formatFuelEff, formatPress, formatPowerKw,
 } = require('./units');
 // Vehicle Health tile: top-down car (Hyperionism Cockpit+ v0.9.29)
 const { getCarTopSchematic } = require('./car_schematic');
@@ -361,6 +361,7 @@ function effDisplayView(e) {
         isDfco: Boolean(e.isDfcoDisp),
         evInstKmPerKwh: e.evDispKmPerKwh,
         evKmPerKwh: e.evDispKmPerKwh,
+        evKwh100: e.evDispKwh100,
     });
 }
 
@@ -2703,9 +2704,9 @@ class OverlayRenderer {
                         units.fuelEffUnit, units.distUnit, eff && eff.isDfco ? 1 : 0,
                         fx(eff && eff.fuelInstLPer100km), fx(eff && eff.lPerHour), fx(t.speedKmh >= 3 ? 1 : 0),
                         fx(eff && eff.refuelAvgFuelL100), fx(eff && eff.tripAvgFuelL100),
-                    ].join('|');
+                    ].concat(this._efficiencyEvKey(t, units, eff, profile)).join('|');
                     if (rwKey !== this.lastRightWidgetKey || !lRw.prevBuf) {
-                        this._paintRightEfficiencyOem(lRw.cv, t, units, eff);
+                        this._paintRightEfficiencyOem(lRw.cv, t, units, eff, profile);
                         this.lastRightWidgetKey = rwKey;
                     }
                 } else {
@@ -3558,11 +3559,30 @@ class OverlayRenderer {
         }
     }
 
+    /** 'bev', 'phev' or 'ice' for the "BMW original" efficiency page. No battery reading at all: the fuel page as ever. */
+    _efficiencyPageType(t, eff, profile) {
+        const type = profile && profile.vehicleType;
+        const known = (v) => typeof v === 'number' && isFinite(v);
+        return type === 'bev' || (type === 'phev' && (known(t.hvKw) || known(eff && eff.tripAvgEvKwh100))) ? type : 'ice';
+    }
+
+    /** What the "BMW original" efficiency page of a hybrid / electric car shows on top (repaint key); [] for combustion. */
+    _efficiencyEvKey(t, units, eff, profile) {
+        const type = this._efficiencyPageType(t, eff, profile);
+        if (type === 'ice') return [];
+        const e = eff || {};
+        const f1 = (v) => (typeof v === 'number' && isFinite(v)) ? v.toFixed(1) : '-';
+        return [type, profile.isEv ? 1 : 0, units.evEffUnit, f1(e.evKwh100),
+            profile.isEv && !(t.speedKmh >= 10) ? f1(t.hvKw) : '',
+            f1(e.tripAvgEvKwh100), f1(e.refuelAvgEvKwh100)];
+    }
+
     /**
      * LiveCockpit "BMW original" efficiency page (BC button), modelled on the stock EfficientDynamics card:
      * blue headline with the current consumption and a bar, a thin rule, then the BC averages.
+     * Hybrids: the headline is electric while the engine is off, and every average has a fuel and an electric line.
      */
-    _paintRightEfficiencyOem(cv, t, units, eff) {
+    _paintRightEfficiencyOem(cv, t, units, eff, profile) {
         cv.clear(COL.clear);
         const TXT = 34;
         const UNIT = 30;
@@ -3577,12 +3597,25 @@ class OverlayRenderer {
         const oem = this._themedOem();
         // below 10 km/h l/100 km is meaningless (creeping gives 30-60): l/h, like the efficiency tracker
         const moving = fin(t.speedKmh) && t.speedKmh >= 10;
+        const pageType = this._efficiencyPageType(t, eff, profile);
+        const isBev = pageType === 'bev';
+        const isHybrid = pageType === 'phev';
+        const isEv = isBev || Boolean(isHybrid && profile.isEv);
+        const evUnitOf = (u) => (u === 'kWh/100km' ? 'kWh/100 km' : u);
 
         // headline in the drive-mode accent (eco blue / sport red / ...): current consumption,
         // l/h when standing, "Schubbetrieb" on fuel cut
         let y = OEM_CARD_TOP;
-        oemIconDrop(cv, x0 + 14, y - 26);
-        if (e.isDfco && moving) {
+        if (isEv) drawLightningBolt(cv, x0 + 20, y - 27, oem.accentRgba, 30);
+        else oemIconDrop(cv, x0 + 14, y - 26);
+        if (isEv && !moving) {
+            const w = putVal(fin(t.hvKw) ? t.hvKw.toFixed(1) : '---', xv, y, TXT, oem.accent);
+            put(' kW', xv + w, y, UNIT, oem.accent);
+        } else if (isEv) {
+            const f = formatEvKwh100(e.evKwh100, units);
+            const w = putVal(f.value, xv, y, TXT, oem.accent);
+            put(' ' + evUnitOf(f.unit), xv + w, y, 26, oem.accent);
+        } else if (e.isDfco && moving) {
             put(tr('Coasting'), xv, y, TXT, oem.accent);
         } else if (!moving && fin(e.lPerHour)) {
             const w = putVal(e.lPerHour.toFixed(1), xv, y, TXT, oem.accent);
@@ -3592,11 +3625,12 @@ class OverlayRenderer {
             const w = putVal(f.value, xv, y, TXT, oem.accent);
             put(' ' + unitOf(f.unit), xv + w, y, UNIT, oem.accent);
         }
-        // bar 0..20 l/100 km under the headline
+        // bar 0..20 l/100 km (electric 0..40 kWh/100 km) under the headline
         const barX = xv;
         const barW = 230;
         cv.fillRect(barX, y + 12, barW, 4, [214, 220, 228, 70]);
-        const inst = (e.isDfco && moving) ? 0 : (moving && fin(e.fuelInstLPer100km) ? e.fuelInstLPer100km : null);
+        const inst = isEv ? (moving && fin(e.evKwh100) ? e.evKwh100 / 2 : null)
+            : ((e.isDfco && moving) ? 0 : (moving && fin(e.fuelInstLPer100km) ? e.fuelInstLPer100km : null));
         if (inst !== null) cv.fillRect(barX, y + 12, Math.max(2, Math.round(barW * clamp(inst / 20, 0, 1))), 4, oem.accentRgba);
         paintBmwCardRule(cv, x0 - 8, y + 32, 316, oem.rule);
 
@@ -3608,6 +3642,25 @@ class OverlayRenderer {
             put(' ' + unitOf(f.unit), xv + w, yy + 40, UNIT, oem.value);
         };
         // LiveCockpit's own averages: KombiIF's BC fields both follow the trip computer picked in iDrive
+        if (isBev || isHybrid) {
+            const block = (yy, label, l100, kwh100) => {
+                put(label, x0, yy, 26, oem.label);
+                let ly = yy + 36;
+                if (isHybrid) {
+                    const f = formatFuelEff(fin(l100) && l100 > 0 ? l100 : null, fin(l100) && l100 < 0.05, units);
+                    const w = putVal(f.value, xv, ly, 31, oem.value);
+                    put(' ' + unitOf(f.unit), xv + w, ly, 27, oem.value);
+                    ly += 36;
+                }
+                const g = formatEvKwh100(kwh100, units);
+                const w = putVal(g.value, xv, ly, 31, oem.value);
+                put(' ' + evUnitOf(g.unit), xv + w, ly, 27, oem.value);
+            };
+            block(y + 66, tr('Avg. since start'), e.tripAvgFuelL100, e.tripAvgEvKwh100);
+            // an electric car is never refuelled: that average would only be a long-term one
+            if (isHybrid) block(y + 182, tr('Avg. since refuel'), e.refuelAvgFuelL100, e.refuelAvgEvKwh100);
+            return;
+        }
         avgRow(y + 76, tr('Avg. since start'), e.tripAvgFuelL100);
         avgRow(y + 168, tr('Avg. since refuel'), e.refuelAvgFuelL100);
     }
@@ -3631,7 +3684,11 @@ class OverlayRenderer {
         const ref = this._tripRef || 'start';
         const ownAvg = ref === 'refuel' ? e.refuelAvgFuelL100 : e.tripAvgFuelL100;
         const avg = (fin(ownAvg) && ownAvg > 0) ? ownAvg : ((fin(t.bcFuelLPer100km) && t.bcFuelLPer100km > 0) ? t.bcFuelLPer100km : null);
-        const tt = Object.assign({}, t, { avgFuelL100: avg });
+        // hybrids and electric cars: the average pointer while driving electrically, and the electric km
+        const evAvg100 = ref === 'refuel' && !(profile && profile.vehicleType === 'bev') ? e.refuelAvgEvKwh100 : e.tripAvgEvKwh100;
+        const evAvg = fin(evAvg100) && evAvg100 > 0 ? 100 / evAvg100 : null;
+        const edriveKm = ref === 'refuel' ? e.refuelEdriveKm : e.tripEdriveKm;
+        const tt = Object.assign({}, t, { avgFuelL100: avg, avgEvKmPerKwh: evAvg, bcEdriveKm: fin(edriveKm) ? edriveKm : null });
         const hero = isEvNow ? formatEvEff(dispEff.evKmPerKwh, units) : formatFuelEff(dispEff.fuelLPer100km, dispEff.isDfco, units);
         const isRegenNow = isEvNow
             ? Boolean((profile && profile.mode === 'ev_regen') || (fin(t.hvKw) && t.hvKw <= -0.5))
@@ -3643,6 +3700,7 @@ class OverlayRenderer {
             Math.round((t.tripDistKm || -1) * 10), t.tripMinutes || -1,
             fin(t.bcAvgSpeedKmh) ? Math.round(t.bcAvgSpeedKmh) : '-',
             avg === null ? '-' : Math.round(avg * 10),
+            evAvg === null ? '-' : Math.round(evAvg100 * 10), fin(edriveKm) ? Math.round(edriveKm * 10) : '-',
             isRegenNow && fin(t.hvKw) ? Math.round(t.hvKw) : 0,
             isEvNow
                 ? (fin(dispEff.evBarKmPerKwh) ? Math.round(dispEff.evBarKmPerKwh * 4) : '-')
@@ -3733,7 +3791,8 @@ class OverlayRenderer {
         let instText = '---';
         if (isEv) {
             const ef = formatEvEff(eff && eff.evKmPerKwh, units);
-            instText = ef.value;
+            // recuperating: nothing is consumed (the tracker's km/kWh stops at 19, which read as 5.3 kWh/100 km)
+            instText = (isRegen && ef.value !== '---' && evMode !== 'mi_kwh') ? formatEvKwh100(0, units).value : ef.value;
             const barEv = (eff && typeof eff.evBarKmPerKwh === 'number' && isFinite(eff.evBarKmPerKwh)) ? eff.evBarKmPerKwh : (eff && eff.evKmPerKwh);
             if (typeof barEv === 'number' && isFinite(barEv) && barEv > 0) {
                 if (evMode === 'kwh_100km') instNum = isRegen ? 0 : (100 / barEv);

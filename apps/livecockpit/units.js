@@ -202,6 +202,17 @@ function formatEvEff(kmPerKwh, units) {
     return { value: miKwh.toFixed(1), unit: unitLabel };
 }
 
+/** Electric consumption given in kWh/100 km, where 0 is a real value (recuperation, a hybrid's average). */
+function formatEvKwh100(kwh100, units) {
+    const unit = formatEvEff(null, units).unit;
+    if (typeof kwh100 !== 'number' || !isFinite(kwh100)) return { value: '---', unit };
+    const v = Math.min(99.9, Math.max(0, kwh100));
+    if (unit === 'kWh/100km') return { value: v.toFixed(1), unit };
+    if (unit === 'Wh/mi') return { value: String(Math.round(v * 10 / MI_PER_KM)), unit };
+    const miKwh = v > 0 ? 100 * MI_PER_KM / v : Infinity;
+    return { value: miKwh >= 99.5 ? '99+' : miKwh.toFixed(1), unit };
+}
+
 function formatFuelEff(lPer100km, isDfco, units) {
     const mode = (units && units.fuelEffUnit) || 'mpg_us';
     const labelMap = {
@@ -281,6 +292,7 @@ module.exports = {
     cToDisplay,
     formatTemp,
     formatEvEff,
+    formatEvKwh100,
     formatFuelEff,
     formatPress,
     formatSpeed,
