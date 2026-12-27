@@ -279,7 +279,10 @@ function createBackgroundRuntime(bg) {
             const units = hub.resolvedUnits();
             // the demo picture until the first car signal must not leave anything behind: neither the vehicle type
             // nor km, energy or the demo's fuel range (410 km) in the averages
-            if (wasDemo && !telemetry.demo) profileEval.reset();
+            if (wasDemo && !telemetry.demo) {
+                profileEval.reset();
+                effTracker.resetTrip();
+            }
             wasDemo = Boolean(telemetry.demo);
             const profile = profileEval.evaluate(telemetry, settings.values, units, now);
             if (!telemetry.demo && (typeof telemetry.hvKw === 'number' || typeof telemetry.soc === 'number' || telemetry.erangeKm > 0)) hvSeen = true;
@@ -290,6 +293,7 @@ function createBackgroundRuntime(bg) {
                 engineOn: profile.engineOn,
                 electrified,
                 hvKw: telemetry.hvKw,
+                hvKwMeasured: telemetry.hvKwMeasured,
                 dmeFuelLh: telemetry.dmeFuelLh,
                 dmeFuelT: telemetry.dmeFuelT,
                 injVolumeRaw: telemetry.injVolumeRaw,
@@ -316,7 +320,7 @@ function createBackgroundRuntime(bg) {
                 engineOn: profile.engineOn,
                 rangeKm: telemetry.frangeKm,
                 electrified,
-                hvKw: telemetry.hvKw,
+                hvKw: telemetry.hvKwMeasured,
                 eRangeKm: telemetry.erangeKm,
             }, now);
             efficiency.refuelAvgEvKwh100 = refuelAvg.evValue();
@@ -325,7 +329,7 @@ function createBackgroundRuntime(bg) {
             if (electrified && telemetry.speedKmh > 3 && now - energyLogT >= 20000) {
                 energyLogT = now;
                 const f1 = (v) => (typeof v === 'number' && isFinite(v) ? v.toFixed(1) : '-');
-                log.info('energy: ' + profile.vehicleType + ' engine=' + (profile.engineOn ? 1 : 0) + ' kw=' + f1(telemetry.hvKw) + (telemetry.ipcActive ? '(app)' : '') +
+                log.info('energy: ' + profile.vehicleType + ' engine=' + (profile.engineOn ? 1 : 0) + ' kw=' + f1(telemetry.hvKw) + '/' + f1(telemetry.hvKwMeasured) + (telemetry.ipcActive ? '(app)' : '') +
                     ' kwh100=' + f1(efficiency.evDispKwh100) + ' start=' + f1(efficiency.tripAvgFuelL100) + '/' + f1(efficiency.tripAvgEvKwh100) +
                     ' refuel=' + f1(efficiency.refuelAvgFuelL100) + '/' + f1(efficiency.refuelAvgEvKwh100) +
                     ' edrive=' + f1(efficiency.tripEdriveKm) + '/' + f1(refuelAvg.edriveKm()) + ' src=' + efficiency.fuelSrc + ' car=' + f1(telemetry.bcFuelLPer100km) + '/' + (telemetry.bcEvRaw || '-') +

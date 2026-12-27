@@ -800,7 +800,32 @@ function inBox(x, y, box) {
             long.reading(real + (rnd() - 0.5) * 0.6, tL + 300);
         }
         assert(worst < 6, 'FastKw stays close over hours, worst error ' + worst + ' kW');
+        // the heater goes off after a steady stretch, then the needle moves: this ran away as well
+        [15, 45, 90, 180].forEach((hold) => [4, 10, 20, 28].forEach((nd) => [1, 2, 3].forEach((dn) => {
+            const f = new FastKw();
+            const n = 200 + Math.round(hold / 0.42);
+            let err = 0;
+            for (let i = 0; i < n + 400; i++) {
+                const tL = 1e6 + i * 420;
+                const d = i < 200 ? (i % 40 < 20 ? 25 : 0) : (i < n + 7 ? nd : nd + dn);
+                const rc = i < 200 && i % 40 >= 20 ? 30 : 0;
+                const real = 0.8 * d - 0.35 * rc + 0.6 + (i >= 200 && i < n ? 3 : 0);
+                f.needle(d, rc, tL);
+                if (i > n + 7) { const e = f.now(tL + 100); if (e !== null) err = Math.max(err, Math.abs(e - real)); }
+                f.reading(real, tL + 300);
+            }
+            assert(err < 12, 'FastKw after a heater step: ' + [hold, nd, dn, err].join(' '));
+        })));
         assert.strictEqual(countsBattery(1e9, 50, false), false, 'an impossible power never gets into the sums');
+        // the averages add up the measured power, whatever the display's estimate says
+        const effM = new EfficiencyTracker();
+        let resM = null;
+        for (let i = 0; i <= 3600; i++) {
+            resM = effM.update({ speedKmh: 100, rpm: 0, engineOn: false, electrified: true, hvKw: 370, hvKwMeasured: 16 }, 1e6 + i * 250);
+        }
+        assert(Math.abs(resM.tripAvgEvKwh100 - 16) < 0.05, 'kWh average from the measured power, got ' + resM.tripAvgEvKwh100);
+        effM.resetTrip();
+        assert.strictEqual(effM.tripNetKm + effM.tripEdriveKm + effM.tripDistKm, 0, 'nothing of the demo stays in the trip');
 
         const tmpWanted = path.join(os.tmpdir(), 'edrive-wanted-' + process.pid + '.json');
         const appSpec = JSON.parse(fs.readFileSync(path.join(APP_DIR, 'app.json'), 'utf8'));

@@ -41,6 +41,7 @@ const EDRIVE_SHARED_DEFAULT = '/tmp/mgu-edrive.json';
 const PROBE_LOG_DEFAULT = '/tmp/cluster-metrics-probe.log';
 const PROBE_MAX_BYTES = 64 * 1024;
 const UDS_KW_KEEP_MS = 15000;
+const UDS_KW_SUM_MS = 5000;     // the averages use a measured battery power only this long
 const DSC_ECU = 0x29; // 41: G30 Brake ECU (DSC_G30N / DSC_G11 / IB_G05)
 
 function hexBytes(arr) {
@@ -122,6 +123,7 @@ function decodeDscRegen(uds) {
  * Real-time HV battery kW interpolator learned from SME UDS readings against
  * Efficiencytainment2.statusPowerRelativHybrid (10-20 Hz eDRIVE / CHARGE needle).
  * Keeps kW responsive at needle speed and bridges transient UDS gateway gaps.
+ * An estimate for the display only: the averages add up the measured power (hvKwMeasured).
  */
 class FastKw {
     constructor() {
@@ -129,6 +131,7 @@ class FastKw {
         this.theta = [0.85, 0.55, 0.6]; // [kW/% drive, kW/% recup, aux kW]
         this.P = [[4, 0, 0], [0, 4, 0], [0, 0, 4]];
         this.n = 0;
+        this.peak = 0;       // largest measured kW
     }
 
     needle(drive, recup, tMs) {
@@ -158,20 +161,17 @@ class FastKw {
             this.P[1][0] * x[0] + this.P[1][1] * x[1] + this.P[1][2] * x[2],
             this.P[2][0] * x[0] + this.P[2][1] * x[1] + this.P[2][2] * x[2],
         ];
-        // Forget old readings only while P is small: in directions the drive does not excite (steady cruise, no
-        // recuperation) it grows by 1/0.97 per reading, which ended in kW values without any limit after 10 minutes.
-        const forget = this.P[0][0] + this.P[1][1] + this.P[2][2] < 12 ? 0.97 : 1;
-        const den = forget + x[0] * Px[0] + x[1] * Px[1] + x[2] * Px[2];
+        const den = 1 + x[0] * Px[0] + x[1] * Px[1] + x[2] * Px[2];
         const k = [Px[0] / den, Px[1] / den, Px[2] / den];
         const err = kw - (this.theta[0] * x[0] + this.theta[1] * x[1] + this.theta[2] * x[2]);
         this.theta = [this.theta[0] + k[0] * err, this.theta[1] + k[1] * err, this.theta[2] + k[2] * err];
         for (let r = 0; r < 3; r++) {
-            for (let c = 0; c <= r; c++) {       // P stays symmetric, or rounding errors grow the same way
-                this.P[r][c] = this.P[c][r] = (this.P[r][c] - k[r] * Px[c]) / forget;
-            }
+            for (let c = 0; c <= r; c++) this.P[r][c] = this.P[c][r] = this.P[r][c] - k[r] * Px[c];
         }
-        this.theta[0] = Math.max(0.05, this.theta[0]);
-        this.theta[1] = Math.max(0.05, this.theta[1]);
+        // Follow slow changes with a little added uncertainty per reading, up to a limit. A forgetting factor and a
+        // floor for theta stood here before: with them the estimate ran away without limit after 10 minutes.
+        for (let i = 0; i < 3; i++) if (this.P[i][i] < 4) this.P[i][i] += i < 2 ? 2e-6 : 2e-3;
+        this.peak = Math.max(this.peak, Math.abs(kw));
         this.n++;
     }
 
@@ -179,7 +179,8 @@ class FastKw {
         if (this.n < 3 || !this.hist.length) return null;
         const h = this.hist[this.hist.length - 1];
         if (tMs - h[0] > 2000) return null;
-        return this.theta[0] * h[1] - this.theta[1] * h[2] + this.theta[2];
+        const kw = this.theta[0] * h[1] - this.theta[1] * h[2] + this.theta[2];
+        return Math.abs(kw) <= 1.5 * this.peak + 40 ? kw : null;    // implausible: the caller shows the last reading
     }
 }
 
@@ -3284,6 +3285,7 @@ class SignalHub {
             d.tripDistKm = 42.6;
             d.tripMinutes = 54;
             d.bcFuelLPer100km = simKind === 'ice' ? 7.8 : 3.2;
+            d.hvKwMeasured = d.hvKw;
             d.callState = effCallState;
             d.callActive = callActive;
             d.callRinging = callRinging;
@@ -3300,6 +3302,8 @@ class SignalHub {
         const hvKw = (ipcFresh && typeof this.ipc.kw === 'number') ? this.ipc.kw
             : (fastKwVal !== null ? fastKwVal
                 : (l.udsKw !== undefined && now - (l.udsKwT || 0) < UDS_KW_KEEP_MS ? l.udsKw : null));
+        const hvKwMeasured = (ipcFresh && typeof this.ipc.kw === 'number') ? this.ipc.kw
+            : (l.udsKw !== undefined && now - (l.udsKwT || 0) < UDS_KW_SUM_MS ? l.udsKw : null);
         const soc = (ipcFresh && typeof this.ipc.soc === 'number') ? this.ipc.soc
             : (l.udsSoc !== undefined ? l.udsSoc
                 : (l.someipSocPct !== undefined ? l.someipSocPct : null));
@@ -3355,6 +3359,7 @@ class SignalHub {
             stage: l.stage || null,
             program,
             hvKw,
+            hvKwMeasured,
             hvVolts,
             soc,
             battTempC,

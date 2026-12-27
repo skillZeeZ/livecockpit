@@ -9,8 +9,10 @@
     Zurückgewonnene Energie wird abgezogen, Laden an der Steckdose zählt nicht als Verbrauch.
   - Gebogene Anzeige: Ø-Zeiger auch beim elektrischen Fahren und die elektrisch gefahrenen Kilometer (eDRIVE).
   - Der bisherige Wert „seit Tanken“ enthielt die elektrischen Kilometer nicht und beginnt bei Hybriden einmal neu.
+  - Behoben: Die angezeigte Batterieleistung (kW) konnte nach etwa zehn Minuten elektrischem Fahren völlig falsch werden.
 - **Alle Autos: Der Durchschnitt „seit Tanken“ bleibt jetzt über Neustarts erhalten.** Bisher setzten ihn die
   Beispielwerte, die beim Start bis zum ersten Fahrzeugsignal laufen, bei vielen Reichweiten jedes Mal zurück.
+  Auch im Durchschnitt „seit Start“ zählen diese Beispielwerte nicht mehr mit.
 - Sonst ändert sich bei Benzinern und Dieseln an der Anzeige nichts.
 - „Logs senden“ enthält bei Hybriden unsere Verbrauchswerte und die des Autos zum Vergleich.
 - 0.1.60 gab es nur auf dem Testkanal.
