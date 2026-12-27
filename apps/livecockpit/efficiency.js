@@ -78,18 +78,8 @@ class EfficiencyTracker {
 
         this.lastBcL100 = null;
         this.isDfco = false;
-
-        // Cumulative current-trip average consumption fallback (integrated from speed & flow/kW)
         this.lastSampleT = 0;
-        this.tripDistKm = 0;
-        this.tripFuelL = 0;
-        this.tripEvDistKm = 0;
-        this.tripEvKwh = 0;
-        // Hybrids and electric cars: battery energy over every km, and the km driven with the engine off
-        this.tripNetKm = 0;
-        this.tripNetKwh = 0;
-        this.tripEdriveKm = 0;
-        this.tripNoFuelKm = 0;     // hybrids: km with the engine on but no fuel flow to add
+        this.resetTrip();
 
         // Display stage (BMW-like): integrate over DISPLAY_WINDOW_MS, publish once per window
         this.dispStartT = 0;
@@ -103,6 +93,19 @@ class EfficiencyTracker {
         this.dAccNetKwh = 0;
         this.dAccEvKm = 0;
         this.disp = { fuelL100: null, lPerHour: null, isDfco: false, evKmPerKwh: null, evKwh100: null, seq: 0 };
+    }
+
+    /** Cumulative current-trip average consumption fallback (integrated from speed & flow/kW) */
+    resetTrip() {
+        this.tripDistKm = 0;
+        this.tripFuelL = 0;
+        this.tripEvDistKm = 0;
+        this.tripEvKwh = 0;
+        // Hybrids and electric cars: battery energy over every km, and the km driven with the engine off
+        this.tripNetKm = 0;
+        this.tripNetKwh = 0;
+        this.tripEdriveKm = 0;
+        this.tripNoFuelKm = 0;     // hybrids: km with the engine on but no fuel flow to add
     }
 
     /**
@@ -288,6 +291,8 @@ class EfficiencyTracker {
         const rpm = typeof s.rpm === 'number' && isFinite(s.rpm) ? Math.max(0, s.rpm) : 0;
         const engineOn = typeof s.engineOn === 'boolean' ? s.engineOn : (rpm >= 450);
         const hvKw = typeof s.hvKw === 'number' && isFinite(s.hvKw) ? s.hvKw : null;
+        // the averages never use the display's estimate between two readings
+        const sumKw = s.hvKwMeasured === undefined ? hvKw : s.hvKwMeasured;
         const dmeFuelLh = typeof s.dmeFuelLh === 'number' && isFinite(s.dmeFuelLh) ? s.dmeFuelLh : null;
         const electrified = s.electrified === true;
         const bcL100 = typeof s.bcFuelLPer100km === 'number' && isFinite(s.bcFuelLPer100km) && s.bcFuelLPer100km > 0
@@ -348,9 +353,9 @@ class EfficiencyTracker {
                 if (engineOn && fuelKnown && isFinite(lPerHour) && lPerHour >= 0) {
                     this.tripDistKm += dKm;
                     this.tripFuelL += lPerHour * dtH;
-                } else if (!engineOn && hvKw !== null && isFinite(hvKw) && speedKmh > 0.5) {
+                } else if (!engineOn && sumKw !== null && isFinite(sumKw) && speedKmh > 0.5) {
                     this.tripEvDistKm += dKm;
-                    this.tripEvKwh += Math.max(0, hvKw) * dtH;
+                    this.tripEvKwh += Math.max(0, sumKw) * dtH;
                 }
                 if (electrified) {
                     if (!engineOn) {
@@ -359,9 +364,9 @@ class EfficiencyTracker {
                     } else if (!fuelKnown) {
                         this.tripNoFuelKm += dKm;
                     }
-                    if (countsBattery(hvKw, speedKmh, engineOn)) {
+                    if (countsBattery(sumKw, speedKmh, engineOn)) {
                         this.tripNetKm += dKm;
-                        this.tripNetKwh += hvKw * dtH;
+                        this.tripNetKwh += sumKw * dtH;
                     }
                 }
             }

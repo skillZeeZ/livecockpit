@@ -218,8 +218,8 @@ async function startApp(stored, logs) {
     let t = Date.now() + 1000;
     return { app, file, run: (sec, s) => { snap = s; let m; for (let i = 0; i < sec * 4; i++) { t += 250; m = app.computeModel(t); } return m; } };
 }
-const NONE = { demo: false, rpm: 0, speedKmh: 0, hvKw: null, soc: null, erangeKm: null, frangeKm: null, oilTempC: null, tripDistKm: null, bcFuelLPer100km: null, dmeFuelLh: null };
-const DEMO = Object.assign({}, NONE, { demo: true, smeAnswered: true, speedKmh: 72, hvKw: 14.2, soc: 60, erangeKm: 31, frangeKm: 410, oilTempC: 80, gear: 5, tripDistKm: 42.6 });
+const NONE = { demo: false, rpm: 0, speedKmh: 0, hvKw: null, hvKwMeasured: null, soc: null, erangeKm: null, frangeKm: null, oilTempC: null, tripDistKm: null, bcFuelLPer100km: null, dmeFuelLh: null };
+const DEMO = Object.assign({}, NONE, { demo: true, smeAnswered: true, speedKmh: 72, hvKw: 14.2, hvKwMeasured: 14.2, soc: 60, erangeKm: 31, frangeKm: 410, oilTempC: 80, gear: 5, tripDistKm: 42.6 });
 
 test('app start: the demo picture leaves nothing behind in a combustion car', async () => {
     for (const range of [300, 400, 600]) {
@@ -243,14 +243,14 @@ test('app start: a hybrid keeps its sums, an electric car is not taken for a hyb
     const logs = [];
     const a = await startApp({ v: 1, all: true, distKm: 100, fuelL: 2, evKwh: 10, evKm: 100, edrive: 60, rangeKm: 560, eRangeKm: 20, since: null }, logs);
     a.run(3, DEMO);
-    const m = a.run(360, Object.assign({}, NONE, { speedKmh: 50, hvKw: 8, erangeKm: 20, frangeKm: 560, oilTempC: 60, tripDistKm: 0.5 }));
+    const m = a.run(360, Object.assign({}, NONE, { speedKmh: 50, hvKw: 12, hvKwMeasured: 8, erangeKm: 20, frangeKm: 560, oilTempC: 60, tripDistKm: 0.5 }));
     a.app.cleanup();
     assert.strictEqual(m.profile.vehicleType, 'phev');
     near(m.efficiency.tripAvgEvKwh100, 16, 0.1, 'electric average since start');
     assert.strictEqual(m.efficiency.tripAvgFuelL100, 0);
     near(m.efficiency.refuelAvgFuelL100, 100 * 2 / 105, 0.02, 'fuel since refuel');
     near(m.efficiency.refuelAvgEvKwh100, 100 * 10.8 / 105, 0.05, 'battery since refuel');
-    assert(logs.some((l) => /^energy: phev engine=0 kw=8\.0/.test(l)), logs.join('\n'));
+    assert(logs.some((l) => /^energy: phev engine=0 kw=12\.0\/8\.0/.test(l)), logs.join('\n'));
     const b = await startApp(null, []);
     b.run(3, DEMO);
     assert.strictEqual(b.run(10, Object.assign({}, NONE, { speedKmh: 50, hvKw: 9, soc: 70, erangeKm: 300 })).profile.vehicleType, 'bev');
