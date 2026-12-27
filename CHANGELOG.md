@@ -2,6 +2,11 @@
 
 ## LiveCockpit 0.1.59
 
+- **Nach dem Update die Headunit einmal neu starten.** Erst dann laufen CarPlay und Android Auto mit dem neuen Stand.
+- Wer von 0.1.55 kommt, bekommt auch alles aus 0.1.56 bis 0.1.58. Die gebogene Verbrauchsanzeige ist jetzt Standard;
+  „Verbrauchsanzeige“ = „BMW-Original“ bringt die bisherige Ansicht zurück.
+- Nur ohne FullView: Solange BMWs Assistenzansicht im Kombi zu sehen ist, macht die Handykarte ihr Platz und kommt
+  danach von selbst wieder.
 - **FullView-Karte verschwindet wieder unter den Rundinstrumenten:** in 0.1.58 lag sie als großes Rechteck über
   BMWs Anzeigen. Die Ausblendung am Rand griff nach dem Umstieg auf Roberts neuen Stand nicht mehr, wenn die Karte
   nur gepackt gezeichnet wird (always_packed, bei uns Standard).
