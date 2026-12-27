@@ -149,6 +149,16 @@ function verifyToolPackage(tgzPath) {
       throw new Error(`SHA-256 mismatch for ${tarKey}: expected ${f.sha256}, got ${actualSha}`);
     }
   }
+  // as mgu-deploy checks them: each unit under units/<name>, each enabled or restarted one a unit of the tool
+  const units = (comp.units || []).map((u) => u.name);
+  for (const name of units) {
+    if (!/^[A-Za-z0-9_.@-]+\.(service|socket|timer)$/.test(name || '') || !entries.has(`units/${name}`)) {
+      throw new Error(`Tool archive missing units/${name}`);
+    }
+  }
+  for (const name of (comp.enable || []).map((e) => e.unit).concat(comp.restart || [])) {
+    if (!units.includes(name)) throw new Error(`Tool enables or restarts ${name}, which is not in units[]`);
+  }
   return comp;
 }
 
@@ -166,6 +176,9 @@ function buildToolArchive(py, outTgz) {
       sha256: sha256File(filePath)
     };
   });
+  for (const u of comp.units || []) {
+    if (!fs.existsSync(path.join(TOOL_DIR, 'units', u.name))) throw new Error(`Tool unit missing: units/${u.name}`);
+  }
 
   const pyScript = [
     'import json, os, sys, tarfile, io',
@@ -181,12 +194,13 @@ function buildToolArchive(py, outTgz) {
     '    ti.uid = 0',
     '    ti.gid = 0',
     '    tf.addfile(ti, io.BytesIO(comp_bytes))',
-    '    for f in comp["files"]:',
-    '        src = os.path.join(tool_dir, "files", f["path"])',
-    '        data = open(src, "rb").read()',
-    '        fi = tarfile.TarInfo("files/" + f["path"].replace("\\\\", "/"))',
+    '    rows = [("files/" + f["path"].replace("\\\\", "/"), f.get("mode", "0644")) for f in comp["files"]]',
+    '    rows += [("units/" + u["name"], "0644") for u in comp.get("units", [])]',
+    '    for name, mode in rows:',
+    '        data = open(os.path.join(tool_dir, *name.split("/")), "rb").read()',
+    '        fi = tarfile.TarInfo(name)',
     '        fi.size = len(data)',
-    '        fi.mode = int(f.get("mode", "0644"), 8)',
+    '        fi.mode = int(mode, 8)',
     '        fi.mtime = 0',
     '        fi.uid = 0',
     '        fi.gid = 0',

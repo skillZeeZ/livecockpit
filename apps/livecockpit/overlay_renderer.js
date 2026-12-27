@@ -43,6 +43,7 @@ const { drawArrow } = require('./redline_hud_nav');
 const { metres } = require('./redline_nav');
 const { buildStockBackdrop } = require('./image_decode');
 const { MaskCutouts } = require('./mask_cutouts');
+const { CenterMirrorLink } = require('./center_mirror_link');
 const daSymbols = require('./da_symbols');
 
 /* <dataDir>/da-scenario.json: { "scenario": "<da_symbols SCENARIOS id>" } shows that
@@ -1364,6 +1365,7 @@ class OverlayRenderer {
         this.nativeZoomPath = o.nativeZoomPath || process.env.COCKPIT_NATIVE_ZOOM_PATH ||
             (fs.existsSync('/dev/shm') ? '/dev/shm/cockpit-native-zoom' : '/tmp/cockpit-native-zoom');
         this.nativeMapZoomPct = 140;
+        this.centerMirror = o.centerMirror || new CenterMirrorLink();   // Google Maps' satellite view in the map's place
         this._writtenNativeZoom = null;
         this.mediaMarqueeActive = false;
         this._marqueeCv = null;
@@ -1575,7 +1577,9 @@ class OverlayRenderer {
                 reason: st.reason ? String(st.reason) : '',
                 error: st.error ? String(st.error) : '',
             } : null;
-            this.wazeShowing = Boolean(st && st.state === 'showing' && (st.target === 'map' || st.target === 'panel'));
+            // behind the centre screen's picture (center_mirror_link.js) the phone's map is there, only covered
+            const covered = Boolean(st && st.state === 'starting' && st.reason === 'under an alert on the cluster' && this.centerMirror.shown);
+            this.wazeShowing = Boolean(st && (st.state === 'showing' || covered) && (st.target === 'map' || st.target === 'panel'));
         } catch (e) {
             this.wazeStatus = null;
             this.wazeShowing = false;
@@ -1837,6 +1841,7 @@ class OverlayRenderer {
         const targetPref = s.displayTarget || 'both';
         const wantHud = enabled && (targetPref === 'both' || targetPref === 'hud');
         const wantCluster = enabled && (targetPref === 'both' || targetPref === 'cluster');
+        this.centerMirror.poll(now);
         const wazeOn = this._readWazeStatus(now);
 
         const units = model.units;
@@ -1946,6 +1951,11 @@ class OverlayRenderer {
         const wantHostMode = (panelAllowed && !isOuterOnlyMode) ? rawMapMode : 'native';
         this._syncMapHost(wantHostMode, s.mapBezelFeather || 'standard', false, panelAllowed && !isOuterOnlyMode, s.mapBezelFeatherCustomPx, s.showMLogo !== false);
         this._syncNativeMapZoom(s.nativeMapZoom);
+        // only while our layout hosts the phone's map: without a host there is no place for the picture
+        this.centerMirror.request({
+            mode: panelAllowed && this.hostModeActive !== 'native' && s.clusterMapDisable !== true ? s.centerMap : 'off',
+            dx: s.centerMapX, dy: s.centerMapY, reverse: t.stage === 'R', front: !(hn && hn.screenOwner === 'NATIVE'),
+        }, now);
         this.maskCutouts.poll(Date.now());
         this._renderDaSymbols(t, panelAllowed && !isOuterOnlyMode && this.hostModeActive !== 'native');
 
@@ -5141,6 +5151,7 @@ class OverlayRenderer {
     }
 
     close() {
+        this.centerMirror.clear();
         if (this.cr) {
             this.cr.close();
             this.cr = null;

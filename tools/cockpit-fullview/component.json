@@ -1,9 +1,9 @@
 {
   "id": "cockpit-fullview",
   "kind": "tool",
-  "version": "1.2.3",
+  "version": "1.3.0",
   "title": "LiveCockpit FullView",
-  "description": "Configures waze-on-cluster for the 1632x720 FullView CarPlay map with LiveCockpit (reversible) and gives LiveCockpit read access to the car's own BMW cluster font",
+  "description": "Configures waze-on-cluster for the 1632x720 FullView CarPlay map with LiveCockpit (reversible) and gives LiveCockpit read access to the car's own BMW cluster font, and can show the CarPlay picture of the centre screen (Google Maps' satellite view) in the cluster",
   "author": "LiveCockpit",
   "mguHmi": [
     "ID7"
@@ -19,10 +19,42 @@
       "path": "cinemo_view_locate.js",
       "mode": "0644",
       "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "path": "center_mirror.js",
+      "mode": "0755",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "path": "center_picture.js",
+      "mode": "0644",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "path": "ivi_watch.js",
+      "mode": "0644",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "path": "cluster_render_client.js",
+      "mode": "0644",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
     }
   ],
-  "units": [],
-  "restart": [],
+  "units": [
+    {
+      "name": "cockpit-fullview-center.service"
+    }
+  ],
+  "enable": [
+    {
+      "unit": "cockpit-fullview-center.service",
+      "target": "multi-user.target"
+    }
+  ],
+  "restart": [
+    "cockpit-fullview-center.service"
+  ],
   "activate": [
     "node",
     "cockpit_fullview.js",

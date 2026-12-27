@@ -117,3 +117,106 @@ static void cockpit_mask(bool packed, bool mask_first)
     say("in motion and at rest, whichever quad shows", all && seen == 1 && masked == 1);
 }
 
+/* LiveCockpit's cockpit-center: the CarPlay centre screen (1088x360, drawn 1.5 times as large) hosted in the place of
+ * the phone's own cluster map. It is in front whichever of the two was made last, takes the host's mask, and while its
+ * picture shows the phone's map is suspended; that one is back, with its last picture, as soon as ours goes. */
+static void cockpit_front()
+{
+    const uint32_t vw = 1632, vh = 540, fw = 1088, fh = 360;
+    const Rect at = R(144, 76, vw, vh);
+    Rig r;
+    std::string err, why;
+    const auto say = [&](const char *what, bool cond) {
+        char name[200];
+        std::snprintf(name, sizeof name, "LiveCockpit centre picture: %s", what);
+        ok(name, cond);
+    };
+    const uint32_t img = r.comp->add_image(2, r.panel, params(Klass::Content, at), 8, 8, 30, Sampling::Nearest, r.now, &err);
+    std::vector<uint8_t> px(8 * 8 * 4, 200);
+    static_cast<ImageLayer *>(r.comp->layer(2, img))->update({}, px.data(), px.size(), &err);
+    /* a layer of the host's outside the picture, below everything: it is never suspended with the map */
+    const uint32_t low = r.comp->add_image(2, r.panel, params(Klass::Ambient, R(0, 640, 64, 64)), 8, 8, 30,
+                                           Sampling::Nearest, r.now, &err);
+    static_cast<ImageLayer *>(r.comp->layer(2, low))->update({}, px.data(), px.size(), &err);
+    Host h;
+    h.rect = at;
+    h.src = R(0, 0, W, H);
+    h.edge.mask_mode = 1;
+    h.edge.mask_feather = 252;
+    say("the host is taken", r.comp->host_layers(2, r.panel, r.map, h, &err));
+    r.run(100);
+    r.slots.on_shown(0x01000400, r.now);
+    r.run(100);
+    const auto make = [&](uint64_t owner, uint32_t w, uint32_t hh, int z) {
+        VideoParams vp;
+        vp.w = w;
+        vp.h = hh;
+        vp.always_packed = true;
+        LayerParams lp = params(Klass::Content, at);
+        lp.hosted = "map";
+        lp.z = z;
+        return r.comp->add_video(owner, r.panel, lp, vp, r.now, &err);
+    };
+    int step = 0;
+    const auto play = [&](uint64_t owner, uint32_t id, uint32_t w, uint32_t hh, int n) {
+        std::vector<uint8_t> f((size_t)w * (hh + hh / 2), 128);
+        for (int k = 0; k < n; k++, step++) {
+            for (size_t i = 0; i < (size_t)w * hh; i++)
+                f[i] = (uint8_t)((i / 97 + (size_t)step * 5) & 0xff);
+            static_cast<VideoLayer *>(r.comp->layer(owner, id))->offer(f.data(), r.now);
+            r.run(40);
+        }
+    };
+    /* visible quads of a video w pixels wide; all of them masked over the whole window? */
+    const auto quads = [&](uint32_t w, bool *masked) {
+        int n = 0;
+        *masked = true;
+        FakeGraph *g = r.g("panel");
+        if (!g)
+            return 0;
+        for (const auto &kv : g->shown.quads) {
+            const FakeQuad &q = kv.second;
+            if (!q.visible || !q.uniforms.count("u_size") || q.uniforms.at("u_size")[0] != (float)w)
+                continue;
+            n++;
+            const std::vector<float> want = {1.f, 252.f, 144.f, 76.f}, size = {(float)vw, (float)vh};
+            *masked = *masked && q.uniforms.count("u_mask") && q.uniforms.at("u_mask") == want &&
+                      q.uniforms.count("u_mask_sz") && q.uniforms.at("u_mask_sz") == size;
+        }
+        return n;
+    };
+    bool m = false;
+    uint32_t phone = make(1, vw, vh, 0);
+    play(1, phone, vw, vh, 5);
+    say("the phone's map shows", quads(vw, &m) == 1 && m);
+    const uint32_t centre = make(3, fw, fh, 1);
+    say("its layer is taken beside the phone's map", centre != 0);
+    r.run(100);
+    say("without a picture of its own the phone's map stays",
+        quads(vw, &m) == 1 && r.comp->state(phone, &why) == LayerState::Shown);
+    play(3, centre, fw, fh, 5);
+    say("its picture shows, masked over the whole window", quads(fw, &m) == 1 && m);
+    say("the phone's map is suspended, not drawn",
+        quads(vw, &m) == 0 && r.comp->state(phone, &why) == LayerState::Suspended);
+    say("the host's own layers all stay", r.comp->state(img, &why) == LayerState::Shown &&
+                                              r.comp->state(low, &why) == LayerState::Shown);
+    /* waze-on-cluster makes its layer again: the newer one is no reason to cover ours */
+    r.comp->remove(1, phone);
+    r.run(50);
+    phone = make(1, vw, vh, 0);
+    play(1, phone, vw, vh, 5);
+    say("the phone's map made again stays behind", quads(fw, &m) == 1 && m && quads(vw, &m) == 0);
+    r.comp->layer(3, centre)->params.visible = false;
+    r.comp->changed(r.comp->layer(3, centre));
+    r.run(60);
+    say("ours hidden: the phone's map is back, without a new picture from the phone",
+        quads(vw, &m) == 1 && m && quads(fw, &m) == 0 && r.comp->state(phone, &why) == LayerState::Shown);
+    r.comp->layer(3, centre)->params.visible = true;
+    r.comp->changed(r.comp->layer(3, centre));
+    play(3, centre, fw, fh, 3);
+    say("ours again", quads(fw, &m) == 1 && quads(vw, &m) == 0);
+    r.comp->remove_owner(3);
+    r.run(60);
+    say("our program gone: the phone's map is back", quads(vw, &m) == 1 && m);
+}
+

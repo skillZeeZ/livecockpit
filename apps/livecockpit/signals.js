@@ -2372,7 +2372,8 @@ class SignalHub {
             s.clusterTurnCard !== false ||
             s.clusterEtaPill !== false
         );
-        const wantNav = (enabled && ((wantHud && (s.hudNavMode || 'own_nav_minimap') !== 'yield_route') || wantClusterNav || s.bmwNavPriority === true)) || forceAll;
+        const wantNav = (enabled && ((wantHud && (s.hudNavMode || 'own_nav_minimap') !== 'yield_route') || wantClusterNav || s.bmwNavPriority === true ||
+            (s.centerMap && s.centerMap !== 'off'))) || forceAll;
 
         const crMode = s.cornerRightDisplay || 'auto';
         const clMode = s.cornerLeftDisplay || 'oil_cool';

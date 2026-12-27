@@ -2,7 +2,7 @@
   "id": "livecockpit",
   "title": "LiveCockpit",
   "description": "LiveCockpit für BMW iDrive 7 (KOMBI4): große CarPlay-Karte im Kombiinstrument mit Aussparung um die Rundinstrumente, digitale Geschwindigkeit und Trip-Karte.",
-  "version": "0.1.59",
+  "version": "0.1.60",
   "autostart": true,
   "internet": true,
   "license": "GPL-3.0-only",
@@ -31,9 +31,9 @@
     "ID7"
   ],
   "requires": {
-    "cluster-render": "2.9.21",
+    "cluster-render": "2.9.22",
     "waze-on-cluster": "2.9.15",
-    "cockpit-fullview": "1.2.3"
+    "cockpit-fullview": "1.3.0"
   },
   "signals": {
     "de.bmw.infotainment.vehicle.CDS": {
@@ -137,7 +137,10 @@
     "de.bmw.infotainment.a4a.carplay.CarPlayManager": {
       "_optional": "detect active Apple Maps / CarPlay route guidance",
       "_instances": "CarPlayManagerInst1",
-      "projectedGuidanceActive": "rs"
+      "projectedGuidanceActive": "rs",
+      "_broadcasts": [
+        "onScreenChange"
+      ]
     },
     "de.bmw.infotainment.sdi.aap.androidautoprojectedmanager.AndroidAutoProjectedManager": {
       "_optional": "detect active Google Maps / Android Auto route guidance",
@@ -478,6 +481,14 @@
       "settings": [
         "mapHostMode",
         "showMLogo",
+        "centerMap",
+        [
+          "tworow",
+          "CENTER_MAP_STATUS",
+          "Satellite map from the centre screen"
+        ],
+        "centerMapX",
+        "centerMapY",
         "cpHintPos",
         "cpHintHeight",
         [
@@ -1561,6 +1572,70 @@
         60,
         90,
         120
+      ]
+    },
+    {
+      "key": "centerMap",
+      "label": "Satellite map from the centre screen",
+      "type": "choice",
+      "default": "off",
+      "options": [
+        [
+          "off",
+          "Off"
+        ],
+        [
+          "auto",
+          "Only while satellite is on there"
+        ],
+        [
+          "on",
+          "Always while CarPlay is in front"
+        ]
+      ]
+    },
+    {
+      "key": "centerMapX",
+      "label": "Satellite map: section left/right",
+      "type": "number",
+      "unit": "px",
+      "default": 0,
+      "reset": 1,
+      "steps": [
+        -800,
+        -600,
+        -500,
+        -400,
+        -350,
+        -300,
+        -250,
+        -200,
+        -150,
+        -100,
+        -50,
+        -20,
+        0,
+        20
+      ]
+    },
+    {
+      "key": "centerMapY",
+      "label": "Satellite map: section up/down",
+      "type": "number",
+      "unit": "px",
+      "default": 0,
+      "reset": 1,
+      "steps": [
+        -300,
+        -250,
+        -200,
+        -150,
+        -100,
+        -50,
+        -20,
+        0,
+        20,
+        50
       ]
     },
     {

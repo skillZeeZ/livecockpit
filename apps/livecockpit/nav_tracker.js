@@ -549,6 +549,7 @@ class NavTracker {
         this.dcsmMiniMap = false;
         this.hudSlots = '';
         this.wocHudShowing = false;
+        this.screenOwner = null;   // CarPlayManager.onScreenChange: who has the centre screen, null until the car says it
         this.lastErr = null;
         this.lastEventRaw = 0;
         this.lastEventCount = 0;
@@ -711,13 +712,17 @@ class NavTracker {
 
         if (name === 'available') {
             if (v !== false) return;
-            if (src === 'carplay') this.route.carplay = false;
+            if (src === 'carplay') { this.route.carplay = false; this.screenOwner = null; }
             else if (src === 'androidauto') this.route.aa = false;
             else if (src === 'guidance') { this.route.state = null; this.route.provider = null; this.dart = null; this.nextInt = null; }
         } else if (src === 'guidance' && name === 'guidanceState') {
             this.route.state = v;
         } else if (src === 'guidance' && name === 'guidingProvider') {
             this.route.provider = (v === null || v === undefined) ? null : (enumOf('ProjectedModeGuidingProvider', v) || String(v));
+        } else if (src === 'carplay' && name === 'onScreenChange') {
+            const owner = isObj(v) ? v.screenOwner : v;
+            this.screenOwner = owner === 'PROJECTED' || owner === 0 ? 'PROJECTED' : (owner === 'NATIVE' || owner === 1 ? 'NATIVE' : null);
+            return;
         } else if (name === 'projectedGuidanceActive') {
             const act = (isObj(v) && 'projectedGuidanceActive' in v) ? v.projectedGuidanceActive : v;
             if (typeof act === 'boolean') this.route[src === 'carplay' ? 'carplay' : 'aa'] = act;
@@ -1050,6 +1055,7 @@ class NavTracker {
             noTurnFallback,
             hudViewSeen: this.hudViewSeen,
             wocHudShowing: this.wocHudShowing,
+            screenOwner: this.screenOwner,
             hudSlots: this.hudSlots,
             rawNextIntersection: this.rawNextIntersection,
             lastErr: this.lastErr,
@@ -1080,7 +1086,7 @@ class NavTracker {
                 name: 'carplay',
                 iface: 'de.bmw.infotainment.a4a.carplay.CarPlayManager',
                 inst: 'CarPlayManagerInst1',
-                fields: ['projectedGuidanceActive'],
+                fields: ['projectedGuidanceActive', 'onScreenChange'],
             },
             {
                 name: 'androidauto',
@@ -1238,6 +1244,7 @@ class NavTracker {
 
     stop() {
         this._stopped = true;
+        this.screenOwner = null;
         if (this._elTimer) {
             clearInterval(this._elTimer);
             this._elTimer = null;

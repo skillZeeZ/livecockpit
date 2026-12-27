@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: GPL-3.0-only
+[Unit]
+Description=LiveCockpit: the CarPlay picture of the centre screen in the place of the phone's cluster map
+RequiresMountsFor=/var/opt
+Wants=cluster-render.socket
+After=local-fs.target winston.service cluster-render.socket
+
+[Service]
+# hmi_5000 as waze-on-cluster runs. mgu_wayland opens the compositor's socket (/run/wayland, root:mgu_wayland 0770),
+# video the GPU winston-grabber uses, tm_oap_app cluster-render's socket. Nothing here needs root.
+User=hmi_5000
+Group=hmi_5000
+SupplementaryGroups=mgu_wayland video tm_oap_app
+RuntimeDirectory=cockpit-fullview-center
+# LiveCockpit reads status.json; the pipe with the picture is 0600
+RuntimeDirectoryMode=0755
+ExecStart=/usr/bin/node /var/opt/cockpit-fullview/current/center_mirror.js
+Slice=standard.slice
+# behind CarPlay, the HMI and the phone's own cluster map whenever the processor is short
+Nice=5
+MemoryLimit=256M
+TasksMax=48
+# no core dump, so a crash of BMW's grabber never reaches the crash handler, which would restart the head unit
+LimitCORE=1
+NoNewPrivileges=yes
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+KillMode=control-group
+TimeoutStopSec=5
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

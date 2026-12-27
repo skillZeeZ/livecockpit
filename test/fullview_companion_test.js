@@ -195,9 +195,9 @@ function testActivateNoOpWhenWazeAbsent() {
 
 function testAppRequiresAndSchema2Catalog() {
   const appJson = JSON.parse(fs.readFileSync(path.join(ROOT, 'apps', 'livecockpit', 'app.json'), 'utf8'));
-  assert.strictEqual(appJson.requires['cluster-render'], '2.9.21');
+  assert.strictEqual(appJson.requires['cluster-render'], '2.9.22');
   assert.strictEqual(appJson.requires['waze-on-cluster'], '2.9.15');
-  assert.strictEqual(appJson.requires['cockpit-fullview'], '1.2.3');
+  assert.strictEqual(appJson.requires['cockpit-fullview'], '1.3.0');
 
   const dryRes = childProcess.execFileSync(
     process.execPath,
@@ -227,6 +227,7 @@ function testAppRequiresAndSchema2Catalog() {
   const entries = readTarEntries(toolTgz);
   assert.ok(entries.has('component.json'));
   assert.ok(entries.has('files/cockpit_fullview.js'));
+  assert.ok(entries.has('files/center_mirror.js') && entries.has('units/cockpit-fullview-center.service'), 'mgu-deploy refuses a listed unit that is not packed');
 
   const mguStoreMeta = JSON.parse(fs.readFileSync(path.join(ROOT, 'dist', 'mgu-store.json'), 'utf8'));
   assert.ok(mguStoreMeta.apps && mguStoreMeta.apps.livecockpit);
@@ -321,7 +322,14 @@ function testFullviewUpstreamPatcherAndExtraCatalog() {
     '    bool edge_tried_ = false;',
     '    bool edge_effects();'
   ].join('\n'), 'utf8');
+  fs.writeFileSync(path.join(crDir, 'src', 'stack.h'),
+    'struct StackItem {\n    bool shown = true;   /* its pixels are on the display (Layer::on_display) */\n};\n', 'utf8');
+  fs.writeFileSync(path.join(crDir, 'src', 'stack.cpp'),
+    '            (i < floor ? r.suspended : r.drawn).push_back(it.id);\n', 'utf8');
   fs.writeFileSync(path.join(crDir, 'src', 'compositor.cpp'), [
+    '    const StackItem key = *anchor;',
+    '    bool moved = false;',
+    '        it.under = over ? (card ? -2 : -1) : (card ? 1 : 2);',
     '    for (int fx : edge_fx_)',
     '        if (fx) gpu_->drop_effect(fx);',
     '    return edge_fx_[0] != 0;',
@@ -413,7 +421,7 @@ function testFullviewUpstreamPatcherAndExtraCatalog() {
   );
 
   const res = patchIdriveApps(idriveRoot);
-  assert.strictEqual(res.clusterRenderVersion, '2.9.21');
+  assert.strictEqual(res.clusterRenderVersion, '2.9.22');
   assert.strictEqual(res.wazeOnClusterVersion, '2.9.15');
   assert.strictEqual(res.robertnWazeAppVersion, '2.9.15');
   assert.strictEqual(fs.readFileSync(path.join(crDir, 'kit', 'yuv_atlas.cpp'), 'utf8'), origAtlas, 'kit/yuv_atlas.cpp must stay untouched for upstream TraceGpu shader hash parity');
@@ -445,6 +453,11 @@ function testFullviewUpstreamPatcherAndExtraCatalog() {
   assert.ok(fs.readFileSync(path.join(crDir, 'src', 'compositor.h'), 'utf8').includes('mask_effects()'));
   assert.ok(fs.readFileSync(path.join(crDir, 'src', 'compositor.cpp'), 'utf8').includes('Compositor::mask_effects()'));
   assert.ok(fs.readFileSync(path.join(crDir, 'src', 'compositor.cpp'), 'utf8').includes('h.edge.any()'));
+  // a second hosted video (the CarPlay centre screen) in front of the phone's map: native/cockpit_mask_test.cpp runs it in CI
+  assert.ok(fs.readFileSync(path.join(crDir, 'src', 'stack.h'), 'utf8').includes('bool behind = false;'));
+  assert.ok(fs.readFileSync(path.join(crDir, 'src', 'stack.cpp'), 'utf8').includes('(i < floor || it.behind ? r.suspended : r.drawn)'));
+  assert.ok(fs.readFileSync(path.join(crDir, 'src', 'compositor.cpp'), 'utf8').includes('it.behind = front_shown && it.id != front;'));
+  assert.ok(fs.readFileSync(path.join(crDir, 'src', 'server.cpp'), 'utf8').includes('{"host_front", "1"}'), 'the hello tells cockpit-fullview-center');
   assert.ok(fs.readFileSync(path.join(crDir, 'src', 'server.cpp'), 'utf8').includes('"host_mask"'));
   // mask_feather host-op validation must accept the +200 M-logo-pocket flag (up to 360), else the
   // "show M logo" host op is refused ("mask_feather must be a number from 0 to 160") and the map shrinks.

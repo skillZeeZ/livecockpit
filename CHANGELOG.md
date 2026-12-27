@@ -1,5 +1,15 @@
 # Changelog
 
+## LiveCockpit 0.1.60
+
+- **Satellitenkarte im Kombi (neu, ab Werk aus):** Google Maps zeichnet Satellit nur für den Mittelbildschirm. LiveCockpit
+  kann einen Ausschnitt davon an die Stelle der Handykarte im Kombi setzen. Einstellung unter „Karte & Navigation“:
+  Aus / Nur wenn dort Satellit an ist / Immer, solange CarPlay vorne ist; der Ausschnitt lässt sich verschieben.
+  Sobald CarPlay nicht mehr vorne ist, der Rückwärtsgang eingelegt wird oder ein Kamerabild kommt, ist die normale
+  Karte wieder da. Geht nicht zusammen mit der Karte im Head-up-Display.
+- Dafür läuft im FullView-Begleiter (1.3.0) ein kleiner Dienst. **Nach dem Update die Headunit einmal neu starten.**
+- Unsere Builds: cluster-render 2.9.22 (ein zweites Kartenbild darf vor der Handykarte liegen).
+
 ## LiveCockpit 0.1.59
 
 - **FullView-Karte verschwindet wieder unter den Rundinstrumenten:** in 0.1.58 lag sie als großes Rechteck über

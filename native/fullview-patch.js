@@ -18,7 +18,7 @@ const UPSTREAM_PINS = {
   idriveAppsCommit: 'eb99ddf22c21aeb41eaf93d504b05fdddc1baca3',
   mguStoreRepo: 'robertnisipeanu/mgu-store',
   mguStoreCommit: '37702a880f1ed5fd346f4c944127fb276920be9c',
-  clusterRenderVersion: '2.9.21',
+  clusterRenderVersion: '2.9.22',
   wazeOnClusterVersion: '2.9.15',
   robertnWazeAppVersion: '2.9.15',
   mguRenderVersion: '0.6.26'
@@ -642,7 +642,7 @@ function patchHostVideoMask(crDir) {
     srv = replaceExactOrThrow(
       srv,
       '{"host_edge", "1"},',
-      '{"host_edge", "1"},\n                                 {"host_mask", "1"},\n                                 {"host_cuts", "6"},',
+      '{"host_edge", "1"},\n                                 {"host_front", "1"},\n                                 {"host_mask", "1"},\n                                 {"host_cuts", "6"},',
       'src/server.cpp hello'
     );
     srv = replaceExactOrThrow(
@@ -687,6 +687,71 @@ function patchHostVideoMask(crDir) {
   }
 }
 
+// The CarPlay centre screen in the map's place (cockpit-center, tools/cockpit-fullview): a second producer's video hosted
+// with the map's own. Upstream leaves two hosted videos in the order they were made; here one with z above 0 is always in
+// front, and once its picture is on the display the others are suspended (nothing uploaded for them, their last picture
+// kept), so the phone's own map is back with the next flush when the one in front goes.
+function patchHostFrontVideo(crDir) {
+  const hPath = path.join(crDir, 'src', 'stack.h');
+  let h = fs.readFileSync(hPath, 'utf8');
+  if (h.indexOf('bool behind') !== -1) return;
+  h = replaceExactOrThrow(
+    h,
+    '    bool shown = true;   /* its pixels are on the display (Layer::on_display) */',
+    [
+      '    bool shown = true;   /* its pixels are on the display (Layer::on_display) */',
+      '    bool behind = false;   /* LiveCockpit: a hosted video under another shown in its place: suspended */'
+    ].join('\n'),
+    'src/stack.h behind'
+  );
+  fs.writeFileSync(hPath, h, 'utf8');
+
+  const sPath = path.join(crDir, 'src', 'stack.cpp');
+  fs.writeFileSync(sPath, replaceExactOrThrow(
+    fs.readFileSync(sPath, 'utf8'),
+    '            (i < floor ? r.suspended : r.drawn).push_back(it.id);',
+    '            (i < floor || it.behind ? r.suspended : r.drawn).push_back(it.id);',
+    'src/stack.cpp behind'
+  ), 'utf8');
+
+  const cPath = path.join(crDir, 'src', 'compositor.cpp');
+  let c = fs.readFileSync(cPath, 'utf8');
+  c = replaceExactOrThrow(
+    c,
+    '    const StackItem key = *anchor;\n    bool moved = false;\n',
+    [
+      '    const StackItem key = *anchor;',
+      '    bool moved = false;',
+      '    /* LiveCockpit: of several videos hosted here one with z above 0 is in front (the lowest id of them) */',
+      '    uint32_t front = 0;',
+      '    bool front_shown = false;',
+      '    for (const StackItem &it : items) {',
+      '        const Entry &e = layers_.at(it.id);',
+      '        if (e.owner == lh.owner || e.layer->layer_kind() != LayerKind::Video || e.layer->params.z <= 0 ||',
+      '            e.layer->params.hosted != slots_->targets()[target].name || (front && front < it.id))',
+      '            continue;',
+      '        front = it.id;',
+      '        front_shown = it.visible && it.ready && it.shown;',
+      '    }',
+      ''
+    ].join('\n'),
+    'src/compositor.cpp host_restack front'
+  );
+  c = replaceExactOrThrow(
+    c,
+    '        it.under = over ? (card ? -2 : -1) : (card ? 1 : 2);\n',
+    [
+      '        it.under = over ? (card ? -2 : -1) : (card ? 1 : 2);',
+      '        if (it.id == front)',
+      '            it.under = over ? -2 : 1;',
+      '        it.behind = front_shown && it.id != front;',
+      ''
+    ].join('\n'),
+    'src/compositor.cpp host_restack behind'
+  );
+  fs.writeFileSync(cPath, c, 'utf8');
+}
+
 // cluster-render's own tests know nothing of our mask: native/cockpit_mask_test.cpp goes into its compositor_test.cpp,
 // so `make test` (CI and release.yml) fails when an upstream change to the video layer leaves the map unmasked.
 function patchMaskTest(crDir) {
@@ -696,7 +761,7 @@ function patchMaskTest(crDir) {
   if (t.indexOf('cockpit_mask(') !== -1) return;
   const main = 'int main()\n{\n    image_first_upload();\n';
   const calls = [[true, false], [true, true], [false, false], [false, true]]
-    .map((c) => '    cockpit_mask(' + c[0] + ', ' + c[1] + ');\n').join('');
+    .map((c) => '    cockpit_mask(' + c[0] + ', ' + c[1] + ');\n').join('') + '    cockpit_front();\n';
   t = replaceExactOrThrow(
     t,
     main,
@@ -873,6 +938,8 @@ function patchIdriveApps(rootDir) {
   patchMapGeometry(crDir);
   // 1b. Embed alpha-cutout dial/bezel mask + discard directly in video shaders so KOMBI4 dials stay 100% intact
   patchHostVideoMask(crDir);
+  // 1c. A second hosted video (cockpit-center: the CarPlay centre screen) in front of the phone's cluster map
+  patchHostFrontVideo(crDir);
   patchMaskTest(crDir);
 
   // 2. Bump cluster-render SemVer cleanly (> 2.0.29 forks) & ensure uninstallable in MGU Store
@@ -1164,6 +1231,7 @@ module.exports = {
   MASK_VIDEO_SHADERS_CPP,
   patchMapGeometry,
   patchHostVideoMask,
+  patchHostFrontVideo,
   patchNativeMapZoom,
   patchIdriveApps,
   patchMguStore

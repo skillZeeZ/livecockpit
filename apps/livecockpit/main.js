@@ -214,6 +214,7 @@ function createBackgroundRuntime(bg) {
                 settings: settings.values,
                 gate: gate.status(),
                 cpSafe: cpSafe.status(),
+                centerMap: { mode: renderer.centerMirror.mode, status: renderer.centerMirror.status },
                 renderer: { ready: renderer.ready, connected: renderer.connected, refused: renderer.refused, slotStatus: renderer.slotStatus, summary: pick },
                 uds: (hub.uds && hub.uds.stats) || null,
                 speed: hub.speedStats ? hub.speedStats.stats() : null,
@@ -625,6 +626,17 @@ mgu.run({
             );
         }
 
+        let lastCenterKey = '';
+        function syncCenterMapStatus(force) {
+            const cm = renderer.centerMirror;
+            const st = cm.status || {};
+            const how = cm.shown && st.fps ? ' (' + st.fps + ' fps)' : '';
+            const key = cm.text() + how + '|' + getLanguage();
+            if (!force && key === lastCenterKey) return;
+            lastCenterKey = key;
+            setTwoRow('CENTER_MAP_STATUS', tr('Satellite map from the centre screen'), tr(cm.text()) + how);
+        }
+
         const LOG_STATE_TEXT = {
             idle: 'Collects the logs of LiveCockpit and the apps it uses, encrypted',
             collecting: 'Collecting logs (up to 3 min)...',
@@ -991,7 +1003,10 @@ mgu.run({
             syncChargingWidgetCheckbox(model, clusterVisible || forceUi);
             if (alertsVisible || forceUi) syncAlertPreviewStatus(model);
             if (layoutPosVisible || forceUi) syncLayoutPosStatus();
-            if (navVisible || forceUi) syncCpSafeStatus(false);
+            if (navVisible || forceUi) {
+                syncCpSafeStatus(false);
+                syncCenterMapStatus(false);
+            }
 
             if ((mainVisible || forceUi) && (forceUi || now - lastMainUpdate >= 1000)) {
                 lastMainUpdate = now;
@@ -1044,6 +1059,7 @@ mgu.run({
         ui.onClick('BTN_COCKPIT_NAV', () => {
             navVisible = true;
             syncCpSafeStatus(true);
+            syncCenterMapStatus(true);
             ui.open('COCKPIT_NAV');
         });
 
@@ -1149,7 +1165,10 @@ mgu.run({
                 if (shown) tick(Date.now(), true);
             } else if (name === 'COCKPIT_NAV') {
                 navVisible = shown;
-                if (shown) syncCpSafeStatus(true);
+                if (shown) {
+                    syncCpSafeStatus(true);
+                    syncCenterMapStatus(true);
+                }
             } else if (name === 'CLUSTER' || name === 'WIDGETS') {
                 clusterVisible = shown;
                 if (shown) {
