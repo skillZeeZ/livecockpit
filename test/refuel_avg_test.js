@@ -126,6 +126,25 @@ test('a refuel is also seen when the new range comes late or in steps after a st
     t = drive(r, 1000, 400, 100, 6, 60);
     drive(r, t, 60, 100, 6, 110);
     assert(r.value() > 7.8, 'a better forecast later in the drive is no refuel');
+    // no valid range for the first 4 km
+    r = kept();
+    t = drive(r, 1000, 150, 100, 6, null);
+    drive(r, t, 100, 100, 6, 660);
+    near(r.value(), 6, 0.1, 'first range of the start after 4 km');
+    // the app keeps running at the petrol station (head unit asleep), the new range comes after driving off
+    r = kept();
+    t = drive(r, 1000, 400, 100, 6, 60);
+    t = drive(r, t, 2, 0, 0.8, 50) + 8 * 60000;
+    t = drive(r, t, 10, 50, 5, 50);
+    drive(r, t, 100, 100, 6, 660);
+    near(r.value(), 6, 0.3, 'app still running');
+    // downhill from home: the forecast climbs by itself
+    const f = tmpFile();
+    fs.writeFileSync(f, JSON.stringify({ v: 1, distKm: 400, fuelL: 24, rangeKm: 800, since: null }));
+    r = new RefuelAverage({ file: f });
+    t = 1000;
+    for (let i = 0; i < 216; i++) t = drive(r, t, 1, 50, 1.2, 800 + Math.floor(i / 4.8));
+    near(r.value(), 6, 0.1, 'kept');
 });
 
 test('hybrid: charging stays no refuel over the first km', () => {

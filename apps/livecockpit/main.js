@@ -293,7 +293,7 @@ function createBackgroundRuntime(bg) {
                 dmeFuelLh: telemetry.dmeFuelLh,
                 dmeFuelT: telemetry.dmeFuelT,
                 injVolumeRaw: telemetry.injVolumeRaw,
-                bcFuelLPer100km: telemetry.bcFuelLPer100km,
+                bcFuelLPer100km: telemetry.demo ? null : telemetry.bcFuelLPer100km,
             }, now);
             const cal = effTracker.calibration();
             if (fuelCalFile && cal && cal.n >= fuelCalSavedN + 10) {

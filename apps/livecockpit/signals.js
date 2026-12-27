@@ -158,14 +158,16 @@ class FastKw {
             this.P[1][0] * x[0] + this.P[1][1] * x[1] + this.P[1][2] * x[2],
             this.P[2][0] * x[0] + this.P[2][1] * x[1] + this.P[2][2] * x[2],
         ];
-        const forget = 0.97;
+        // Forget old readings only while P is small: in directions the drive does not excite (steady cruise, no
+        // recuperation) it grows by 1/0.97 per reading, which ended in kW values without any limit after 10 minutes.
+        const forget = this.P[0][0] + this.P[1][1] + this.P[2][2] < 12 ? 0.97 : 1;
         const den = forget + x[0] * Px[0] + x[1] * Px[1] + x[2] * Px[2];
         const k = [Px[0] / den, Px[1] / den, Px[2] / den];
         const err = kw - (this.theta[0] * x[0] + this.theta[1] * x[1] + this.theta[2] * x[2]);
         this.theta = [this.theta[0] + k[0] * err, this.theta[1] + k[1] * err, this.theta[2] + k[2] * err];
         for (let r = 0; r < 3; r++) {
-            for (let c = 0; c < 3; c++) {
-                this.P[r][c] = (this.P[r][c] - k[r] * Px[c]) / forget;
+            for (let c = 0; c <= r; c++) {       // P stays symmetric, or rounding errors grow the same way
+                this.P[r][c] = this.P[c][r] = (this.P[r][c] - k[r] * Px[c]) / forget;
             }
         }
         this.theta[0] = Math.max(0.05, this.theta[0]);
