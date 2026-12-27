@@ -23,10 +23,28 @@ const CAL_STEADY = 1.43;     // consecutive counter rates must agree within this
 const CAL_EMA = 0.15;        // weight of one new reading once calibrated
 const CAL_OUTLIER = 2.0;     // reject readings off by more than this factor (after CAL_TRUST readings)
 const CAL_TRUST = 3;
+// A hybrid's own fuel average is only shown if the fuel flow was known on (nearly) all km with the engine on.
+const MAX_FUEL_GAP = 0.05;
 
 /** Battery power counts as consumption, except energy flowing in at a standstill with the engine off (charging). */
 function countsBattery(hvKw, speedKmh, engineOn) {
     return typeof hvKw === 'number' && isFinite(hvKw) && (hvKw >= 0 || engineOn || speedKmh > 0.5);
+}
+
+/** Electric km of the trip the car's own trip counter shows; null if LiveCockpit was not there from its start. */
+class TripEdrive {
+    constructor() {
+        this.tripKm = null;
+        this.baseKm = null;
+    }
+
+    /** tripKm: the car's trip counter; edriveKm: EfficiencyTracker's tripEdriveKm (whole app run). */
+    update(tripKm, edriveKm) {
+        if (typeof tripKm !== 'number' || !isFinite(tripKm) || typeof edriveKm !== 'number' || !isFinite(edriveKm)) return null;
+        if (this.tripKm === null || tripKm < this.tripKm || tripKm > this.tripKm + 5) this.baseKm = tripKm < 1 ? edriveKm : null;
+        this.tripKm = tripKm;
+        return this.baseKm === null ? null : clamp(edriveKm - this.baseKm, 0, tripKm);
+    }
 }
 
 class EfficiencyTracker {
@@ -68,6 +86,7 @@ class EfficiencyTracker {
         this.tripNetKm = 0;
         this.tripNetKwh = 0;
         this.tripEdriveKm = 0;
+        this.tripNoFuelKm = 0;     // hybrids: km with the engine on but no fuel flow to add
 
         // Display stage (BMW-like): integrate over DISPLAY_WINDOW_MS, publish once per window
         this.dispStartT = 0;
@@ -79,6 +98,7 @@ class EfficiencyTracker {
         this.dAccKwh = 0;
         this.dAccEvH = 0;
         this.dAccNetKwh = 0;
+        this.dAccEvKm = 0;
         this.disp = { fuelL100: null, lPerHour: null, isDfco: false, evKmPerKwh: null, evKwh100: null, seq: 0 };
     }
 
@@ -107,10 +127,11 @@ class EfficiencyTracker {
                 this.dAccKwh += Math.max(0, hvKw) * dtH;
                 this.dAccNetKwh += hvKw * dtH;
                 this.dAccEvH += dtH;
+                this.dAccEvKm += speedKmh * dtH;
             }
         } else if (dtS > 5.0) {
             this.dispStartT = t;       // gap in the data: start a fresh window
-            this.dAccH = this.dAccKm = this.dAccL = this.dAccFuelH = this.dAccKwh = this.dAccEvH = this.dAccNetKwh = 0;
+            this.dAccH = this.dAccKm = this.dAccL = this.dAccFuelH = this.dAccKwh = this.dAccEvH = this.dAccNetKwh = this.dAccEvKm = 0;
             return;
         }
         if (t - this.dispStartT < DISPLAY_WINDOW_MS || this.dAccH <= 0) return;
@@ -131,15 +152,15 @@ class EfficiencyTracker {
             d.isDfco = false;
         }
         d.evKmPerKwh = (this.dAccEvH > 0 && avgKmh > 1.5)
-            ? ema(d.evKmPerKwh, this.dAccKwh > 0.0005 ? clamp(this.dAccKm / this.dAccKwh, 0.8, 19.0) : 19.0)
+            ? ema(d.evKmPerKwh, this.dAccKwh > 0.0005 ? clamp(this.dAccEvKm / this.dAccKwh, 0.8, 19.0) : 19.0)
             : null;
         // kWh/100 km as the driver reads it: 0 while recuperating, nothing below walking pace
-        d.evKwh100 = (this.dAccEvH > 0 && avgKmh >= MIN_L100_KMH)
-            ? ema(d.evKwh100, clamp((this.dAccNetKwh / this.dAccKm) * 100, 0, 99.9))
+        d.evKwh100 = (this.dAccEvKm > 0 && avgKmh >= MIN_L100_KMH)
+            ? ema(d.evKwh100, clamp((this.dAccNetKwh / this.dAccEvKm) * 100, 0, 99.9))
             : null;
         d.seq++;
         this.dispStartT = t;
-        this.dAccH = this.dAccKm = this.dAccL = this.dAccFuelH = this.dAccKwh = this.dAccEvH = this.dAccNetKwh = 0;
+        this.dAccH = this.dAccKm = this.dAccL = this.dAccFuelH = this.dAccKwh = this.dAccEvH = this.dAccNetKwh = this.dAccEvKm = 0;
     }
 
     _updateInjectionFlow(injRaw, nowMs, dmeFuelLh, rpm, dmeFuelT) {
@@ -319,7 +340,9 @@ class EfficiencyTracker {
             if (dtS > 0 && dtS <= 5.0) {
                 const dtH = dtS / 3600;
                 const dKm = speedKmh * dtH;
-                if (engineOn && lPerHour !== null && isFinite(lPerHour) && lPerHour >= 0) {
+                // a hybrid's own average already covers the electric km: it is no fuel flow to add up
+                const fuelKnown = lPerHour !== null && !(electrified && src === 'bc');
+                if (engineOn && fuelKnown && isFinite(lPerHour) && lPerHour >= 0) {
                     this.tripDistKm += dKm;
                     this.tripFuelL += lPerHour * dtH;
                 } else if (!engineOn && hvKw !== null && isFinite(hvKw) && speedKmh > 0.5) {
@@ -330,6 +353,8 @@ class EfficiencyTracker {
                     if (!engineOn) {
                         this.tripDistKm += dKm;
                         this.tripEdriveKm += dKm;
+                    } else if (!fuelKnown) {
+                        this.tripNoFuelKm += dKm;
                     }
                     if (countsBattery(hvKw, speedKmh, engineOn)) {
                         this.tripNetKm += dKm;
@@ -341,7 +366,8 @@ class EfficiencyTracker {
         this.lastSampleT = t;
         this._updateDisplay(t, speedKmh, lPerHour, engineOn, hvKw);
 
-        const tripAvgFuelL100 = (this.tripDistKm >= 0.05 && (this.tripFuelL > 0 || this.tripEdriveKm > 0))
+        const fuelGap = this.tripNoFuelKm > MAX_FUEL_GAP * (this.tripDistKm + this.tripNoFuelKm);
+        const tripAvgFuelL100 = fuelGap ? this.lastBcL100 : (this.tripDistKm >= 0.05 && (this.tripFuelL > 0 || this.tripEdriveKm > 0))
             ? clamp((this.tripFuelL / this.tripDistKm) * 100, this.tripEdriveKm > 0 ? 0 : 0.5, 99.9)
             : null;
         const tripAvgEvKmPerKwh = (this.tripEvDistKm >= 0.05 && this.tripEvKwh > 0.002)
@@ -378,4 +404,4 @@ class EfficiencyTracker {
     }
 }
 
-module.exports = { EfficiencyTracker, countsBattery };
+module.exports = { EfficiencyTracker, TripEdrive, countsBattery, MAX_FUEL_GAP };

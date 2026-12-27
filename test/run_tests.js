@@ -314,6 +314,15 @@ function inBox(x, y, box) {
         close(i1.tripAvgFuelL100, 6, 0.01, 'combustion average');
         assert.strictEqual(i1.tripAvgEvKwh100, null);
         assert.strictEqual(i1.tripEdriveKm, null);
+        // right after an engine stop the electric value is already right (its energy is not spread over the engine's km)
+        const sw = new EfficiencyTracker();
+        for (let i = 0; i < 43; i++) sw.update({ speedKmh: 50, rpm: i < 38 ? 1500 : 0, engineOn: i < 38, electrified: true, hvKw: 8, dmeFuelLh: 3 }, 1e6 + i * 250);
+        close(sw.disp.evKwh100, 16, 0.1, 'first second after the engine stop');
+        // no fuel flow from the engine control unit: the car's own average, not a diluted one
+        const nf = new EfficiencyTracker();
+        let n1;
+        for (let i = 0; i < 1600; i++) n1 = nf.update({ speedKmh: 50, rpm: i < 800 ? 0 : 1500, engineOn: i >= 800, electrified: true, hvKw: 1, bcFuelLPer100km: 4 }, 1e6 + i * 250);
+        assert.strictEqual(n1.tripAvgFuelL100, 4);
 
         assert.deepStrictEqual([0, 16, 250, null].map((v) => unitsMod.formatEvKwh100(v, { evEffUnit: 'kwh_100km' }).value), ['0.0', '16.0', '99.9', '---']);
         assert.strictEqual(unitsMod.formatEvKwh100(16, { evEffUnit: 'mi_kwh' }).value, unitsMod.formatEvEff(100 / 16, { evEffUnit: 'mi_kwh' }).value);
@@ -322,7 +331,7 @@ function inBox(x, y, box) {
 
         const units = Object.assign({}, unitsMod.METRIC_PRESET, { evEffUnit: 'kwh_100km', fuelEffUnit: 'km_l' });
         const effEv = { fuelLPer100km: null, evKmPerKwh: 6.25, evDispKmPerKwh: 6.25, evDispKwh100: 16, fuelDispL100: null, lPerHour: 0, lPerHourDisp: 0, dispSeq: 5, isDfco: false,
-            tripAvgFuelL100: 0, tripAvgEvKwh100: 15.2, tripEdriveKm: 5.1, refuelAvgFuelL100: 1.4, refuelAvgEvKwh100: 12.7, refuelEdriveKm: 31.4 };
+            tripAvgFuelL100: 0, tripAvgEvKwh100: 15.2, tripEdriveKm: 5.1, refuelAvgFuelL100: 1.4, refuelAvgEvKwh100: 12.7, carTripEdriveKm: 3.2 };
         const paint = (type, style, eff) => {
             const r = new OverlayRenderer({ allowPanel: true });
             const isIce = type === 'ice';
@@ -350,7 +359,21 @@ function inBox(x, y, box) {
         r._rawEff = { evInstKmPerKwh: 6.25 };
         const m = r._curvedEfficiencyModel({ speedKmh: 50, hvKw: 8 }, effEv, { vehicleType: 'phev', isEv: true, mode: 'ev_drive' }, units, 1000);
         close(m.t.avgEvKmPerKwh, 100 / 12.7, 0.001, 'curved gauge: electric average pointer');
-        assert.strictEqual(m.t.bcEdriveKm, 31.4, 'curved gauge: electric km');
+        assert.strictEqual(m.t.bcEdriveKm, 3.2, 'curved gauge: electric km of the trip shown next to it');
+        // gliding: the same number as the BMW page, no jump between 0.0 and 5.3
+        const heroAt = (kwh100, hvKw) => r._curvedEfficiencyModel({ speedKmh: 100, hvKw }, Object.assign({}, effEv, { evKmPerKwh: 19, evKwh100: kwh100 }), { vehicleType: 'phev', isEv: true, mode: 'ev_drive' }, units, 9000).hero.value;
+        assert.deepStrictEqual([heroAt(2, 2), heroAt(0.4, -0.6), heroAt(null, 2)], ['2.0', '0.4', '5.3']);
+        // averages near 0 are capped on the curved gauge as well
+        const curvedTexts = (isEv, tel, u) => {
+            const cv = new Canvas(536, 520);
+            const out = [];
+            const draw = cv.text;
+            cv.text = function (s) { out.push(String(s)); return draw.apply(this, arguments); };
+            r._paintRightTripCurved(cv, tel, { value: '6.0', unit: '' }, { vehicleType: 'phev', isEv, mode: isEv ? 'ev_drive' : 'gas_warm' }, Object.assign({}, units, u), { fuelLPer100km: 6, evKmPerKwh: 6 });
+            return out.join(' ');
+        };
+        assert(/99\.9/.test(curvedTexts(false, { avgFuelL100: 0.05 }, { fuelEffUnit: 'km_l' })) && !/2000/.test(curvedTexts(false, { avgFuelL100: 0.05 }, { fuelEffUnit: 'km_l' })), 'km/L');
+        assert(/99\+/.test(curvedTexts(true, { avgEvKmPerKwh: 300, hvKw: 5 }, { evEffUnit: 'mi_kwh' })), 'mi/kWh');
     });
 
     /* 5. VehicleProfile Hysteresis, Cold Ceiling & Smart Alerts */

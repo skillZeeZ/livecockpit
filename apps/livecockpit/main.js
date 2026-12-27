@@ -14,7 +14,7 @@ const fontsMod = require('./kit/fonts');
 const { t: tr, getLanguage, setLanguage } = require('./kit/i18n');
 const { installStockBmwFonts, getFontStatus } = require('./bmw_font');
 const { SignalHub } = require('./signals');
-const { EfficiencyTracker } = require('./efficiency');
+const { EfficiencyTracker, TripEdrive } = require('./efficiency');
 const { RefuelAverage } = require('./refuel_avg');
 const { CarplaySafeArea } = require('./carplay_safe');
 const { ClusterMap } = require('./cluster_map');
@@ -187,10 +187,13 @@ function createBackgroundRuntime(bg) {
     let fuelCalSavedN = 0;
     let fuelLogT = 0;
     let energyLogT = 0;
+    let hvSeen = false;    // this car has reported a high voltage battery (the type alone is 'phev' until it is known)
+    let wasDemo = false;
     if (fuelCalFile) {
         try { effTracker.restoreCalibration(JSON.parse(fs.readFileSync(fuelCalFile, 'utf8'))); } catch (e) { /* none yet */ }
     }
-    const refuelAvg = new RefuelAverage({ file: dataDir ? path.join(dataDir, 'refuel-avg.json') : null, log });
+    const refuelAvg = new RefuelAverage({ file: dataDir ? path.join(dataDir, 'refuel-avg.json') : null, log: (m) => log.info(m) });
+    const tripEdrive = new TripEdrive();
     const profileEval = new VehicleProfile();
     const renderer = new OverlayRenderer({ log, dataDir });
     // where Apple / Google Maps draw their turn card and ETA pill in FullView (waze-on-cluster patchd)
@@ -275,12 +278,18 @@ function createBackgroundRuntime(bg) {
             telemetry.bmwNavYield = bmwNavFirst.update(now, settings.get('bmwNavPriority') === true,
                 Boolean(hn.routeActive && hn.guide === 'BMW'));
             const units = hub.resolvedUnits();
+            // the demo picture until the first car signal must not leave anything behind: neither the vehicle type
+            // nor km, energy or the demo's fuel range (410 km) in the averages
+            if (wasDemo && !telemetry.demo) profileEval.reset();
+            wasDemo = Boolean(telemetry.demo);
             const profile = profileEval.evaluate(telemetry, settings.values, units, now);
+            if (!telemetry.demo && (typeof telemetry.hvKw === 'number' || typeof telemetry.soc === 'number' || telemetry.erangeKm > 0)) hvSeen = true;
+            const electrified = hvSeen && !telemetry.demo && profile.vehicleType !== 'ice';
             const efficiency = effTracker.update({
                 speedKmh: telemetry.speedKmh,
                 rpm: telemetry.rpm,
                 engineOn: profile.engineOn,
-                electrified: profile.vehicleType !== 'ice',
+                electrified,
                 hvKw: telemetry.hvKw,
                 dmeFuelLh: telemetry.dmeFuelLh,
                 dmeFuelT: telemetry.dmeFuelT,
@@ -302,25 +311,25 @@ function createBackgroundRuntime(bg) {
                     ' bc=' + f1(telemetry.bcFuelLPer100km) + ' v=' + f1(telemetry.speedKmh));
             }
             // own averages: the car's BC fields only carry the trip computer picked in iDrive
-            efficiency.refuelAvgFuelL100 = refuelAvg.update({
+            efficiency.refuelAvgFuelL100 = telemetry.demo ? refuelAvg.value() : refuelAvg.update({
                 speedKmh: telemetry.speedKmh,
-                lPerHour: efficiency.lPerHour,
+                lPerHour: electrified && efficiency.fuelSrc === 'bc' ? null : efficiency.lPerHour,
                 engineOn: profile.engineOn,
                 rangeKm: telemetry.frangeKm,
-                electrified: profile.vehicleType !== 'ice',
+                electrified,
                 hvKw: telemetry.hvKw,
                 eRangeKm: telemetry.erangeKm,
             }, now);
             efficiency.refuelAvgEvKwh100 = refuelAvg.evValue();
-            efficiency.refuelEdriveKm = refuelAvg.edriveKm();
+            efficiency.carTripEdriveKm = tripEdrive.update(telemetry.tripDistKm, efficiency.tripEdriveKm);
             // the same for hybrids and electric cars: our averages next to what the car itself reports
-            if (profile.vehicleType !== 'ice' && telemetry.speedKmh > 3 && now - energyLogT >= 20000) {
+            if (electrified && telemetry.speedKmh > 3 && now - energyLogT >= 20000) {
                 energyLogT = now;
                 const f1 = (v) => (typeof v === 'number' && isFinite(v) ? v.toFixed(1) : '-');
                 log.info('energy: ' + profile.vehicleType + ' engine=' + (profile.engineOn ? 1 : 0) + ' kw=' + f1(telemetry.hvKw) + (telemetry.ipcActive ? '(app)' : '') +
                     ' kwh100=' + f1(efficiency.evDispKwh100) + ' start=' + f1(efficiency.tripAvgFuelL100) + '/' + f1(efficiency.tripAvgEvKwh100) +
                     ' refuel=' + f1(efficiency.refuelAvgFuelL100) + '/' + f1(efficiency.refuelAvgEvKwh100) +
-                    ' edrive=' + f1(efficiency.tripEdriveKm) + ' car=' + f1(telemetry.bcFuelLPer100km) + '/' + (telemetry.bcEvRaw || '-') +
+                    ' edrive=' + f1(efficiency.tripEdriveKm) + '/' + f1(refuelAvg.edriveKm()) + ' src=' + efficiency.fuelSrc + ' car=' + f1(telemetry.bcFuelLPer100km) + '/' + (telemetry.bcEvRaw || '-') +
                     ' range=' + f1(telemetry.frangeKm) + '/' + f1(telemetry.erangeKm) + ' v=' + f1(telemetry.speedKmh));
             }
             let previewAlert = null;

@@ -17,7 +17,7 @@
  * Strict Node 8.16.2 (ES2017): no optional chaining, no ??, no dependencies.
  */
 const fs = require('fs');
-const { countsBattery } = require('./efficiency');
+const { countsBattery, MAX_FUEL_GAP } = require('./efficiency');
 
 const REFUEL_JUMP_KM = 40;
 const SAVE_EVERY_MS = 30000;
@@ -36,6 +36,7 @@ class RefuelAverage {
         this.evKwh = 0;           // battery energy, net of recuperation, over evKm
         this.evKm = 0;
         this.edrive = 0;          // km with the engine off
+        this.noFuelKm = 0;        // hybrids: km with the engine on but no fuel flow to add
         this.legacy = false;      // loaded sums without the electric km
         this.rangeKm = null;      // last range seen (also kept across starts)
         this.eRangeKm = null;     // electric range at that moment
@@ -43,6 +44,7 @@ class RefuelAverage {
         this.lastT = 0;
         this.dirty = false;
         this.lastSaveT = 0;
+        this.saveFailed = false;
         this.sawRange = false;    // first range of this start not yet compared with the kept one
         this._load();
     }
@@ -60,6 +62,7 @@ class RefuelAverage {
                     if (fin(d.evKwh)) this.evKwh = d.evKwh;
                     if (fin(d.evKm) && d.evKm >= 0) this.evKm = d.evKm;
                     if (fin(d.edrive) && d.edrive >= 0) this.edrive = d.edrive;
+                    if (fin(d.noFuelKm) && d.noFuelKm >= 0) this.noFuelKm = d.noFuelKm;
                 } else this.legacy = this.distKm > 0;
                 if (fin(d.eRangeKm)) this.eRangeKm = d.eRangeKm;
             }
@@ -69,14 +72,16 @@ class RefuelAverage {
     save(nowMs) {
         if (!this.file || !this.dirty) return;
         const body = JSON.stringify({ v: 1, distKm: this.distKm, fuelL: this.fuelL, rangeKm: this.rangeKm, since: this.since,
-            all: !this.legacy, evKwh: this.evKwh, evKm: this.evKm, edrive: this.edrive, eRangeKm: this.eRangeKm });
+            all: !this.legacy, evKwh: this.evKwh, evKm: this.evKm, edrive: this.edrive, noFuelKm: this.noFuelKm, eRangeKm: this.eRangeKm });
         try {
             fs.writeFileSync(this.file + '.tmp', body);
             fs.renameSync(this.file + '.tmp', this.file);
             this.dirty = false;
             this.lastSaveT = typeof nowMs === 'number' ? nowMs : Date.now();
         } catch (e) {
-            this.log('refuel average not saved: ' + e.message);
+            this.lastSaveT = typeof nowMs === 'number' ? nowMs : Date.now();   // try again later, not at every tick
+            if (!this.saveFailed) this.log('refuel average not saved: ' + e.message);
+            this.saveFailed = true;
         }
     }
 
@@ -86,6 +91,7 @@ class RefuelAverage {
         this.evKwh = 0;
         this.evKm = 0;
         this.edrive = 0;
+        this.noFuelKm = 0;
         this.legacy = false;
         this.since = new Date(typeof nowMs === 'number' ? nowMs : Date.now()).toISOString();
         this.dirty = true;
@@ -128,6 +134,9 @@ class RefuelAverage {
                     this.distKm += dKm;
                     this.edrive += dKm;
                     this.dirty = true;
+                } else if (s.engineOn && !fin(s.lPerHour) && dKm > 0) {
+                    this.noFuelKm += dKm;
+                    this.dirty = true;
                 }
                 if (countsBattery(s.hvKw, speed, s.engineOn)) {
                     this.evKm += dKm;
@@ -144,6 +153,7 @@ class RefuelAverage {
 
     value() {
         if (this.distKm < MIN_DIST_KM || !(this.fuelL > 0 || this.edrive > 0)) return null;
+        if (this.noFuelKm > MAX_FUEL_GAP * (this.distKm + this.noFuelKm)) return null;
         const v = (this.fuelL / this.distKm) * 100;
         const lo = this.edrive > 0 ? 0 : 0.5;
         return v < lo ? lo : v > 99.9 ? 99.9 : v;

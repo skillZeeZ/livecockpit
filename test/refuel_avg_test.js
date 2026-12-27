@@ -5,7 +5,9 @@ const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const Module = require('module');
 const { RefuelAverage } = require(path.join(__dirname, '..', 'apps', 'livecockpit', 'refuel_avg.js'));
+const { TripEdrive } = require(path.join(__dirname, '..', 'apps', 'livecockpit', 'efficiency.js'));
 
 const tests = [];
 const test = (name, fn) => tests.push([name, fn]);
@@ -108,9 +110,112 @@ test('hybrid: a charged battery is no refuel', () => {
     assert.strictEqual(c.evValue(), null, 'reset after a real refuel');
 });
 
-let failed = 0;
-for (const [name, fn] of tests) {
-    try { fn(); console.log('PASS ' + name); } catch (e) { failed++; console.log('FAIL ' + name + '\n  ' + (e && e.stack || e)); }
+test('hybrid: km with an unknown fuel flow give no average instead of a too low one', () => {
+    const f = tmpFile();
+    const r = new RefuelAverage({ file: f });
+    let t = electric(r, 1000, 361, 50, 8, 420, 40);
+    for (let i = 0; i < 180; i++) { t += 1000; r.update({ speedKmh: 100, lPerHour: null, engineOn: true, electrified: true, hvKw: 0, rangeKm: 420, eRangeKm: 38 }, t); }
+    assert.strictEqual(r.value(), null);
+    r.save();
+    assert.strictEqual(new RefuelAverage({ file: f }).value(), null, 'also after the next start');
+});
+
+test('a folder that cannot be written is reported once, not at every tick', () => {
+    const lines = [];
+    const r = new RefuelAverage({ file: path.join(os.tmpdir(), 'lc-refuel-missing-' + process.pid, 'x', 'refuel-avg.json'), log: (m) => lines.push(m) });
+    drive(r, 1000, 200, 100, 6, 500);
+    assert.strictEqual(lines.length, 1, lines.join(' / '));
+});
+
+test('electric km next to the car\'s trip counter belong to the same trip', () => {
+    const e = new TripEdrive();
+    assert.strictEqual(e.update(0, 0), 0);
+    let v;
+    for (let i = 1; i <= 100; i++) v = e.update(i / 10, i / 10);
+    near(v, 10, 0.001, 'all electric');
+    for (let i = 101; i <= 120; i++) v = e.update(i / 10, 10);
+    near(v, 10, 0.001, 'engine km do not count');
+    assert.strictEqual(e.update(0, 10), 0, 'a new trip starts at 0 while the app keeps running');
+    near(e.update(2, 12), 2, 0.001, 'new trip');
+    assert.strictEqual(e.update(2.1, null), null, 'no electric car');
+    const mid = new TripEdrive();
+    assert.strictEqual(mid.update(300, 0), null, 'joined in the middle of a trip: unknown');
+    assert.strictEqual(mid.update(301, 1), null);
+});
+
+// ---- the app's real start: the demo picture is shown until the first car signal ----
+const APP = path.join(__dirname, '..', 'apps', 'livecockpit');
+let appDef = null;
+let snap = null;          // what the car reports now
+const noop = () => {};
+class Dummy {}
+const anyMethod = new Proxy(Dummy.prototype, { get: (o, k) => (k in o || typeof k === 'symbol' ? o[k] : noop) });
+const Stub = function () { return Object.create(anyMethod); };
+const STUBS = {
+    './kit/mgu': { SPEC: { version: 'test' }, run: (d) => { appDef = d; } },
+    './kit/fonts': {}, './kit/i18n': { t: (s) => s, getLanguage: () => 'en', setLanguage: noop }, './bmw_font': { installStockBmwFonts: noop, getFontStatus: noop },
+    './signals': { SignalHub: class { start() {} stop() {} syncDemand() {} resolvedUnits() { return {}; } snapshot() { return Object.assign({}, snap); } } },
+    './overlay_renderer': { OverlayRenderer: Stub }, './carplay_safe': { CarplaySafeArea: Stub }, './cluster_map': { ClusterMap: Stub },
+    './bmw_nav_priority': { BmwNavPriority: Stub }, './vehicle_gate': { VehicleGate: Stub, uplinkLookup: noop }, './log_sender': { LogSender: Stub },
+    './install_check': { InstallCheck: Stub },
+};
+async function startApp(stored, logs) {
+    const load = Module._load;
+    Module._load = function (req, parent, isMain) { return Object.prototype.hasOwnProperty.call(STUBS, req) ? STUBS[req] : load.call(this, req, parent, isMain); };
+    try { require(path.join(APP, 'main.js')); } finally { Module._load = load; }
+    const file = tmpFile();
+    if (stored) fs.writeFileSync(file, JSON.stringify(stored));
+    const log = { info: (m) => logs.push(m), warn: noop, error: noop, debug: noop };
+    const values = { vehicle: 'auto', enabled: true };
+    snap = DEMO;
+    const app = await appDef.background({ dataDir: path.dirname(file), log, settings: { values, get: (k) => values[k], set: noop, onChange: noop } });
+    let t = Date.now() + 1000;
+    return { app, file, run: (sec, s) => { snap = s; let m; for (let i = 0; i < sec * 4; i++) { t += 250; m = app.computeModel(t); } return m; } };
 }
-if (failed) { console.log(failed + ' refuel average test(s) failed.'); process.exit(1); }
-console.log('All ' + tests.length + ' refuel average tests passed.');
+const NONE = { demo: false, rpm: 0, speedKmh: 0, hvKw: null, soc: null, erangeKm: null, frangeKm: null, oilTempC: null, tripDistKm: null, bcFuelLPer100km: null, dmeFuelLh: null };
+const DEMO = Object.assign({}, NONE, { demo: true, smeAnswered: true, speedKmh: 72, hvKw: 14.2, soc: 60, erangeKm: 31, frangeKm: 410, oilTempC: 80, gear: 5, tripDistKm: 42.6 });
+
+test('app start: the demo picture leaves nothing behind in a combustion car', async () => {
+    for (const range of [300, 400, 600]) {
+        const logs = [];
+        const a = await startApp({ v: 1, distKm: 300, fuelL: 24, rangeKm: range, since: null }, logs);
+        near(a.run(5, DEMO).efficiency.refuelAvgFuelL100, 8, 0.001, 'kept during the demo, range ' + range);
+        // speed before the engine speed: the type is still the default 'phev'
+        a.run(1, Object.assign({}, NONE, { speedKmh: 50 }));
+        const m = a.run(120, Object.assign({}, NONE, { speedKmh: 90, rpm: 1800, oilTempC: 80, frangeKm: range, dmeFuelLh: 6 }));
+        a.app.cleanup();
+        assert.strictEqual(m.profile.vehicleType, 'ice');
+        near(m.efficiency.tripAvgFuelL100, 6.67, 0.05, 'since start');
+        near(m.efficiency.refuelAvgFuelL100, 7.99, 0.02, 'since refuel, range ' + range);
+        const d = JSON.parse(fs.readFileSync(a.file, 'utf8'));
+        assert.deepStrictEqual([d.edrive, d.evKm, d.evKwh], [0, 0, 0]);
+        assert.deepStrictEqual(logs.filter((l) => /energy:|refuel average/.test(l)), []);
+    }
+});
+
+test('app start: a hybrid keeps its sums, an electric car is not taken for a hybrid', async () => {
+    const logs = [];
+    const a = await startApp({ v: 1, all: true, distKm: 100, fuelL: 2, evKwh: 10, evKm: 100, edrive: 60, rangeKm: 560, eRangeKm: 20, since: null }, logs);
+    a.run(3, DEMO);
+    const m = a.run(360, Object.assign({}, NONE, { speedKmh: 50, hvKw: 8, erangeKm: 20, frangeKm: 560, oilTempC: 60, tripDistKm: 0.5 }));
+    a.app.cleanup();
+    assert.strictEqual(m.profile.vehicleType, 'phev');
+    near(m.efficiency.tripAvgEvKwh100, 16, 0.1, 'electric average since start');
+    assert.strictEqual(m.efficiency.tripAvgFuelL100, 0);
+    near(m.efficiency.refuelAvgFuelL100, 100 * 2 / 105, 0.02, 'fuel since refuel');
+    near(m.efficiency.refuelAvgEvKwh100, 100 * 10.8 / 105, 0.05, 'battery since refuel');
+    assert(logs.some((l) => /^energy: phev engine=0 kw=8\.0/.test(l)), logs.join('\n'));
+    const b = await startApp(null, []);
+    b.run(3, DEMO);
+    assert.strictEqual(b.run(10, Object.assign({}, NONE, { speedKmh: 50, hvKw: 9, soc: 70, erangeKm: 300 })).profile.vehicleType, 'bev');
+    b.app.cleanup();
+});
+
+(async () => {
+    let failed = 0;
+    for (const [name, fn] of tests) {
+        try { await fn(); console.log('PASS ' + name); } catch (e) { failed++; console.log('FAIL ' + name + '\n  ' + (e && e.stack || e)); }
+    }
+    if (failed) { console.log(failed + ' refuel average test(s) failed.'); process.exit(1); }
+    console.log('All ' + tests.length + ' refuel average tests passed.');
+})();
