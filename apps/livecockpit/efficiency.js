@@ -26,9 +26,12 @@ const CAL_TRUST = 3;
 // A hybrid's own fuel average is only shown if the fuel flow was known on (nearly) all km with the engine on.
 const MAX_FUEL_GAP = 0.05;
 
+// More than any BMW battery gives or takes: a wrong reading, which must not end up in the kept sums.
+const MAX_BATTERY_KW = 600;
+
 /** Battery power counts as consumption, except energy flowing in at a standstill with the engine off (charging). */
 function countsBattery(hvKw, speedKmh, engineOn) {
-    return typeof hvKw === 'number' && isFinite(hvKw) && (hvKw >= 0 || engineOn || speedKmh > 0.5);
+    return typeof hvKw === 'number' && isFinite(hvKw) && Math.abs(hvKw) <= MAX_BATTERY_KW && (hvKw >= 0 || engineOn || speedKmh > 0.5);
 }
 
 /** Electric km of the trip the car's own trip counter shows; null if LiveCockpit was not there from its start. */

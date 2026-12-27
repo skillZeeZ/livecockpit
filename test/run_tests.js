@@ -39,7 +39,7 @@ Module._load = function (req, parent, isMain) {
 
 const visible = require(path.join(ROOT, 'shared', 'visible'));
 const unitsMod = require(path.join(APP_DIR, 'units'));
-const { EfficiencyTracker } = require(path.join(APP_DIR, 'efficiency'));
+const { EfficiencyTracker, countsBattery } = require(path.join(APP_DIR, 'efficiency'));
 const { VehicleProfile, coldRevCeilingRpm, detectAnomaly } = require(path.join(APP_DIR, 'vehicle_profile'));
 const {
     OverlayRenderer, inspectClusterSlotConfig, resolveCornerRightMode, formatLeadHeadwayParts, cabinHvacPalette, CLUSTER_LAYER_NAMES,
@@ -785,6 +785,22 @@ function inBox(x, y, box) {
         fkw.needle(20, 0, 2600);
         const estKw = fkw.now(2700);
         assert(typeof estKw === 'number' && estKw > 12 && estKw < 19, 'FastKw expected ~15.6 kW, got ' + estKw);
+        // 4 hours: steady cruise, town and downhill in turn. It used to run away without limit after about 1200 readings.
+        const long = new FastKw();
+        let worst = 0;
+        let seed = 7;
+        const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+        for (let i = 0, d = 20, rc = 0; i < 34000; i++) {
+            const tL = 1e6 + i * 420;
+            const phase = Math.floor(i / 700) % 3;
+            if (phase === 0) { d = 22; rc = 0; } else if (i % 12 === 0) { const u = rnd(); d = phase === 1 && u > 0.4 ? u * 60 : 0; rc = d ? 0 : u * 50; }
+            const real = 0.8 * d - 0.35 * rc + 0.7;
+            long.needle(d, rc, tL);
+            if (i > 20) worst = Math.max(worst, Math.abs(long.now(tL + 100) - real));
+            long.reading(real + (rnd() - 0.5) * 0.6, tL + 300);
+        }
+        assert(worst < 6, 'FastKw stays close over hours, worst error ' + worst + ' kW');
+        assert.strictEqual(countsBattery(1e9, 50, false), false, 'an impossible power never gets into the sums');
 
         const tmpWanted = path.join(os.tmpdir(), 'edrive-wanted-' + process.pid + '.json');
         const appSpec = JSON.parse(fs.readFileSync(path.join(APP_DIR, 'app.json'), 'utf8'));
