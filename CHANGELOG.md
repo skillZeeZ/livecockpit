@@ -1,5 +1,18 @@
 # Changelog
 
+## LiveCockpit 0.1.61
+
+- **Plug-in-Hybride und Elektroautos: Verbrauch auch beim elektrischen Fahren.** Bisher blieb die Seite „Effizienz“
+  im BMW-Design leer, solange der Motor aus war, und die Durchschnitte zählten nur Kilometer mit laufendem Motor.
+  - Aktueller Stromverbrauch in der eingestellten Einheit, im Stand im BMW-Design die Leistung in kW.
+  - Durchschnitt „seit Start“ und „seit Tanken“ für Benzin und Strom, beide über alle gefahrenen Kilometer.
+    Zurückgewonnene Energie wird abgezogen, Laden an der Steckdose zählt nicht als Verbrauch.
+  - Gebogene Anzeige: Ø-Zeiger auch beim elektrischen Fahren und die elektrisch gefahrenen Kilometer (eDRIVE).
+  - Der bisherige Wert „seit Tanken“ enthielt die elektrischen Kilometer nicht und beginnt bei Hybriden einmal neu.
+- Bei Benzinern und Dieseln ändert sich an der Anzeige nichts.
+- „Logs senden“ enthält bei Hybriden unsere Verbrauchswerte und die des Autos zum Vergleich.
+- 0.1.60 gab es nur auf dem Testkanal.
+
 ## LiveCockpit 0.1.59
 
 - **Nach dem Update die Headunit einmal neu starten.** Erst dann laufen CarPlay und Android Auto mit dem neuen Stand.

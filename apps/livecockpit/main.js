@@ -186,6 +186,7 @@ function createBackgroundRuntime(bg) {
     const fuelCalFile = dataDir ? path.join(dataDir, 'fuel-cal.json') : null;
     let fuelCalSavedN = 0;
     let fuelLogT = 0;
+    let energyLogT = 0;
     if (fuelCalFile) {
         try { effTracker.restoreCalibration(JSON.parse(fs.readFileSync(fuelCalFile, 'utf8'))); } catch (e) { /* none yet */ }
     }
@@ -278,6 +279,7 @@ function createBackgroundRuntime(bg) {
                 speedKmh: telemetry.speedKmh,
                 rpm: telemetry.rpm,
                 engineOn: profile.engineOn,
+                electrified: profile.vehicleType !== 'ice',
                 hvKw: telemetry.hvKw,
                 dmeFuelLh: telemetry.dmeFuelLh,
                 dmeFuelT: telemetry.dmeFuelT,
@@ -304,7 +306,22 @@ function createBackgroundRuntime(bg) {
                 lPerHour: efficiency.lPerHour,
                 engineOn: profile.engineOn,
                 rangeKm: telemetry.frangeKm,
+                electrified: profile.vehicleType !== 'ice',
+                hvKw: telemetry.hvKw,
+                eRangeKm: telemetry.erangeKm,
             }, now);
+            efficiency.refuelAvgEvKwh100 = refuelAvg.evValue();
+            efficiency.refuelEdriveKm = refuelAvg.edriveKm();
+            // the same for hybrids and electric cars: our averages next to what the car itself reports
+            if (profile.vehicleType !== 'ice' && telemetry.speedKmh > 3 && now - energyLogT >= 20000) {
+                energyLogT = now;
+                const f1 = (v) => (typeof v === 'number' && isFinite(v) ? v.toFixed(1) : '-');
+                log.info('energy: ' + profile.vehicleType + ' engine=' + (profile.engineOn ? 1 : 0) + ' kw=' + f1(telemetry.hvKw) + (telemetry.ipcActive ? '(app)' : '') +
+                    ' kwh100=' + f1(efficiency.evDispKwh100) + ' start=' + f1(efficiency.tripAvgFuelL100) + '/' + f1(efficiency.tripAvgEvKwh100) +
+                    ' refuel=' + f1(efficiency.refuelAvgFuelL100) + '/' + f1(efficiency.refuelAvgEvKwh100) +
+                    ' edrive=' + f1(efficiency.tripEdriveKm) + ' car=' + f1(telemetry.bcFuelLPer100km) + '/' + (telemetry.bcEvRaw || '-') +
+                    ' range=' + f1(telemetry.frangeKm) + '/' + f1(telemetry.erangeKm) + ' v=' + f1(telemetry.speedKmh));
+            }
             let previewAlert = null;
             let alertPreviewRemSec = 0;
             if (state.alertPreviewKey && state.alertPreviewUntilMs > now) {

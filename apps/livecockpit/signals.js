@@ -3363,6 +3363,7 @@ class SignalHub {
             dmeFuelT: l.dmeFuelT !== undefined ? l.dmeFuelT : null,
             injVolumeRaw: l.injVolumeRaw !== undefined ? l.injVolumeRaw : null,
             bcFuelLPer100km: l.bcFuelLPer100km !== undefined ? l.bcFuelLPer100km : null,
+            bcEvRaw: l.bcEvRaw !== undefined ? l.bcEvRaw : null,
             erangeKm: (ipcFresh && typeof this.ipc.erange === 'number') ? this.ipc.erange : (l.erangeKm !== undefined ? l.erangeKm : null),
             frangeKm: (ipcFresh && typeof this.ipc.frange === 'number') ? this.ipc.frange : (l.frangeKm !== undefined ? l.frangeKm : null),
             gLong,
