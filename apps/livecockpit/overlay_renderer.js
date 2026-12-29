@@ -4008,7 +4008,7 @@ class OverlayRenderer {
             const lang = getLanguage();
             if (lang === 'zh-CN') return h > 0 ? (h + '时' + (m % 60) + '分') : (m + '分钟');
             if (lang === 'zh-TW') return h > 0 ? (h + '時' + (m % 60) + '分') : (m + '分鐘');
-            return h > 0 ? (h + 'h ' + (m % 60) + 'm') : (m + ' ' + timeUnits()[1].replace(/\.$/, ''));
+            return h > 0 ? (h + 'h ' + (m % 60) + 'm') : (m + ' ' + (lang === 'de' ? 'min' : timeUnits()[1].replace(/\.$/, '')));
         };
         const avgSpdStr = (typeof tel.bcAvgSpeedKmh === 'number' && isFinite(tel.bcAvgSpeedKmh) && tel.bcAvgSpeedKmh > 0.5)
             ? (formatSpeed(tel.bcAvgSpeedKmh, units).value + ' ' + formatSpeed(tel.bcAvgSpeedKmh, units).unit) : '--';

@@ -621,8 +621,8 @@ function drawHudNav(cv, m, opts) {
 
     const midX = Math.round(cv.w / 2);
     const maxRoadW = cv.w - 12;
-    const unit = foldAscii(m.unit || '');
-    const rawDist = foldAscii(m.dist || '');
+    const unit = cleanDisplayText(m.unit || '');
+    const rawDist = cleanDisplayText(m.dist || '');
     const nL = m.lanes && m.lanes.lanes ? laneWindow(m.lanes).lanes.length : 0;
     const th = m.then || null;
     const thGap = (th && isNum(th.gap)) ? gapText(th.gap, unit, m.uk) : '';

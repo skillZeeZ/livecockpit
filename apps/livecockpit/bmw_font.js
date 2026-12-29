@@ -723,7 +723,9 @@ function ensureFontsHooked(fontsMod, log) {
     origResolveFn = fontsMod.resolveGlyph;
 
     fontsMod.get = function (name, size, text) {
-        if (name !== 'cjk' && text && /[\u0400-\u04ff]/.test(text)) {
+        // Cyrillic: BMW's own font has every letter (also Ukrainian і ї є ґ); the bundled Cyrillic font
+        // only Russian, so it is used only without BMW's font.
+        if (name !== 'cjk' && text && /[\u0400-\u04ff]/.test(text) && !bmwTtfRg) {
             return origGetFn.call(fontsMod, 'cyrillic', size, text);
         }
         if (name === 'cyrillic' || name === 'gear') {

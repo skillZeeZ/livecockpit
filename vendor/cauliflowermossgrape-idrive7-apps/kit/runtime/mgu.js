@@ -611,8 +611,10 @@ function probeText(v) {
  * The head unit's language, or null. Waits up to 2 s for probes that answer with a Promise.
  * verbose: write every probe and its answer to the log once, so a car's log shows which one works.
  */
+let lastProbeAnswers = 0;   // probes that answered anything at all in the last run
 function detectSystemLanguage(app, rhmi, verbose) {
-    const probes = languageProbes(app, rhmi);
+    let probes;
+    try { probes = languageProbes(app, rhmi); } catch (e) { return Promise.resolve(null); }
     return Promise.all(probes.map((p) => {
         const v = p[1];
         if (!v || typeof v.then !== 'function') return Promise.resolve(v);
@@ -622,6 +624,7 @@ function detectSystemLanguage(app, rhmi, verbose) {
             .then((r) => { clearTimeout(timer); return r; });
     })).then((values) => {
         let found = null;
+        lastProbeAnswers = values.filter((v) => v !== null && v !== undefined && v !== '' && !(v instanceof Error)).length;
         values.forEach((v, i) => {
             const norm = v instanceof Error ? null : normalizeLanguage(v);
             if (norm && !found) found = norm;
@@ -686,12 +689,19 @@ async function runInner(impl) {
     };
     // The HMI may hand over the app's string bundle only after the first screens are up: ask again later,
     // and every few minutes, so a language changed in iDrive reaches the drawn texts as well.
+    // Polling stops after 30 s when no probe answers anything: then the unit has no such interface.
+    let relang = null;
     const redetect = (verbose) => detectSystemLanguage(app, app.rhmiApplication, verbose).then((lang) => {
         if (lang) onSysLang(lang);
-    });
-    [5000, 30000].forEach((ms, i) => setTimeout(() => { redetect(!detectedLang && i === 1); }, ms));
-    const relang = setInterval(() => { redetect(false); }, 180000);
-    if (relang.unref) relang.unref();
+    }).catch(() => {});
+    setTimeout(() => { redetect(false); }, 5000);
+    setTimeout(() => {
+        redetect(!detectedLang).then(() => {
+            if (!lastProbeAnswers) return;
+            relang = setInterval(() => { redetect(false); }, 180000);
+            if (relang.unref) relang.unref();
+        });
+    }, 30000);
     if (app && typeof app.on === 'function') {
         app.on('languageChanged', onSysLang);
         app.on('languageChange', onSysLang);
