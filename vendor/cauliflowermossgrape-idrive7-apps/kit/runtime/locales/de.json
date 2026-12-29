@@ -358,8 +358,8 @@
   "Reset All Widget Positions": "Alle Positionen zurücksetzen",
   "Step": "Schritt",
   "Display language": "Sprache",
-  "Follow build default": "Standard (Deutsch)",
-  "Follow car language (Auto)": "Auto (Deutsch)",
+  "Follow build default": "Standard",
+  "Follow car language (Auto)": "Fahrzeugsprache (Auto)",
   "Simplified Chinese": "Chinesisch (vereinfacht)",
   "Traditional Chinese": "Chinesisch (traditionell)",
   "English": "Englisch",
@@ -525,5 +525,14 @@
   "The cluster display refused the picture": "Die Kombi-Anzeige hat das Bild abgelehnt",
   "Looking for the satellite view": "Sucht die Satellitenansicht",
   "Normal map: the satellite view is off on the centre screen": "Normale Karte: Satellit ist auf dem Mittelbildschirm aus",
-  "Starting...": "Startet..."
+  "Starting...": "Startet...",
+  "12V": "12V",
+  "HV": "HV",
+  "Record 30s Brake Probe": "Bremsprobe 30 s aufzeichnen",
+  "Tap any alert to re-trigger": "Warnung antippen, um sie erneut auszulösen",
+  "WARM": "WARM",
+  "eDRIVE": "eDRIVE",
+  "Values from": "Werte ab",
+  "Factory": "Werk",
+  "Total": "Total"
 }

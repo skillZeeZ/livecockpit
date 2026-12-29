@@ -47,6 +47,21 @@ LANGS = ['ar_AE', 'cs_CZ', 'da_DK', 'de_DE', 'el_GR', 'en_GB', 'en_US', 'es_ES',
          'hu_HU', 'id_ID', 'it_IT', 'ja_JP', 'ko_KR', 'nb_NO', 'nl_NL', 'no_NO', 'pl_PL', 'pt_BR', 'pt_PT',
          'ro_RO', 'ru_RU', 'sk_SK', 'sl_SI', 'sv_SE', 'th_TH', 'tr_TR', 'uk_UA', 'vi_VN', 'zh_CN', 'zh_TW']
 
+
+def hu_catalog(hu_lang):
+    """The catalog (kit/runtime/locales/<tag>.json) for a head-unit language such as 'sv_SE', or None."""
+    low = hu_lang.lower()
+    tag = {'zh_cn': 'zh-CN', 'zh_tw': 'zh-TW', 'no_no': 'nb', 'nb_no': 'nb'}.get(low, low.split('_')[0])
+    return tag if tag != 'en' and tag in languages() else None
+
+
+def hu_table(hu_lang, strings_en, strings_by_catalog):
+    """The HMI string table for one head-unit language, with the car's language as the detect marker."""
+    cat = hu_catalog(hu_lang)
+    tbl = dict(strings_by_catalog[cat] if cat else strings_en)
+    tbl['SID_APP_LANG_DETECT'] = cat or hu_lang.replace('_', '-')
+    return tbl
+
 NATIVE = ['certmgr', 'codings', 'ecu', 'nare_logging', 'necemapaths', 'personalization',
           'smrf-native-cpp', 'someip', 'wscpp-client']
 
@@ -545,38 +560,20 @@ def build(app_id, language='en', omit_sdk=False):
     if len(strings_en) > 1024:
         raise ValueError('HMI string bundle exceeds the verified 1024-resource budget')
 
-    strings_cn = None
-    if 'zh-CN' in languages():
-        spec_cn = localize_spec(copy.deepcopy(raw_spec), 'zh-CN')
-        spec_cn.setdefault('id', app_id)
-        _xml_cn, uidesc_cn, raw_strings_cn, _ = build_ui(spec_cn, 'zh-CN')
-        unicode_resources(uidesc_cn, raw_strings_cn, 'zh-CN')
-        for _lang, tbl in spec_cn.get('strings', {}).items():
-            raw_strings_cn.update(tbl)
-        raw_strings_cn['SID_APP_LANG_DETECT'] = 'zh-CN'
-        strings_cn = raw_strings_cn
-
-    strings_tw = None
-    if 'zh-TW' in languages():
-        spec_tw = localize_spec(copy.deepcopy(raw_spec), 'zh-TW')
-        spec_tw.setdefault('id', app_id)
-        _xml_tw, uidesc_tw, raw_strings_tw, _ = build_ui(spec_tw, 'zh-TW')
-        unicode_resources(uidesc_tw, raw_strings_tw, 'zh-TW')
-        for _lang, tbl in spec_tw.get('strings', {}).items():
-            raw_strings_tw.update(tbl)
-        raw_strings_tw['SID_APP_LANG_DETECT'] = 'zh-TW'
-        strings_tw = raw_strings_tw
-
-    strings_de = None
-    if 'de' in languages():
-        spec_de = localize_spec(copy.deepcopy(raw_spec), 'de')
-        spec_de.setdefault('id', app_id)
-        _xml_de, uidesc_de, raw_strings_de, _ = build_ui(spec_de, 'de')
-        unicode_resources(uidesc_de, raw_strings_de, 'de')
-        for _lang, tbl in spec_de.get('strings', {}).items():
-            raw_strings_de.update(tbl)
-        raw_strings_de['SID_APP_LANG_DETECT'] = 'de'
-        strings_de = raw_strings_de
+    # LiveCockpit: one HMI string table per catalog. The head unit picks the table for its own language
+    # (LANGS), so the menu follows the car's language even when the app cannot ask the unit for it.
+    # Every table carries the car's language in SID_APP_LANG_DETECT, also where no catalog exists.
+    strings_by_catalog = {}
+    for cat in sorted(set(hu_catalog(l) for l in LANGS) - {None}):
+        spec_l = localize_spec(copy.deepcopy(raw_spec), cat)
+        spec_l.setdefault('id', app_id)
+        _xml_l, uidesc_l, raw_strings_l, _ = build_ui(spec_l, cat)
+        unicode_resources(uidesc_l, raw_strings_l, cat)
+        for _lang, tbl in spec_l.get('strings', {}).items():
+            raw_strings_l.update(tbl)
+        if len(raw_strings_l) > 1024:
+            raise ValueError('HMI string bundle (%s) exceeds the verified 1024-resource budget' % cat)
+        strings_by_catalog[cat] = raw_strings_l
 
     # --- source/ (the npm package) ---
     pkg = {
@@ -719,14 +716,7 @@ def build(app_id, language='en', omit_sdk=False):
     open(os.path.join(pr, 'uiDescriptions', 'ID7', 'application.xml'), 'w', encoding='utf-8', newline='\n').write(xml)
     json.dump(uidesc, open(os.path.join(pr, 'uiDescriptions', 'ID7', 'uiDescription.json'), 'w', encoding='utf-8', newline='\n'), indent=1)
     for lang in LANGS:
-        if lang == 'zh_CN' and strings_cn is not None:
-            tbl_out = strings_cn
-        elif lang == 'zh_TW' and strings_tw is not None:
-            tbl_out = strings_tw
-        elif lang == 'de_DE' and strings_de is not None:
-            tbl_out = strings_de
-        else:
-            tbl_out = strings_en
+        tbl_out = hu_table(lang, strings_en, strings_by_catalog)
         json.dump(tbl_out, open(os.path.join(pr, 'variantGroups', 'Common', 'texts', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
     make_icon(spec, os.path.join(pr, 'variantGroups', 'Common', 'images', icon))
 
@@ -744,14 +734,7 @@ def build(app_id, language='en', omit_sdk=False):
     open(os.path.join(ir, 'uiDescription', 'application.xml'), 'w', encoding='utf-8', newline='\n').write(xml)
     json.dump(uidesc, open(os.path.join(ir, 'uiDescription', 'uiDescription.json'), 'w', encoding='utf-8', newline='\n'), indent=1)
     for lang in LANGS:
-        if lang == 'zh_CN' and strings_cn is not None:
-            tbl_out = strings_cn
-        elif lang == 'zh_TW' and strings_tw is not None:
-            tbl_out = strings_tw
-        elif lang == 'de_DE' and strings_de is not None:
-            tbl_out = strings_de
-        else:
-            tbl_out = strings_en
+        tbl_out = hu_table(lang, strings_en, strings_by_catalog)
         json.dump(tbl_out, open(os.path.join(ir, 'strings', lang + '.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
     shutil.copy(os.path.join(pr, 'variantGroups', 'Common', 'images', icon), os.path.join(ir, 'resources', icon))
     if spec.get('startWidget'):

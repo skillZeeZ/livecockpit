@@ -472,13 +472,22 @@ function ruleColorFor(mode) { return mode === 'sport' ? OEM_RULE_SPORT : OEM.rul
 
 // Reference label for the Total/trip card's "Werte ab <X>" line (which BC memory the MGU Fahrdaten
 // menu points at). Enum comes from t.bcTripRef; default is the stock "ab Fahrtbeginn" travel data.
-// TODO i18n: labels hardcoded de for on-car validation.
+// Short hour / minute units as each language writes them in a car (German like BMW's own ETA: "1 Std. 5 Min.").
+const TIME_UNITS = {
+    de: ['Std.', 'Min.'], fr: ['h', 'min'], it: ['h', 'min'], es: ['h', 'min'], pt: ['h', 'min'], nl: ['u', 'min'],
+    sv: ['tim', 'min'], da: ['t', 'min'], nb: ['t', 'min'], fi: ['h', 'min'], pl: ['godz.', 'min'], cs: ['h', 'min'],
+    sk: ['h', 'min'], sl: ['h', 'min'], hu: ['óra', 'perc'], ro: ['h', 'min'], el: ['ώ.', 'λ.'], tr: ['sa', 'dk'],
+    ru: ['ч', 'мин'], uk: ['год', 'хв'], 'zh-CN': ['小时', '分钟'], 'zh-TW': ['小時', '分鐘'],
+};
+function timeUnits() { return TIME_UNITS[getLanguage()] || ['h', 'min']; }
+
+// In the car's language (German: Tanken / Werk / Individuell / Fahrtbeginn).
 function bcTripRefLabel(ref) {
     switch (ref) {
-        case 'refuel': return 'Tanken';
-        case 'factory': return 'Werk';
-        case 'individual': return 'Individual';
-        case 'start': default: return 'Fahrtbeginn';
+        case 'refuel': return tr('Refuelling');
+        case 'factory': return tr('Factory');
+        case 'individual': return tr('Individual');
+        case 'start': default: return tr('Trip start');
     }
 }
 
@@ -3529,7 +3538,7 @@ class OverlayRenderer {
         let y = OEM_CARD_TOP;
         const odoVal = fin(t.odoKm) ? String(Math.round(t.odoKm * dScale)) : '--';
         let x = x0;
-        x += put('Total ', x, y, TXT, GREY);
+        x += put(tr('Total') + ' ', x, y, TXT, GREY);
         x += putVal(odoVal, x, y, TXT, OEM.value);
         put(' ' + dUnit, x, y, UNIT, GREY);
         paintBmwCardRule(cv, x0 - 8, y + 16, 316, OEM.rule);
@@ -3537,7 +3546,7 @@ class OverlayRenderer {
         // "Werte ab <reference>" (label grey, reference white). Reference is the user's setting
         // (widgetTripRef) because the HU exposes the selected memory's DATA but not its name.
         const ref = this._tripRef || 'start';
-        put('Werte ab', x0, y + 58, UNIT - 2, GREY);
+        put(tr('Values from'), x0, y + 58, UNIT - 2, GREY);
         put(bcTripRefLabel(ref), x0, y + 90, TXT - 2, OEM.value);
 
         const row = (yy, icon, val, unit) => {
@@ -3999,7 +4008,7 @@ class OverlayRenderer {
             const lang = getLanguage();
             if (lang === 'zh-CN') return h > 0 ? (h + '时' + (m % 60) + '分') : (m + '分钟');
             if (lang === 'zh-TW') return h > 0 ? (h + '時' + (m % 60) + '分') : (m + '分鐘');
-            return h > 0 ? (h + 'h ' + (m % 60) + 'm') : (m + ' min');
+            return h > 0 ? (h + 'h ' + (m % 60) + 'm') : (m + ' ' + timeUnits()[1].replace(/\.$/, ''));
         };
         const avgSpdStr = (typeof tel.bcAvgSpeedKmh === 'number' && isFinite(tel.bcAvgSpeedKmh) && tel.bcAvgSpeedKmh > 0.5)
             ? (formatSpeed(tel.bcAvgSpeedKmh, units).value + ' ' + formatSpeed(tel.bcAvgSpeedKmh, units).unit) : '--';
@@ -4082,7 +4091,8 @@ class OverlayRenderer {
             const mins = Math.max(1, Math.round(eta.remainSec / 60));
             const h = Math.floor(mins / 60);
             const m = mins % 60;
-            segs.push([h > 0 ? (h + ' Std.' + (m ? ' ' + m + ' Min.' : '')) : (mins + ' Min.'), ETA_GREEN]);
+            const hm = timeUnits();
+            segs.push([h > 0 ? (h + ' ' + hm[0] + (m ? ' ' + m + ' ' + hm[1] : '')) : (mins + ' ' + hm[1]), ETA_GREEN]);
         }
         if (typeof eta.remainMeters === 'number' && isFinite(eta.remainMeters) && eta.remainMeters > 0) {
             let d;

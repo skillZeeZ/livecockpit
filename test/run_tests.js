@@ -1081,7 +1081,7 @@ function inBox(x, y, box) {
 
             hu.ui.comp('TAB_GENERAL').emit('action', {});
             await wait(15);
-            hu.ui.comp('SET_UILANGUAGE').emit('action', { row: 4 }); // 'zh-TW' (row 1 = 'de', row 2 = 'sv' in LiveCockpit)
+            hu.ui.comp('SET_UILANGUAGE').emit('action', { row: 23 }); // 'zh-TW' (last of the 23 languages after 'auto')
             await wait(15);
             assert.strictEqual(hu.settings.get('uiLanguage'), 'zh-TW');
             hu.ui.comp('SET_UILANGUAGE').emit('action', { row: 0 }); // 'auto'
@@ -4460,6 +4460,16 @@ function inBox(x, y, box) {
         assert.strictEqual(i18nMod.normalizeLanguage('de_DE'), 'de');
         assert.strictEqual(i18nMod.normalizeLanguage('zh_CN'), 'zh-CN');
         assert.strictEqual(i18nMod.normalizeLanguage('zh_TW'), 'zh-TW');
+        // every language with a catalog is used; one without shows English
+        assert.strictEqual(i18nMod.normalizeLanguage('sv_SE'), 'sv');
+        assert.strictEqual(i18nMod.normalizeLanguage('fr_FR'), 'fr');
+        assert.strictEqual(i18nMod.normalizeLanguage('no_NO'), 'nb');
+        assert.strictEqual(i18nMod.normalizeLanguage('pt_BR'), 'pt');
+        assert.strictEqual(i18nMod.normalizeLanguage('ja_JP'), 'en');
+        assert.strictEqual(i18nMod.normalizeLanguage('ko-KR'), 'en');
+        assert.strictEqual(i18nMod.normalizeLanguage('POSIX'), null);
+        assert.strictEqual(i18nMod.setLanguage('fr'), 'fr');
+        assert.notStrictEqual(i18nMod.t('Cluster'), 'Cluster', 'French catalog must translate the menu');
         i18nMod.setSystemLanguage('zh_CN');
         assert.strictEqual(i18nMod.setLanguage('auto'), 'zh-CN');
         i18nMod.setSystemLanguage('en_GB');
@@ -4473,8 +4483,18 @@ function inBox(x, y, box) {
             const deStr = JSON.parse(fs.readFileSync(path.join(distAppDir, 'rhmiData', 'strings', 'de_DE.json'), 'utf8'));
             const cnStr = JSON.parse(fs.readFileSync(path.join(distAppDir, 'rhmiData', 'strings', 'zh_CN.json'), 'utf8'));
             const twStr = JSON.parse(fs.readFileSync(path.join(distAppDir, 'rhmiData', 'strings', 'zh_TW.json'), 'utf8'));
-            assert.strictEqual(enStr.SID_APP_LANG_DETECT, 'en');
+            assert.strictEqual(i18nMod.normalizeLanguage(enStr.SID_APP_LANG_DETECT), 'en');
             assert.strictEqual(deStr.SID_APP_LANG_DETECT, 'de');
+            // every head-unit language gets its own table: the menu follows the car without the app asking
+            const svStr = JSON.parse(fs.readFileSync(path.join(distAppDir, 'rhmiData', 'strings', 'sv_SE.json'), 'utf8'));
+            const frStr = JSON.parse(fs.readFileSync(path.join(distAppDir, 'rhmiData', 'strings', 'fr_FR.json'), 'utf8'));
+            const jaStr = JSON.parse(fs.readFileSync(path.join(distAppDir, 'rhmiData', 'strings', 'ja_JP.json'), 'utf8'));
+            assert.strictEqual(svStr.SID_APP_LANG_DETECT, 'sv');
+            assert.strictEqual(frStr.SID_APP_LANG_DETECT, 'fr');
+            assert.strictEqual(jaStr.SID_APP_LANG_DETECT, 'ja-JP');
+            assert.notStrictEqual(svStr.SID_LIVECOCKPIT_CLUSTER_TITLE, 'Cluster', 'sv_SE.json must carry Swedish titles');
+            assert.notStrictEqual(frStr.SID_LIVECOCKPIT_CLUSTER_TITLE, 'Cluster', 'fr_FR.json must carry French titles');
+            assert.strictEqual(jaStr.SID_LIVECOCKPIT_CLUSTER_TITLE, 'Cluster', 'a language without catalog shows English');
             assert.strictEqual(cnStr.SID_APP_LANG_DETECT, 'zh-CN');
             assert.strictEqual(twStr.SID_APP_LANG_DETECT, 'zh-TW');
             assert.strictEqual(enStr.SID_LIVECOCKPIT_CLUSTER_TITLE, 'Cluster', 'en_US.json must have English submenu titles');

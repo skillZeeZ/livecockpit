@@ -765,7 +765,10 @@ function testSimplifiedChineseLocaleAndPackage() {
   assert.ok(deVals.includes('Allgemein') && !deVals.includes('通用设置'), 'LiveCockpit: de_DE RHMI StringBundle must carry German titles');
   const frBundleEntry = entries.get('package/rhmiData/variantGroups/Common/texts/fr_FR.json');
   const frVals = Object.values(JSON.parse(frBundleEntry.toString('utf8')));
-  assert.ok(frVals.includes('General') && !frVals.includes('通用设置'), 'other RHMI StringBundles must default to English, not Chinese');
+  assert.ok(!frVals.includes('General') && !frVals.includes('通用设置'), 'LiveCockpit: fr_FR RHMI StringBundle carries the French titles');
+  const jaBundleEntry = entries.get('package/rhmiData/variantGroups/Common/texts/ja_JP.json');
+  const jaVals = Object.values(JSON.parse(jaBundleEntry.toString('utf8')));
+  assert.ok(jaVals.includes('General') && !jaVals.includes('通用设置'), 'a language without catalog must default to English, not Chinese');
 
   const zhBundleEntry = entries.get('package/rhmiData/variantGroups/Common/texts/zh_CN.json');
   assert.ok(zhBundleEntry, 'release package must include rhmiData/variantGroups/Common/texts/zh_CN.json');
@@ -793,6 +796,7 @@ function testSimplifiedChineseLocaleAndPackage() {
   }
   for (const st of appSpec.settings || []) {
     checkKey(st.label);
+    if (st.key === 'uiLanguage') continue; // the languages' own names, the same in every language
     for (const opt of st.options || []) checkKey(opt[1]);
   }
   assert.strictEqual(missingAppKeys.length, 0, 'Missing zh-CN/zh-TW translations for app.json keys: ' + missingAppKeys.join(', '));

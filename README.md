@@ -76,7 +76,7 @@ Die Freigabe ist eine Kontrolle für das Ausrollen, kein Kopierschutz: Der Quell
 ## Lokal bauen und testen
 
 ```
-python3 tools/i18n/make_de.py --check          # deutschen Katalog erzeugen und Vollständigkeit prüfen
+python3 tools/i18n/check_catalogs.py --check   # prüfen, ob jede Sprache alle Texte hat
 python3 vendor/cauliflowermossgrape-idrive7-apps/kit/tools/build.py --app-root . --language de --stub-sdk livecockpit
 REQUIRE_DIST=1 node test/run_tests.js
 node test/fullview_companion_test.js
@@ -88,8 +88,9 @@ npm run bench                                  # Desktop-Vorschau
 Unter Windows die Tests in PowerShell laufen lassen: Das `tar` von Git Bash versteht
 Laufwerkspfade wie `C:\...` nicht.
 
-Die deutschen Texte stehen in `tools/i18n/de_source.py` und werden nach
-`vendor/.../kit/runtime/locales/de.json` geschrieben.
+Die Übersetzungen stehen in `vendor/.../kit/runtime/locales/<sprache>.json` (Schlüssel = englischer Text).
+`de.json` ist die Referenzliste: Ein neuer Text kommt dort und in jede andere Sprache. Die Headunit wählt für
+das Menü selbst die Tabelle ihrer Sprache; Sprachen ohne Katalog zeigen Englisch.
 
 ## Herkunft, Lizenzen und Danksagung
 

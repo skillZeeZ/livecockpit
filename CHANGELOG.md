@@ -1,5 +1,18 @@
 # Changelog
 
+## LiveCockpit 0.1.62
+
+- **Sprache des Autos überall:** Das Menü im Auto erscheint jetzt in der Sprache, die im iDrive eingestellt ist.
+  Bisher bekamen alle Sprachen außer Deutsch und Chinesisch das englische Menü. Kombi, HUD und Einstellungen
+  erschienen bei „Auto“ auf Deutsch, weil die Headunit LiveCockpit ihre Sprache nicht meldet.
+- **Neue Sprachen:** Englisch, Deutsch, Französisch, Italienisch, Spanisch, Portugiesisch, Niederländisch, Schwedisch,
+  Dänisch, Norwegisch, Finnisch, Polnisch, Tschechisch, Slowakisch, Slowenisch, Ungarisch, Rumänisch, Griechisch,
+  Türkisch, Russisch, Ukrainisch, Chinesisch (vereinfacht/traditionell). Unter „Anzeigesprache“ einzeln wählbar.
+  Andere iDrive-Sprachen zeigen Englisch. Die Übersetzungen sind maschinell und nicht muttersprachlich geprüft.
+- Die Fahrtkarte („Werte ab …“) und die Ankunftszeit (Std./Min.) waren fest auf Deutsch und folgen jetzt der Sprache.
+- Die App fragt die Sprache beim Start, nach 5 und 30 Sekunden und dann alle 3 Minuten erneut ab. Im Log steht einmal,
+  was die Headunit dazu meldet („language probes“).
+
 ## LiveCockpit 0.1.60
 
 - **Satellitenkarte im Kombi (neu, ab Werk aus):** Google Maps zeichnet Satellit nur für den Mittelbildschirm. LiveCockpit

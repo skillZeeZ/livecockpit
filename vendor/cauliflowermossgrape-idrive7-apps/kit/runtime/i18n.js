@@ -27,18 +27,32 @@ function normalizeLanguage(raw) {
     if (/^zh[-_]?cn\b|^zh[-_]?sg\b|^zh[-_]?hans\b|^zh$|chinese[_ -]?simplified|simplified[_ -]?chinese/.test(low)) {
         return 'zh-CN';
     }
-    // LiveCockpit: German has its own catalog (locales/de.json)
-    if (/^de(?:[-_][a-z]{2})?$/.test(low) || /german|deutsch/.test(low)) {
-        return 'de';
+    // LiveCockpit: every language with a catalog (locales/<tag>.json) is used as it is; a language
+    // without one shows English. Norwegian (no, nn) uses the Bokmål catalog.
+    const named = NAMED_LANGUAGES.filter((n) => low.indexOf(n[0]) >= 0)[0];
+    const m = /^([a-z]{2,3})(?:[-_][a-z0-9]{2,8})*$/.exec(low);
+    if (!m && !named) return null;
+    let tag = named ? named[1] : m[1];
+    if (tag === 'no' || tag === 'nn') tag = 'nb';
+    return hasCatalog(tag) ? tag : 'en';
+}
+
+// English and native names some systems report instead of a code ("Deutsch", "swedish" ...)
+const NAMED_LANGUAGES = [
+    ['german', 'de'], ['deutsch', 'de'], ['swedish', 'sv'], ['svenska', 'sv'], ['english', 'en'],
+    ['french', 'fr'], ['francais', 'fr'], ['italian', 'it'], ['italiano', 'it'], ['spanish', 'es'],
+    ['espanol', 'es'], ['portuguese', 'pt'], ['dutch', 'nl'], ['polish', 'pl'], ['czech', 'cs'],
+    ['slovak', 'sk'], ['slovenian', 'sl'], ['hungarian', 'hu'], ['romanian', 'ro'], ['danish', 'da'],
+    ['norwegian', 'nb'], ['finnish', 'fi'], ['greek', 'el'], ['turkish', 'tr'], ['russian', 'ru'],
+    ['ukrainian', 'uk'], ['japanese', 'ja'], ['korean', 'ko'], ['arabic', 'ar'],
+];
+const catalogKnown = Object.create(null);
+function hasCatalog(tag) {
+    if (tag === 'en' || tag === defaultLanguage) return true;
+    if (!(tag in catalogKnown)) {
+        try { catalogKnown[tag] = fs.existsSync(path.join(__dirname, 'locales', tag + '.json')); } catch (e) { catalogKnown[tag] = false; }
     }
-    // LiveCockpit: Swedish has its own catalog (locales/sv.json)
-    if (/^sv(?:[-_][a-z]{2})?$/.test(low) || /swedish|svenska/.test(low)) {
-        return 'sv';
-    }
-    if (/^[a-z]{2}(?:[-_][a-z]{2})?$/.test(low) || /english|french|francais|spanish|espanol|italian|italiano|japanese|korean|russian|dutch|polish|portuguese|turkish|arabic/.test(low)) {
-        return 'en';
-    }
-    return null;
+    return catalogKnown[tag];
 }
 
 function setSystemLanguage(raw) {
@@ -61,6 +75,9 @@ const PLURAL_RULES = {
         if (mod10 === 1) return 0;
         return mod10 >= 2 && mod10 <= 4 ? 1 : 2;
     },
+    fr: (n) => (Math.abs(n) < 2 ? 0 : 1),
+    cs: (n) => (n === 1 ? 0 : (n >= 2 && n <= 4 ? 1 : 2)), // one | few | other
+    sk: (n) => (n === 1 ? 0 : (n >= 2 && n <= 4 ? 1 : 2)),
     'zh-CN': () => 0,
     'zh-TW': () => 0,
 };
@@ -68,7 +85,7 @@ function plural(n, one, other, lang) {
     const key = one + '|' + other, lng = lang || language;
     const translated = lng !== 'en' && Object.prototype.hasOwnProperty.call(dict, key) && (!lang || lang === language);
     if (!translated) return n === 1 ? one : other;
-    const forms = dict[key].split('|'), rule = PLURAL_RULES[lng] || PLURAL_RULES.en;
+    const forms = dict[key].split('|'), rule = PLURAL_RULES[lng] || (lng === 'uk' ? PLURAL_RULES.ru : PLURAL_RULES.en);
     return forms[Math.min(rule(n), forms.length - 1)];
 }
 let folded = Object.create(null);
@@ -138,4 +155,4 @@ function t(value) {
     cache.set(s, out);
     return out;
 }
-module.exports = { t, plural, PLURAL_RULES, dict, getLanguage, setLanguage, normalizeLanguage, setSystemLanguage, getSystemLanguage };
+module.exports = { t, plural, PLURAL_RULES, dict, getLanguage, setLanguage, normalizeLanguage, setSystemLanguage, getSystemLanguage, hasCatalog };

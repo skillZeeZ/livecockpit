@@ -545,32 +545,95 @@ function widgetText(s) {
     return String(s).replace(/°/g, '').replace(/[^\x20-\x7e]/g, '');
 }
 
-function detectSystemLanguage(app, rhmi) {
+// Every place the SDK might report the head unit's language, as [name, value]. A value may be a Promise.
+function languageProbes(app, rhmi) {
     const probes = [];
-    try { if (app && typeof app.getLanguage === 'function') probes.push(app.getLanguage()); } catch (e) {}
-    try { if (app && typeof app.getSystemLanguage === 'function') probes.push(app.getSystemLanguage()); } catch (e) {}
-    if (app) {
-        probes.push(app.language, app.currentLanguage, app.hmiLanguage);
-        if (app.config) probes.push(app.config.language, app.config.hmiLanguage);
-    }
-    try { if (rhmi && typeof rhmi.getLanguage === 'function') probes.push(rhmi.getLanguage()); } catch (e) {}
+    const call = (name, obj, fn, arg) => {
+        try { if (obj && typeof obj[fn] === 'function') probes.push([name + '.' + fn + '()', obj[fn](arg)]); } catch (e) { probes.push([name + '.' + fn + '()', e]); }
+    };
+    const prop = (name, obj, key) => { try { if (obj && obj[key] !== undefined) probes.push([name + '.' + key, obj[key]]); } catch (e) {} };
+    const bundleProbes = (name, bundle) => {
+        if (!bundle) return;
+        call(name, bundle, 'getLanguage');
+        call(name, bundle, 'getCurrentLanguage');
+        prop(name, bundle, 'language');
+        prop(name, bundle, 'currentLanguage');
+        call(name, bundle, 'getString', 'SID_APP_LANG_DETECT');
+        call(name, bundle, 'getStrings', ['SID_APP_LANG_DETECT']);
+        if (bundle.strings) prop(name + '.strings', bundle.strings, 'SID_APP_LANG_DETECT');
+    };
+    call('app', app, 'getLanguage');
+    call('app', app, 'getSystemLanguage');
+    call('app', app, 'getHmiLanguage');
+    ['language', 'currentLanguage', 'hmiLanguage'].forEach((k) => prop('app', app, k));
+    if (app && app.config) ['language', 'hmiLanguage'].forEach((k) => prop('app.config', app.config, k));
+    call('rhmi', rhmi, 'getLanguage');
+    ['language', 'currentLanguage'].forEach((k) => prop('rhmi', rhmi, k));
     if (rhmi) {
-        probes.push(rhmi.language, rhmi.currentLanguage);
         let bundle = null;
         try { if (typeof rhmi.getStringBundle === 'function') bundle = rhmi.getStringBundle(); } catch (e) {}
-        if (bundle) {
-            try { if (typeof bundle.getLanguage === 'function') probes.push(bundle.getLanguage()); } catch (e) {}
-            probes.push(bundle.language, bundle.currentLanguage);
-            try { if (typeof bundle.getString === 'function') probes.push(bundle.getString('SID_APP_LANG_DETECT')); } catch (e) {}
-            if (bundle.strings && bundle.strings.SID_APP_LANG_DETECT) probes.push(bundle.strings.SID_APP_LANG_DETECT);
+        bundleProbes('rhmi.bundle', bundle);
+        const screens = (SPEC && SPEC.screens) || [];
+        for (let i = 0; i < screens.length; i++) {
+            try {
+                const c = typeof rhmi.getByName === 'function' ? rhmi.getByName(screens[i].name + '_TITLE') : null;
+                const sb = c && typeof c.getStringBundle === 'function' ? c.getStringBundle() : null;
+                if (sb) { bundleProbes(screens[i].name + '.bundle', sb); break; }
+            } catch (e) {}
         }
     }
-    probes.push(process.env.HMI_LANGUAGE, process.env.BMW_LANGUAGE, process.env.LC_ALL, process.env.LANG);
-    for (let i = 0; i < probes.length; i++) {
-        const norm = normalizeLanguage(probes[i]);
-        if (norm) return norm;
+    ['HMI_LANGUAGE', 'BMW_LANGUAGE', 'LC_ALL', 'LC_MESSAGES', 'LANG', 'LANGUAGE'].forEach((k) => prop('env', process.env, k));
+    return probes;
+}
+
+// Names of an object's methods that have to do with language or strings (for the log, to find the right one).
+function languageMethods(name, obj) {
+    const out = [];
+    for (let o = obj, depth = 0; o && o !== Object.prototype && depth < 4; o = Object.getPrototypeOf(o), depth++) {
+        try {
+            Object.getOwnPropertyNames(o).forEach((k) => {
+                if (/lang|locale|string/i.test(k) && out.indexOf(k) < 0) out.push(k);
+            });
+        } catch (e) { break; }
     }
-    return null;
+    return out.length ? name + '{' + out.join(',') + '}' : '';
+}
+
+function probeText(v) {
+    if (v instanceof Error) return 'error ' + String(v.message || v).slice(0, 60);
+    if (v === null || v === undefined) return String(v);
+    let s;
+    try { s = typeof v === 'object' ? JSON.stringify(v) : String(v); } catch (e) { s = String(v); }
+    return typeof v + ' ' + String(s).slice(0, 60);
+}
+
+/**
+ * The head unit's language, or null. Waits up to 2 s for probes that answer with a Promise.
+ * verbose: write every probe and its answer to the log once, so a car's log shows which one works.
+ */
+function detectSystemLanguage(app, rhmi, verbose) {
+    const probes = languageProbes(app, rhmi);
+    return Promise.all(probes.map((p) => {
+        const v = p[1];
+        if (!v || typeof v.then !== 'function') return Promise.resolve(v);
+        let timer;
+        const late = new Promise((res) => { timer = setTimeout(() => res(new Error('no answer in 2 s')), 2000); });
+        return Promise.race([Promise.resolve(v).catch((e) => (e instanceof Error ? e : new Error(String(e)))), late])
+            .then((r) => { clearTimeout(timer); return r; });
+    })).then((values) => {
+        let found = null;
+        values.forEach((v, i) => {
+            const norm = v instanceof Error ? null : normalizeLanguage(v);
+            if (norm && !found) found = norm;
+            probes[i].push(norm);
+        });
+        if (verbose) {
+            const bundle = (() => { try { return rhmi && rhmi.getStringBundle && rhmi.getStringBundle(); } catch (e) { return null; } })();
+            log.info('language probes: ' + (probes.map((p, i) => p[0] + '=' + probeText(values[i]) + (p[2] ? ' -> ' + p[2] : '')).join('; ') || 'none') +
+                ' | ' + [languageMethods('app', app), languageMethods('rhmi', rhmi), languageMethods('bundle', bundle)].filter(Boolean).join(' '));
+        }
+        return found;
+    }).catch(() => null);
 }
 
 /* ---------------- run ---------------- */
@@ -605,10 +668,13 @@ async function runInner(impl) {
     }
     await app.start();
     active();
-    const detectedLang = detectSystemLanguage(app, app.rhmiApplication);
+    const detectedLang = await detectSystemLanguage(app, app.rhmiApplication, true);
     if (detectedLang) {
         setSystemLanguage(detectedLang);
         log.info('detected system language: ' + detectedLang);
+    } else {
+        log.info('system language not reported by the head unit; menu texts follow the car, drawn texts use ' +
+            'the "Display language" setting (default ' + getLanguage() + ')');
     }
     const sysLangHandlers = [];
     const onSysLang = (raw) => {
@@ -618,6 +684,14 @@ async function runInner(impl) {
         log.info('system language changed: ' + norm);
         sysLangHandlers.forEach((fn) => { try { fn(norm); } catch (e) { log.warn('sysLang: ' + e); } });
     };
+    // The HMI may hand over the app's string bundle only after the first screens are up: ask again later,
+    // and every few minutes, so a language changed in iDrive reaches the drawn texts as well.
+    const redetect = (verbose) => detectSystemLanguage(app, app.rhmiApplication, verbose).then((lang) => {
+        if (lang) onSysLang(lang);
+    });
+    [5000, 30000].forEach((ms, i) => setTimeout(() => { redetect(!detectedLang && i === 1); }, ms));
+    const relang = setInterval(() => { redetect(false); }, 180000);
+    if (relang.unref) relang.unref();
     if (app && typeof app.on === 'function') {
         app.on('languageChanged', onSysLang);
         app.on('languageChange', onSysLang);
