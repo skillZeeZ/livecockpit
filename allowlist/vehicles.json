@@ -1,5 +1,5 @@
 {
-  "seq": 11,
+  "seq": 64,
   "vehicles": [
     {
       "code": "AB0FBC68E2D8",
@@ -36,6 +36,261 @@
       "code": "E43AEC5F4C47",
       "label": "X3 G01",
       "added": "2026-12-09"
+    },
+    {
+      "code": "AC8365848074",
+      "label": "",
+      "added": "2026-12-10"
+    },
+    {
+      "code": "C856995EE06F",
+      "label": "",
+      "added": "2026-12-10"
+    },
+    {
+      "code": "1671EAD4A5CE",
+      "label": "",
+      "added": "2026-12-11"
+    },
+    {
+      "code": "979DBB849A71",
+      "label": "",
+      "added": "2026-12-12"
+    },
+    {
+      "code": "63410B17DD0F",
+      "label": "Manuell 13.12.2026 Giuliano",
+      "added": "2026-12-13"
+    },
+    {
+      "code": "AC5B9EBDE878",
+      "label": "Buchung 36B06CBE",
+      "added": "2026-12-13"
+    },
+    {
+      "code": "0C85F0A2B1E0",
+      "label": "Buchung 24FBDB8B",
+      "added": "2026-12-14"
+    },
+    {
+      "code": "292787A33763",
+      "label": "Manuell 14.12.2026 Interesse",
+      "added": "2026-12-14"
+    },
+    {
+      "code": "4B80223C8B24",
+      "label": "Buchung E8A64C21",
+      "added": "2026-12-14"
+    },
+    {
+      "code": "5EA004A231CB",
+      "label": "Buchung 8DFD4561",
+      "added": "2026-12-15"
+    },
+    {
+      "code": "A0A2DE46860C",
+      "label": "Buchung 50B36CB1",
+      "added": "2026-12-15"
+    },
+    {
+      "code": "EA431FBFA8A7",
+      "label": "Buchung 586072CD",
+      "added": "2026-12-15"
+    },
+    {
+      "code": "257CEDD54FD5",
+      "label": "Buchung CECA7056",
+      "added": "2026-12-16"
+    },
+    {
+      "code": "589D370B9D15",
+      "label": "Manuell 16.12.2026",
+      "added": "2026-12-16"
+    },
+    {
+      "code": "CE2B257B4A2C",
+      "label": "Buchung C26C476A",
+      "added": "2026-12-16"
+    },
+    {
+      "code": "FB6A0F415270",
+      "label": "Buchung DF260F7B",
+      "added": "2026-12-16"
+    },
+    {
+      "code": "DB19422101C3",
+      "label": "Buchung 761360A3",
+      "added": "2026-12-17"
+    },
+    {
+      "code": "400F1A0AE699",
+      "label": "Manuell 18.12.2026",
+      "added": "2026-12-18"
+    },
+    {
+      "code": "55C76924E1DE",
+      "label": "Buchung C89F5AE3",
+      "added": "2026-12-18"
+    },
+    {
+      "code": "C7F264DA5426",
+      "label": "Buchung 614BC952",
+      "added": "2026-12-18"
+    },
+    {
+      "code": "4D876D298D19",
+      "label": "Manuell 19.12.2026 Omar",
+      "added": "2026-12-19"
+    },
+    {
+      "code": "5911091FFE80",
+      "label": "Buchung 738AF005",
+      "added": "2026-12-19"
+    },
+    {
+      "code": "79BF8FA93551",
+      "label": "Buchung 203B3E25",
+      "added": "2026-12-20"
+    },
+    {
+      "code": "53EB2E551A99",
+      "label": "Buchung 6309C258",
+      "added": "2026-12-21"
+    },
+    {
+      "code": "8916C3850B5E",
+      "label": "Buchung 7C8255B6",
+      "added": "2026-12-21"
+    },
+    {
+      "code": "8D100BDB072E",
+      "label": "Manuell 21.12.2026 Emre 530d",
+      "added": "2026-12-21"
+    },
+    {
+      "code": "0853BE0B2042",
+      "label": "Buchung 9601C4FB",
+      "added": "2026-12-22"
+    },
+    {
+      "code": "4C0885A891D4",
+      "label": "Buchung C767C123",
+      "added": "2026-12-22"
+    },
+    {
+      "code": "B4E128D5745E",
+      "label": "Buchung 50B67B21",
+      "added": "2026-12-22"
+    },
+    {
+      "code": "C3440126D01A",
+      "label": "Buchung 4FBF8565",
+      "added": "2026-12-22"
+    },
+    {
+      "code": "C6938113853A",
+      "label": "Buchung 934B035A",
+      "added": "2026-12-22"
+    },
+    {
+      "code": "879589A21A73",
+      "label": "Buchung F5CC821C",
+      "added": "2026-12-23"
+    },
+    {
+      "code": "D29EDA477679",
+      "label": "Buchung C31C1140",
+      "added": "2026-12-23"
+    },
+    {
+      "code": "D7BF62122410",
+      "label": "Buchung 059325B8",
+      "added": "2026-12-23"
+    },
+    {
+      "code": "37F4680A5921",
+      "label": "Buchung C7857292",
+      "added": "2026-12-24"
+    },
+    {
+      "code": "4B237D35C5C1",
+      "label": "Buchung DF9DB22F",
+      "added": "2026-12-24"
+    },
+    {
+      "code": "705874660A9F",
+      "label": "Buchung B100A125",
+      "added": "2026-12-25"
+    },
+    {
+      "code": "93F00693E17D",
+      "label": "Buchung 9ABBFCB3",
+      "added": "2026-12-25"
+    },
+    {
+      "code": "304192A90880",
+      "label": "Buchung D743AC0D",
+      "added": "2026-12-26"
+    },
+    {
+      "code": "574E3F2709C7",
+      "label": "Buchung 6E1645F7",
+      "added": "2026-12-26"
+    },
+    {
+      "code": "5A4AB12A6A65",
+      "label": "Buchung 908DA328",
+      "added": "2026-12-26"
+    },
+    {
+      "code": "A1F35E2AAF37",
+      "label": "Buchung 9D2D8CA1",
+      "added": "2026-12-26"
+    },
+    {
+      "code": "A4437479D4B6",
+      "label": "Buchung 46FF68A1",
+      "added": "2026-12-26"
+    },
+    {
+      "code": "C7D1A7E98C4C",
+      "label": "Buchung 7506EE6E",
+      "added": "2026-12-26"
+    },
+    {
+      "code": "D14CBEEDA238",
+      "label": "Buchung FB9B416B",
+      "added": "2026-12-27"
+    },
+    {
+      "code": "0A0900700510",
+      "label": "Buchung 72DDD6D9",
+      "added": "2026-12-28"
+    },
+    {
+      "code": "29BD707A7F01",
+      "label": "Buchung F16E7737",
+      "added": "2026-12-28"
+    },
+    {
+      "code": "340706A4577F",
+      "label": "Buchung 22335159",
+      "added": "2026-12-28"
+    },
+    {
+      "code": "7D9A61E52660",
+      "label": "Buchung 9FE54246",
+      "added": "2026-12-28"
+    },
+    {
+      "code": "D740381FE105",
+      "label": "Buchung E1BCC8C6",
+      "added": "2026-12-28"
+    },
+    {
+      "code": "43B5E8DD3221",
+      "label": "Buchung A9D8A750",
+      "added": "2026-12-29"
     }
   ]
 }
